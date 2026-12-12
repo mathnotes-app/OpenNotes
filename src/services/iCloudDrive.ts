@@ -14,8 +14,8 @@ import { packageName, type DriveManifest } from './iCloudNotebookFormat';
 
 type ReadResult =
   | { state: 'pending' }
-  | { state: 'unchanged' }
-  | { state: 'ready'; current: boolean; conflicts: string[] };
+  | { state: 'unchanged'; uploadPending?: boolean }
+  | { state: 'ready'; uploadPending?: boolean; current: boolean; conflicts: string[] };
 
 type NativeDrive = {
   getAccount(): Promise<string>;
@@ -191,7 +191,7 @@ async function reconcileFile(
     if (result.state === 'pending') return true;
     if (result.state === 'unchanged') {
       if (link) await upload(session, link, canApply);
-      return false;
+      return !!result.uploadPending;
     }
     if (result.current) {
       await acceptCurrent(session, name, stage.uri + 'current/', canApply, false, visibleNames);
@@ -211,7 +211,7 @@ async function reconcileFile(
       resolved.push(manifest.revision);
     }
     if (resolved.length && canApply()) await drive!.resolveConflicts(name, session.account, resolved);
-    return false;
+    return !!result.uploadPending;
   } finally {
     await stage.clean();
   }

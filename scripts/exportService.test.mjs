@@ -27,7 +27,7 @@ function notebook(pages) {
   };
 }
 
-function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport } = {}) {
+function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf } = {}) {
   const printCalls = [];
   const batchCalls = [];
   const projectionCalls = [];
@@ -69,6 +69,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
   };
   vm.runInNewContext(source, {
     exports,
+    Error,
     __DEV__: false,
     require(name) {
       if (name === 'expo-file-system/legacy') return fileSystem;
@@ -83,6 +84,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
           PDFUtilsModule: mergePdfFiles === null
             ? {}
             : {
+                shareNotebookPdf,
                 mergePdfFiles: async (uris) => {
                   mergeCalls.push(uris);
                   return mergePdfFiles ? mergePdfFiles(uris) : 'file:///merged.pdf';
@@ -371,7 +373,9 @@ test('each bounded export batch projects from the entire notebook, ignoring stal
 test('exports through the vector writer with the prepared original PDF', async () => {
   const data = notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]);
   const writes = [];
+  const shares = [];
   const h = harness({}, {
+    shareNotebookPdf: async (...args) => shares.push(args),
     preparePdfForRendering: () => 'file:///render-copy.pdf',
     vectorExport: async (...args) => {
       writes.push(args);
@@ -382,6 +386,7 @@ test('exports through the vector writer with the prepared original PDF', async (
     data, pdfBackgroundUri: 'file:///source.pdf', filename: 'Plans',
   });
   assert.equal(result.uri, 'file:///vector.pdf');
+  assert.deepEqual(shares, [['file:///vector.pdf', 'Plans']]);
   assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0]]]);
   assert.equal(h.printCalls.length, 0);
   assert.equal(h.batchCalls.length, 0);
@@ -403,7 +408,8 @@ test('extracts nonconsecutive pages using source indexes and original PDF number
   assert.equal(h.printCalls.length, 1);
 });
 
-test('vector extraction keeps the original PDF page, ink and text together', async () => {
+function vectorHarness() {
+  const projections = [];
   const exports = {};
   const output = [];
   const source = ts.transpileModule(
@@ -414,7 +420,10 @@ test('vector extraction keeps the original PDF page, ink and text together', asy
     exports,
     require(name) {
       if (name === '@mathnotes/mobile-ink') return {
-        createPdfInkProjector: payloads => index => payloads[index],
+        projectDocumentPages: (payloads, height, indices) => {
+          projections.push({ count: payloads.length, indices: [...indices] });
+          return indices.map(index => payloads[index]);
+        },
         splitProjectedPageByLayers: ink => [ink, 'after'],
         writeVectorPdf: async (_, count, pageAt) => {
           for (let i = 0; i < count; i++) output.push(await pageAt(i));
@@ -428,11 +437,50 @@ test('vector extraction keeps the original PDF page, ink and text together', asy
       throw new Error(name);
     },
   });
+  return { exports, output, projections };
+}
+
+test('vector extraction keeps the original PDF page, ink and text together', async () => {
+  const { exports, output, projections } = vectorHarness();
   const data = notebook([{}, { pageType: 'pdf', pdfPageNumber: 12, data: 'second',
     textBoxes: [{ id: 'box', x: 20, y: 30, width: 100, height: 60, content: 'Measurements' }] },
     {}, { pageType: 'pdf', pdfPageNumber: 2, data: 'fourth' }]);
   await exports.exportVectorNotebook(data, 'file:///plans.pdf', 'pdf', 2, [1, 3]);
   assert.deepEqual(output.map(p => [p.pdfPage, p.layers[0].drawing]), [[12, 'second'], [2, 'fourth']]);
+  assert.deepEqual(projections, [{ count: 4, indices: [1, 3] }]);
   assert.equal(output[0].layers[1].text, 'Measurements');
   assert.equal(output[1].layers.length, 1);
+});
+
+test('long marked PDFs batch selected ink without reordering pages or dropping seams', async () => {
+  const { exports, output, projections } = vectorHarness();
+  const pages = Array.from({ length: 150 }, (_, i) => ({
+    pageType: 'pdf', pdfPageNumber: i + 1, data: 'stroke-' + i,
+  }));
+  const indices = pages.map((_, i) => i);
+  await exports.exportVectorNotebook(notebook(pages), 'file:///plans.pdf', 'pdf', 2, indices);
+  assert.deepEqual(projections.map(p => [p.count, p.indices.length]), [[150, 128], [150, 22]]);
+  assert.deepEqual(output.map(p => p.layers[0].drawing), pages.map(p => p.data));
+});
+
+test('large ink payloads stay in small batches', async () => {
+  const { exports, projections } = vectorHarness();
+  const pages = Array.from({ length: 17 }, () => ({}));
+  pages[0].data = 'x'.repeat(2 * 1024 * 1024);
+  await exports.exportVectorNotebook(notebook(pages), undefined, 'plain', 2, pages.map((_, i) => i));
+  assert.deepEqual(projections.map(p => p.indices.length), [8, 8, 1]);
+});
+
+test('a failed iOS share returns the error and removes only the temporary export', async () => {
+  const h = harness({}, {
+    vectorExport: async () => 'file:///Notebook-export.pdf',
+    shareNotebookPdf: async () => { throw new Error('Cannot present'); },
+  });
+  const result = await h.exportNotebookAsPdf({
+    data: notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]),
+    pdfBackgroundUri: 'file:///original.pdf', filename: 'Plans',
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Cannot present');
+  assert.deepEqual(h.deletedFiles, ['file:///Notebook-export.pdf']);
 });

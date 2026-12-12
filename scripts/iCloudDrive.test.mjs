@@ -47,7 +47,7 @@ function device(label, remote, notes = []) {
       const file = remote.get(name);
       if (!file || file.pending) return { state: 'pending' };
       const current = file.revision !== revision;
-      if (!current && !file.conflicts?.length) return { state: 'unchanged' };
+      if (!current && !file.conflicts?.length) return { state: 'unchanged', uploadPending: file.uploadPending };
       if (current) staged.set(stageId + '/current/', structuredClone(file));
       const conflicts = (file.conflicts ?? []).map((entry, index) => {
         const item = 'conflict-' + index;
@@ -133,6 +133,18 @@ test('a notebook publishes, appears on a second device, and edits travel back', 
   await ipad.sync();
   assert.equal(ipad.notes()[0].title, 'Edited from iPhone');
   assert.equal(ipad.notes()[0].id, note.id);
+});
+
+test('a local iCloud file stays pending until the system finishes uploading it', async () => {
+  const cloud = new Map();
+  const ipad = device('ipad', cloud, [note]);
+  await ipad.addNoteToDrive(note.id);
+  const [file] = cloud.values();
+  file.uploadPending = true;
+  assert.equal(await ipad.sync(), 'pending');
+  assert.equal(ipad.notes()[0].id, note.id);
+  file.uploadPending = false;
+  assert.equal(await ipad.sync(), 'complete');
 });
 
 test('concurrent edits preserve the local version and the version from iCloud', async () => {

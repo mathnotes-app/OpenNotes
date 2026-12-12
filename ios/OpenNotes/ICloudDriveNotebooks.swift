@@ -150,7 +150,10 @@ final class ICloudDriveNotebooks: NSObject {
                           resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
     run(resolver, rejecter) { () -> [String: Any] in
       let source = try self.document(name, account: account)
-      let values = try? source.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+      let values = try? source.resourceValues(forKeys: [
+        .ubiquitousItemDownloadingStatusKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemUploadingErrorKey
+      ])
+      let uploadPending = values?.ubiquitousItemIsUploaded == false || values?.ubiquitousItemUploadingError != nil
       if values?.ubiquitousItemDownloadingStatus == .notDownloaded ||
          !self.files.fileExists(atPath: source.path) {
         try? self.files.startDownloadingUbiquitousItem(at: source)
@@ -165,7 +168,7 @@ final class ICloudDriveNotebooks: NSObject {
         guard try self.account() == account else { throw DriveError.accountChanged }
         let revision = try self.revision(at: package)
         let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: package) ?? []
-        if revision == knownRevision && conflicts.isEmpty { return ["state": "unchanged"] }
+        if revision == knownRevision && conflicts.isEmpty { return ["state": "unchanged", "uploadPending": uploadPending] }
         let stage = try self.stage(stageId)
         try self.files.createDirectory(at: stage, withIntermediateDirectories: true)
         if revision != knownRevision {
@@ -179,7 +182,7 @@ final class ICloudDriveNotebooks: NSObject {
           try self.files.copyItem(at: conflict.url, to: stage.appendingPathComponent(name))
           names.append(name)
         }
-        return ["state": "ready", "current": revision != knownRevision, "conflicts": names]
+        return ["state": "ready", "current": revision != knownRevision, "conflicts": names, "uploadPending": uploadPending]
       }
     }
   }

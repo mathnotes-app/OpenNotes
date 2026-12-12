@@ -60,6 +60,8 @@ export async function pickFromLibrary(noteId: string): Promise<PickedImageResult
   // access is not required and can be denied even when picking is allowed.
   const result = await ImagePicker.launchImageLibraryAsync({
     preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    // Full-screen dismissal can detach the canvas long enough to tear down its ink engine.
+    presentationStyle: ImagePicker.UIImagePickerPresentationStyle.OVER_FULL_SCREEN,
     mediaTypes: ['images'],
     allowsEditing: false,
     quality: 1,
@@ -75,6 +77,8 @@ export async function pickFromCamera(noteId: string): Promise<PickedImageResult 
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) throw new Error('camera-access-denied');
   const result = await ImagePicker.launchCameraAsync({
+    // Full-screen dismissal can detach the canvas long enough to tear down its ink engine.
+    presentationStyle: ImagePicker.UIImagePickerPresentationStyle.OVER_FULL_SCREEN,
     mediaTypes: ['images'],
     allowsEditing: false,
     quality: 1,
