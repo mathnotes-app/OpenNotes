@@ -110,35 +110,18 @@ final class ICloudDriveNotebooks: NSObject {
       do {
         let root = try self.root(for: account)
         let local = try self.files.contentsOfDirectory(atPath: root.path).filter(self.fileNameIsValid)
-        DispatchQueue.main.async {
-          let query = NSMetadataQuery()
-          query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-          query.predicate = NSPredicate(format: "%K ENDSWITH[c] %@", NSMetadataItemFSNameKey, ".opennotes")
-          var observer: NSObjectProtocol?
-          var finished = false
-          func complete() {
-            guard !finished else { return }
-            finished = true
-            query.disableUpdates()
-            let found = query.results.compactMap { result -> String? in
-              guard let item = result as? NSMetadataItem,
-                    let url = item.value(forAttribute: NSMetadataItemURLKey) as? URL,
-                    url.deletingLastPathComponent().resolvingSymlinksInPath() == root,
-                    self.fileNameIsValid(url.lastPathComponent) else { return nil }
-              return url.lastPathComponent
-            }
-            query.stop()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            resolver(Array(Set(local + found)).sorted())
+        CloudMetadata.gather(
+          scopes: [NSMetadataQueryUbiquitousDocumentsScope],
+          predicate: NSPredicate(format: "%K ENDSWITH[c] %@", NSMetadataItemFSNameKey, ".opennotes"),
+          timeout: 3
+        ) { items in
+          let found = items.compactMap { item -> String? in
+            guard let url = item.value(forAttribute: NSMetadataItemURLKey) as? URL,
+                  url.deletingLastPathComponent().resolvingSymlinksInPath() == root,
+                  self.fileNameIsValid(url.lastPathComponent) else { return nil }
+            return url.lastPathComponent
           }
-          observer = NotificationCenter.default.addObserver(
-            forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
-          ) { _ in complete() }
-          if query.start() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { complete() }
-          } else {
-            complete()
-          }
+          resolver(Array(Set(local + found)).sorted())
         }
       } catch {
         rejecter("E_DRIVE_UNAVAILABLE", "Could not list iCloud Drive notebooks.", nil)
