@@ -228,55 +228,35 @@ class ICloudBackupModule: NSObject {
                     timeoutMs: NSNumber,
                     resolver: @escaping RCTPromiseResolveBlock,
                     rejecter: @escaping RCTPromiseRejectBlock) {
-    DispatchQueue.main.async {
+    CloudMetadata.gather(
+      scopes: [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryUbiquitousDataScope],
+      predicate: NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey),
+      timeout: timeoutMs.doubleValue / 1000
+    ) { items in
       let resolvedBase = URL(fileURLWithPath: Self.plainPath(dir))
         .resolvingSymlinksInPath().path
       let basePath = resolvedBase.hasSuffix("/") ? resolvedBase : resolvedBase + "/"
-      let query = NSMetadataQuery()
-      query.searchScopes = [
-        NSMetadataQueryUbiquitousDocumentsScope,
-        NSMetadataQueryUbiquitousDataScope,
-      ]
-      query.predicate = NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey)
-
-      var finished = false
-      var observer: NSObjectProtocol?
-      func complete() {
-        guard !finished else { return }
-        finished = true
-        query.disableUpdates()
-        query.stop()
-        if let obs = observer { NotificationCenter.default.removeObserver(obs) }
-        var total = 0
-        var uploaded = 0
-        var pending: [String] = []
-        for case let item as NSMetadataItem in query.results {
-          guard let rawPath = item.value(forAttribute: NSMetadataItemPathKey) as? String
-          else { continue }
-          let itemPath = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
-          guard itemPath.hasPrefix(basePath) else { continue }
-          var isDir: ObjCBool = false
-          if FileManager.default.fileExists(atPath: itemPath, isDirectory: &isDir),
-             isDir.boolValue { continue }
-          total += 1
-          let isUploaded = (item.value(
-            forAttribute: NSMetadataUbiquitousItemIsUploadedKey) as? NSNumber)?.boolValue ?? false
-          if isUploaded {
-            uploaded += 1
-          } else {
-            pending.append(String(itemPath.dropFirst(basePath.count)))
-          }
+      var total = 0
+      var uploaded = 0
+      var pending: [String] = []
+      for item in items {
+        guard let rawPath = item.value(forAttribute: NSMetadataItemPathKey) as? String
+        else { continue }
+        let itemPath = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
+        guard itemPath.hasPrefix(basePath) else { continue }
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: itemPath, isDirectory: &isDir),
+           isDir.boolValue { continue }
+        total += 1
+        let isUploaded = (item.value(
+          forAttribute: NSMetadataUbiquitousItemIsUploadedKey) as? NSNumber)?.boolValue ?? false
+        if isUploaded {
+          uploaded += 1
+        } else {
+          pending.append(String(itemPath.dropFirst(basePath.count)))
         }
-        resolver(["total": total, "uploaded": uploaded, "pending": pending])
       }
-
-      observer = NotificationCenter.default.addObserver(
-        forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
-      ) { _ in complete() }
-      DispatchQueue.main.asyncAfter(
-        deadline: .now() + timeoutMs.doubleValue / 1000.0
-      ) { complete() }
-      query.start()
+      resolver(["total": total, "uploaded": uploaded, "pending": pending])
     }
   }
 
@@ -290,60 +270,77 @@ class ICloudBackupModule: NSObject {
                       timeoutMs: NSNumber,
                       resolver: @escaping RCTPromiseResolveBlock,
                       rejecter: @escaping RCTPromiseRejectBlock) {
-    DispatchQueue.main.async {
+    CloudMetadata.gather(
+      scopes: [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryUbiquitousDataScope],
+      predicate: NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey),
+      timeout: timeoutMs.doubleValue / 1000
+    ) { items in
       // Standardize through the /private symlink so prefix comparison cannot
       // silently drop every result (/var vs /private/var).
       let resolvedBase = URL(fileURLWithPath: Self.plainPath(dir))
         .resolvingSymlinksInPath().path
       let basePath = resolvedBase.hasSuffix("/") ? resolvedBase : resolvedBase + "/"
-      let query = NSMetadataQuery()
-      query.searchScopes = [
-        NSMetadataQueryUbiquitousDocumentsScope,
-        NSMetadataQueryUbiquitousDataScope,
-      ]
-      query.predicate = NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey)
-
-      var finished = false
-      var observer: NSObjectProtocol?
-      func complete() {
-        guard !finished else { return }
-        finished = true
-        query.disableUpdates()
-        query.stop()
-        if let obs = observer { NotificationCenter.default.removeObserver(obs) }
-        var out: [[String: Any]] = []
-        for case let item as NSMetadataItem in query.results {
-          guard let rawPath = item.value(forAttribute: NSMetadataItemPathKey) as? String
-          else { continue }
-          let itemPath = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
-          guard itemPath.hasPrefix(basePath) else { continue }
-          // Cloud-only directories have no on-disk presence; classify by the
-          // metadata content type, falling back to the filesystem.
-          if let contentType = item.value(
-            forAttribute: NSMetadataItemContentTypeKey) as? String,
-            contentType == "public.folder" { continue }
-          var isDir: ObjCBool = false
-          if FileManager.default.fileExists(atPath: itemPath, isDirectory: &isDir),
-             isDir.boolValue { continue }
-          let rel = String(itemPath.dropFirst(basePath.count))
-          let size = (item.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.intValue ?? 0
-          let status = item.value(
-            forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
-          let downloaded = status == NSMetadataUbiquitousItemDownloadingStatusCurrent
-            || status == NSMetadataUbiquitousItemDownloadingStatusDownloaded
-          // size/downloaded are surfaced for diagnostics; JS keys off rel.
-          out.append(["rel": rel, "size": size, "downloaded": downloaded])
-        }
-        resolver(out)
+      var out: [[String: Any]] = []
+      for item in items {
+        guard let rawPath = item.value(forAttribute: NSMetadataItemPathKey) as? String
+        else { continue }
+        let itemPath = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
+        guard itemPath.hasPrefix(basePath) else { continue }
+        // Cloud-only directories have no on-disk presence; classify by the
+        // metadata content type, falling back to the filesystem.
+        if let contentType = item.value(
+          forAttribute: NSMetadataItemContentTypeKey) as? String,
+          contentType == "public.folder" { continue }
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: itemPath, isDirectory: &isDir),
+           isDir.boolValue { continue }
+        let rel = String(itemPath.dropFirst(basePath.count))
+        let size = (item.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.intValue ?? 0
+        let status = item.value(
+          forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
+        let downloaded = status == NSMetadataUbiquitousItemDownloadingStatusCurrent
+          || status == NSMetadataUbiquitousItemDownloadingStatusDownloaded
+        // size/downloaded are surfaced for diagnostics; JS keys off rel.
+        out.append(["rel": rel, "size": size, "downloaded": downloaded])
       }
+      resolver(out)
+    }
+  }
+}
 
-      observer = NotificationCenter.default.addObserver(
-        forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main
-      ) { _ in complete() }
-      DispatchQueue.main.asyncAfter(
-        deadline: .now() + timeoutMs.doubleValue / 1000.0
-      ) { complete() }
-      query.start()
+/// CloudDocs can block for seconds when stopping a query. Keep its entire
+/// lifecycle, including timeout cleanup, on the query's own serial queue.
+enum CloudMetadata {
+  private static let worker: OperationQueue = {
+    let queue = OperationQueue()
+    queue.name = "OpenNotes.iCloudMetadata"
+    queue.qualityOfService = .utility
+    queue.maxConcurrentOperationCount = 1
+    return queue
+  }()
+
+  static func gather(scopes: [String], predicate: NSPredicate, timeout: TimeInterval,
+                     completion: @escaping ([NSMetadataItem]) -> Void) {
+    worker.addOperation {
+      let query = NSMetadataQuery()
+      query.operationQueue = worker
+      query.searchScopes = scopes
+      query.predicate = predicate
+      var token: NSObjectProtocol?
+      func finish() {
+        guard let observer = token else { return }
+        token = nil
+        NotificationCenter.default.removeObserver(observer)
+        query.stop()
+        completion(query.results.compactMap { $0 as? NSMetadataItem })
+      }
+      token = NotificationCenter.default.addObserver(
+        forName: .NSMetadataQueryDidFinishGathering, object: query, queue: nil
+      ) { _ in worker.addOperation { finish() } }
+      guard query.start() else { finish(); return }
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+        worker.addOperation { finish() }
+      }
     }
   }
 }
