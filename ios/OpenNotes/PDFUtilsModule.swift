@@ -1,6 +1,39 @@
 import Foundation
 import React
 import UIKit
+import LinkPresentation
+import UniformTypeIdentifiers
+
+// Give the share sheet metadata immediately, without asking Quick Look to
+// render a potentially complex plan just to build the activity header.
+private final class NotebookPDFItem: NSObject, UIActivityItemSource {
+  let url: URL
+  let title: String
+
+  init(url: URL, title: String) {
+    self.url = url
+    self.title = title
+  }
+
+  func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { url }
+
+  func activityViewController(_ controller: UIActivityViewController,
+                              itemForActivityType type: UIActivity.ActivityType?) -> Any? { url }
+
+  func activityViewController(_ controller: UIActivityViewController,
+                              dataTypeIdentifierForActivityType type: UIActivity.ActivityType?) -> String {
+    UTType.pdf.identifier
+  }
+
+  func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+    let metadata = LPLinkMetadata()
+    metadata.title = title
+    if let icon = UIImage(systemName: "doc.richtext") {
+      metadata.iconProvider = NSItemProvider(object: icon)
+    }
+    return metadata
+  }
+}
 
 @objc(PDFUtilsModule)
 class PDFUtilsModule: NSObject {
@@ -8,6 +41,42 @@ class PDFUtilsModule: NSObject {
 
   @objc static func requiresMainQueueSetup() -> Bool {
     return false
+  }
+
+  @objc
+  func shareNotebookPdf(_ fileUri: String, title: String,
+                        resolver: @escaping RCTPromiseResolveBlock,
+                        rejecter: @escaping RCTPromiseRejectBlock) {
+    let files = FileManager.default
+    guard let url = URL(string: fileUri), url.isFileURL,
+          url.resolvingSymlinksInPath().deletingLastPathComponent().path == files.temporaryDirectory.resolvingSymlinksInPath().path,
+          url.lastPathComponent.hasPrefix("Notebook-"), url.pathExtension == "pdf",
+          files.isReadableFile(atPath: url.path) else {
+      rejecter("E_EXPORT_FILE", "Exported PDF is unavailable", nil)
+      return
+    }
+    DispatchQueue.main.async {
+      guard let presenter = RCTPresentedViewController(), presenter.view.window != nil,
+            !presenter.isBeingDismissed, presenter.presentedViewController == nil else {
+        rejecter("E_EXPORT_PRESENT", "Cannot present the PDF share sheet", nil)
+        return
+      }
+      let item = NotebookPDFItem(url: url, title: title)
+      let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = presenter.view
+        let bounds = presenter.view.safeAreaLayoutGuide.layoutFrame
+        popover.sourceRect = CGRect(x: bounds.maxX - 24, y: bounds.minY + 22, width: 1, height: 1)
+      }
+      sheet.completionWithItemsHandler = { _, _, _, error in
+        if let error {
+          rejecter("E_EXPORT_SHARE", "Could not share the PDF", error)
+        } else {
+          resolver(nil)
+        }
+      }
+      presenter.present(sheet, animated: true)
+    }
   }
 
   @objc

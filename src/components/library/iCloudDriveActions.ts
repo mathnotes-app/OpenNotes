@@ -9,6 +9,7 @@ export function iCloudDriveActions(note: NoteMetadata): MenuAction[] {
   return [{
     key: 'icloud-drive',
     label: t.drive.add,
+    afterDismiss: true,
     onPress: () => Alert.alert(t.drive.addTitle, t.drive.addDetails, [
       { text: t.common.cancel, style: 'cancel' },
       {

@@ -284,7 +284,11 @@ export async function exportNotebookAsPdf(
     const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
     if (supportsVectorPdfExport()) {
       mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected);
-      await sharePdf(mergedUri, filename);
+      if (Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
+        await PDFUtilsModule.shareNotebookPdf(mergedUri, filename);
+      } else {
+        await sharePdf(mergedUri, filename);
+      }
       return { ok: true, uri: mergedUri };
     }
 

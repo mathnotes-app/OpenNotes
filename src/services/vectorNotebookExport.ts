@@ -1,5 +1,5 @@
 import {
-  createPdfInkProjector, splitProjectedPageByLayers, writeVectorPdf,
+  projectDocumentPages, splitProjectedPageByLayers, writeVectorPdf,
   type SerializedNotebookData, type VectorPdfLayer,
 } from '@mathnotes/mobile-ink';
 import { indexAssetsByPage } from '../utils/continuousAssets';
@@ -18,7 +18,11 @@ export async function exportVectorNotebook(
   const height = Math.round(NOTE_PAGE_HEIGHT * density);
   const assets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
   const payloads = data.pages.map(page => page.data ?? '{"pages":{}}');
-  const projectInk = createPdfInkProjector(payloads, height);
+  // Each projection decodes the entire document to preserve strokes crossing
+  // page boundaries. Batch selected pages by ink size, never by PDF file size.
+  const inkBytes = payloads.reduce((sum, payload) => sum + payload.length, 0);
+  const batchSize = Math.max(8, Math.min(128, Math.floor(8 * 1024 * 1024 / Math.max(1, inkBytes))));
+  let projected: string[] = [];
   return writeVectorPdf(pdfUri, selected.length, async outputIndex => {
     const index = selected[outputIndex];
     const page = data.pages[index];
@@ -53,7 +57,13 @@ export async function exportVectorNotebook(
         },
       });
     }
-    const ink = await projectInk(index);
+    const offset = outputIndex % batchSize;
+    if (offset === 0) {
+      const indices = selected.slice(outputIndex, outputIndex + batchSize);
+      projected = await projectDocumentPages(payloads, height, indices);
+      if (projected.length !== indices.length) throw new Error('Incomplete PDF ink projection');
+    }
+    const ink = projected[offset];
     if (!ink) throw new Error('Could not project the saved notebook page');
     const boundaries = [...new Set(overlays.map(item => item.order))].sort((a, b) => a - b);
     const groups = boundaries.length ? await splitProjectedPageByLayers(ink, boundaries) : [ink];

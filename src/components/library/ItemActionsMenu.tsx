@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Sheet } from '../ui/Sheet';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
@@ -9,6 +9,7 @@ export interface MenuAction {
   key: string;
   label: string;
   destructive?: boolean;
+  afterDismiss?: boolean;
   onPress: () => void;
 }
 
@@ -22,8 +23,15 @@ export interface ItemActionsMenuProps {
 
 export function ItemActionsMenu({ visible, title, actions, onClose, onDismiss }: ItemActionsMenuProps) {
   const theme = useTheme();
+  const pending = useRef<(() => void) | null>(null);
+  const handleDismiss = () => {
+    const action = pending.current;
+    pending.current = null;
+    onDismiss?.();
+    action?.();
+  };
   return (
-    <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss}>
+    <Sheet visible={visible} onClose={onClose} onDismiss={handleDismiss}>
       {title ? (
         <Text
           style={[
@@ -40,8 +48,10 @@ export function ItemActionsMenu({ visible, title, actions, onClose, onDismiss }:
           <Pressable
             key={action.key}
             onPress={() => {
+              const defer = Platform.OS === 'ios' && action.afterDismiss;
+              if (defer) pending.current = action.onPress;
               onClose();
-              action.onPress();
+              if (!defer) action.onPress();
             }}
             style={({ pressed }) => [
               styles.row,

@@ -36,6 +36,7 @@ function imagePickerHarness() {
     copyAsync: async ({ from, to }) => copies.push([from, to]),
   };
   const picker = {
+    UIImagePickerPresentationStyle: { OVER_FULL_SCREEN: 'overFullScreen' },
     UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
     requestCameraPermissionsAsync: async () => ({ granted: true }),
     launchCameraAsync: async () => ({ assets: [{ uri: 'file:///camera.jpg', width: 0, height: 0 }] }),
@@ -72,5 +73,18 @@ test('only cancellation returns null, while permission and file failures surface
   await assert.rejects(h.pickFromCamera('n1'), /Storage full/);
   h.picker.requestCameraPermissionsAsync = async () => ({ granted: false });
   await assert.rejects(h.pickFromCamera('n1'), /camera-access-denied/);
+  assert.equal(h.copies.length, 0);
+});
+
+test('camera and library present over the live ink canvas, including cancellation', async () => {
+  const h = imagePickerHarness();
+  const styles = [];
+  h.picker.launchCameraAsync = h.picker.launchImageLibraryAsync = async options => {
+    styles.push(options.presentationStyle);
+    return { canceled: true };
+  };
+  assert.equal(await h.pickFromCamera('n1'), null);
+  assert.equal(await h.pickFromLibrary('n1'), null);
+  assert.deepEqual(styles, ['overFullScreen', 'overFullScreen']);
   assert.equal(h.copies.length, 0);
 });
