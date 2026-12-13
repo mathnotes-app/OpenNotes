@@ -1,7 +1,7 @@
 import type { FolderMetadata } from '../types/note';
 import { folderId as makeFolderId } from '../utils/id';
 import { catalogStore } from './catalogEnv';
-import { deleteAllNotesInFolder, orphanNotesInFolder, listAllMetadata } from './notesRepo';
+import { trashAllNotesInFolder, orphanNotesInFolder, listAllMetadata } from './notesRepo';
 
 export async function listFolders(): Promise<FolderMetadata[]> {
   const catalog = await catalogStore.getCatalog();
@@ -51,7 +51,7 @@ export type FolderDeleteMode = 'orphan-notes' | 'delete-notes';
 
 export async function deleteFolder(id: string, mode: FolderDeleteMode): Promise<void> {
   if (mode === 'delete-notes') {
-    await deleteAllNotesInFolder(id);
+    await trashAllNotesInFolder(id);
   } else {
     await orphanNotesInFolder(id);
   }

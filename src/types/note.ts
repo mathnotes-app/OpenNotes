@@ -1,3 +1,5 @@
+import type { VoiceRecording } from '../utils/voiceNotes';
+
 export type BackgroundType =
   | 'plain'
   | 'grid'
@@ -36,4 +38,8 @@ export interface NoteMetadata {
   thumbnailUri: string | null;
   thumbnailVersion?: number;
   customCoverUri?: string | null;
+  /** Set while the note is in Recently Deleted. Local state: never exported. */
+  trashedAt?: string;
+  /** Voice notes, oldest first. Audio files live in recordings/<noteId>/. */
+  recordings?: VoiceRecording[];
 }

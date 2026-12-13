@@ -1,4 +1,4 @@
-import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
+import { inkDisplayColor } from '@mathnotes/mobile-ink';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
@@ -16,7 +16,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useTheme } from '../../hooks/useTheme';
+import { usePaperAppearance, useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { HIGHLIGHTER_COLORS, STROKE_COLORS } from '../../theme/colors';
@@ -60,6 +60,7 @@ export function ToolSettingsPopover({
   onClose,
 }: ToolSettingsPopoverProps) {
   const theme = useTheme();
+  const paperAppearance = usePaperAppearance();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const descriptor = TOOL_BY_TYPE[toolType];
@@ -184,7 +185,7 @@ export function ToolSettingsPopover({
                   style={[
                     styles.swatch,
                     {
-                      backgroundColor: inkDisplayColor(swatch, resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light')),
+                      backgroundColor: inkDisplayColor(swatch, paperAppearance),
                       borderColor:
                         swatch.toLowerCase() === color.toLowerCase()
                           ? theme.colors.accent

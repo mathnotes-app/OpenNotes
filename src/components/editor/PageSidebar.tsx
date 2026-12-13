@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import type { NotebookPage } from '@mathnotes/mobile-ink';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
@@ -30,6 +31,9 @@ export interface PageSidebarProps {
   onClose: () => void;
   onExtract?: () => void;
   onJumpToPage: (pageIndex: number) => void;
+  /** Long-press (or the VoiceOver action) on a thumbnail. */
+  onDeletePage?: (pageIndex: number) => void;
+  onAddPage?: () => void;
   backgroundType: string;
   pdfUri?: string | null;
 }
@@ -48,6 +52,8 @@ export function PageSidebar({
   onClose,
   onJumpToPage,
   onExtract,
+  onDeletePage,
+  onAddPage,
   backgroundType,
   pdfUri,
 }: PageSidebarProps) {
@@ -169,6 +175,14 @@ export function PageSidebar({
           ItemSeparatorComponent={PageSeparator}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.thumbList}
+          ListFooterComponent={onAddPage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t.editor.addPage} testID="add-page"
+              onPress={onAddPage}
+              style={({ pressed }) => [styles.addPage, { borderColor: theme.colors.divider }, pressed && { opacity: 0.6 }]}>
+              <Ionicons name="add" size={22} color={theme.colors.accent} />
+              <Text style={[typography.caption, { color: theme.colors.accent, fontWeight: '600' }]}>{t.editor.addPage}</Text>
+            </Pressable>
+          ) : null}
           renderItem={({ item: page, index }) => {
             const active = index === currentPage;
             return (
@@ -176,7 +190,18 @@ export function PageSidebar({
                 key={page.id}
                 accessibilityRole="button"
                 accessibilityLabel={t.editor.goToPageA11y(index + 1)}
+                accessibilityHint={onDeletePage ? t.editor.pageThumbnailHint : undefined}
+                accessibilityActions={onDeletePage ? [{ name: 'delete', label: t.editor.deletePage }] : undefined}
+                onAccessibilityAction={event => {
+                  if (event.nativeEvent.actionName === 'delete') onDeletePage?.(index);
+                }}
+                testID={`page-thumbnail-${index + 1}`}
                 onPress={() => jumpToPageNumber(index + 1)}
+                onLongPress={onDeletePage ? () => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  onDeletePage(index);
+                } : undefined}
+                delayLongPress={350}
                 style={({ pressed }) => [
                   styles.thumbButton,
                   pressed && { opacity: 0.72 },
@@ -331,6 +356,17 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     position: 'absolute',
     right: spacing.xs,
+  },
+  addPage: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    gap: 2,
+    height: THUMBNAIL_HEIGHT * 0.6,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    width: THUMBNAIL_WIDTH,
   },
   pageNumberPill: {
     borderRadius: radius.pill,

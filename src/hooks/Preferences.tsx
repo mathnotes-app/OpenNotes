@@ -3,19 +3,30 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAYOUT_VERSION, resolveLibraryLayout, type LibraryLayout } from '../utils/libraryLayoutPreference';
 
 export type Appearance = 'system' | 'light' | 'dark';
+/** Paper color, independent of the app chrome: 'match' follows the app appearance. */
+export type PaperAppearance = 'match' | 'light' | 'dark';
 export type { LibraryLayout } from '../utils/libraryLayoutPreference';
-type Preferences = { appearance: Appearance; returnToPen: boolean; libraryLayout: LibraryLayout; holdToShape: boolean };
+type Preferences = {
+  appearance: Appearance; paperAppearance: PaperAppearance; returnToPen: boolean; libraryLayout: LibraryLayout;
+  holdToShape: boolean; autoAddPages: boolean;
+};
 type PreferencesContextValue = Preferences & {
   setAppearance: (value: Appearance) => void;
+  setPaperAppearance: (value: PaperAppearance) => void;
   setReturnToPen: (value: boolean) => void;
   setLibraryLayout: (value: LibraryLayout) => void;
   setHoldToShape: (value: boolean) => void;
+  setAutoAddPages: (value: boolean) => void;
 };
 
 const KEY = '@opennotes:preferences';
-const defaults: Preferences = { appearance: 'system', returnToPen: false, libraryLayout: 'columns', holdToShape: true };
+const defaults: Preferences = {
+  appearance: 'system', paperAppearance: 'match', returnToPen: false, libraryLayout: 'columns', holdToShape: true,
+  autoAddPages: false,
+};
 const Context = createContext<PreferencesContextValue>({
-  ...defaults, setAppearance: () => {}, setReturnToPen: () => {}, setLibraryLayout: () => {}, setHoldToShape: () => {},
+  ...defaults, setAppearance: () => {}, setPaperAppearance: () => {}, setReturnToPen: () => {}, setLibraryLayout: () => {},
+  setHoldToShape: () => {}, setAutoAddPages: () => {},
 });
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -42,6 +53,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       const next = { ...current.current };
       if (!changed.current.has('appearance') && ['system', 'light', 'dark'].includes(value.appearance ?? ''))
         next.appearance = value.appearance as Appearance;
+      if (!changed.current.has('paperAppearance') && ['match', 'light', 'dark'].includes(value.paperAppearance ?? ''))
+        next.paperAppearance = value.paperAppearance as PaperAppearance;
       if (!changed.current.has('returnToPen') && typeof value.returnToPen === 'boolean')
         next.returnToPen = value.returnToPen;
       if (!changed.current.has('libraryLayout')) {
@@ -54,6 +67,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       }
       if (!changed.current.has('holdToShape') && typeof value.holdToShape === 'boolean')
         next.holdToShape = value.holdToShape;
+      if (!changed.current.has('autoAddPages') && typeof value.autoAddPages === 'boolean')
+        next.autoAddPages = value.autoAddPages;
       current.current = next;
       setPreferences(next);
     }).catch(error => { if (__DEV__) console.warn('[Preferences] load failed', error); }).finally(() => {
@@ -75,7 +90,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   const setReturnToPen = useCallback((value: boolean) => update('returnToPen', value), [update]);
   const setLibraryLayout = useCallback((value: LibraryLayout) => update('libraryLayout', value), [update]);
   const setHoldToShape = useCallback((value: boolean) => update('holdToShape', value), [update]);
-  return <Context.Provider value={{ ...preferences, setAppearance, setReturnToPen, setLibraryLayout, setHoldToShape }}>{children}</Context.Provider>;
+  const setPaperAppearance = useCallback((value: PaperAppearance) => update('paperAppearance', value), [update]);
+  const setAutoAddPages = useCallback((value: boolean) => update('autoAddPages', value), [update]);
+  return <Context.Provider value={{
+    ...preferences, setAppearance, setPaperAppearance, setReturnToPen, setLibraryLayout, setHoldToShape, setAutoAddPages,
+  }}>{children}</Context.Provider>;
 }
 
 export function usePreferences() { return useContext(Context); }

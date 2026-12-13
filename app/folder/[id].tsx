@@ -19,11 +19,12 @@ import { useNoteCover } from '../../src/hooks/useNoteCover';
 import { spacing } from '../../src/theme/spacing';
 import {
   createNote,
-  deleteNote,
+  trashNote,
   listNotes,
   moveNote,
   renameNote,
 } from '../../src/services/notesRepo';
+import { importFromFiles } from '../../src/services/importService';
 import { createPdfNoteFromPicker } from '../../src/services/pdfImportService';
 import {
   getFolder,
@@ -75,6 +76,23 @@ export default function FolderScreen() {
     }, [refresh]),
   );
 
+  const handleImport = useCallback(async () => {
+    setAction(null);
+    try {
+      const outcome = await importFromFiles(folder?.id ?? null);
+      if (!outcome) return;
+      await refresh();
+      if (outcome.failed.length > 0) {
+        Alert.alert(t.library.importIncompleteTitle, t.library.importIncompleteMessage(outcome.failed.join(', ')));
+      } else if (outcome.notes.length === 1) {
+        router.push(`/note/${outcome.notes[0].id}`);
+      }
+    } catch (error) {
+      if (__DEV__) console.warn('[FolderScreen] import failed', error);
+      Alert.alert(t.library.couldNotCreateNote, t.common.pleaseTryAgain);
+    }
+  }, [folder, router, refresh]);
+
   const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing) => {
     if (!folder || creatingNoteRef.current) return;
     creatingNoteRef.current = true;
@@ -104,27 +122,16 @@ export default function FolderScreen() {
     }
   }, [folder, router]);
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      t.library.deleteNoteMessage(note.title),
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
+  // Deleting is recoverable from Recently Deleted, so it needs no confirmation.
+  const moveNoteToTrash = useCallback(async (note: NoteMetadata) => {
+    try {
+      await trashNote(note.id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refresh();
+    } catch (error) {
+      if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
+      Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
+    }
   }, [refresh]);
 
   if (!id || (loading && !folder)) {
@@ -190,6 +197,7 @@ export default function FolderScreen() {
       <CreateNoteBackgroundSheet
         visible={action?.kind === 'createNoteBackground'}
         onPick={(type, title, lineSpacing) => void handleCreateNote(type, title, lineSpacing)}
+        onImport={() => void handleImport()}
         onClose={() => setAction(null)}
       />
 
@@ -225,7 +233,7 @@ export default function FolderScreen() {
                   key: 'delete',
                   label: t.common.delete,
                   destructive: true,
-                  onPress: () => confirmDeleteNote(action.note),
+                  onPress: () => void moveNoteToTrash(action.note),
                 },
               ]
             : []

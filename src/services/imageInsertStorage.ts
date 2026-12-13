@@ -90,6 +90,20 @@ export async function pickFromCamera(noteId: string): Promise<PickedImageResult 
   return copyAssetToNote(noteId, asset);
 }
 
+/** Copies a file (e.g. from the document picker) into the note's image storage. */
+export async function copyImageFileToNote(
+  noteId: string,
+  sourceUri: string,
+  mimeType: string | null | undefined,
+  size: { width: number; height: number },
+): Promise<PickedImageResult> {
+  await ensureDir(noteId);
+  const id = makeImageId();
+  const dest = `${noteImagesDir(noteId)}${id}.${inferExtension(sourceUri, mimeType)}`;
+  await FileSystem.copyAsync({ from: sourceUri, to: dest });
+  return { id, uri: dest, width: size.width > 0 ? size.width : 800, height: size.height > 0 ? size.height : 600 };
+}
+
 export async function deleteImagesForNote(noteId: string): Promise<void> {
   try {
     await FileSystem.deleteAsync(noteImagesDir(noteId), { idempotent: true });

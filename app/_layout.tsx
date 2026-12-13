@@ -57,6 +57,7 @@ function RootContent() {
           >
             <Stack.Screen name="index" />
             <Stack.Screen name="folder/[id]" />
+            <Stack.Screen name="trash" />
             <Stack.Screen
               name="note/[id]"
               options={{

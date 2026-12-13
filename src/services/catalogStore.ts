@@ -5,6 +5,7 @@
 import type { BackgroundType, FolderMetadata, NoteMetadata } from '../types/note';
 import { createPromiseQueue } from '../utils/promiseQueue.ts';
 import { isLineSpacing } from '../utils/paperSpacing.ts';
+import { normalizeRecordings } from '../utils/voiceNotes.ts';
 
 // Record<BackgroundType, true> forces a compile error if BackgroundType ever
 // gains or loses a member without this map being updated.
@@ -127,9 +128,16 @@ function normalizeNote(value: unknown): NoteMetadata | null {
     pdfUri: isNonEmptyString(v.pdfUri) ? v.pdfUri : null,
     thumbnailUri: isNonEmptyString(v.thumbnailUri) ? v.thumbnailUri : null,
     ...(isNonEmptyString(v.customCoverUri) ? { customCoverUri: v.customCoverUri } : {}),
+    ...(isNonEmptyString(v.trashedAt) && Number.isFinite(Date.parse(v.trashedAt)) ? { trashedAt: v.trashedAt } : {}),
     ...(typeof v.thumbnailVersion === 'number' && Number.isSafeInteger(v.thumbnailVersion) && v.thumbnailVersion > 0
       ? { thumbnailVersion: v.thumbnailVersion } : {}),
+    ...withRecordings(v.recordings),
   };
+}
+
+function withRecordings(value: unknown): { recordings?: NoteMetadata['recordings'] } {
+  const recordings = normalizeRecordings(value);
+  return recordings ? { recordings } : {};
 }
 
 function normalizeFolder(value: unknown): FolderMetadata | null {
