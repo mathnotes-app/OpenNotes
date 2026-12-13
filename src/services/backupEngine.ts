@@ -14,7 +14,7 @@ export const BACKUP_SUBDIR = 'OpenNotesBackup';
 export const BACKUP_MANIFEST_NAME = 'manifest.json';
 export const BACKUP_CATALOG_NAME = 'notes-catalog.json';
 /** Documents-relative directories mirrored to the backup. */
-export const DATA_DIRS = ['notebook-bodies', 'pdfs', 'images'] as const;
+export const DATA_DIRS = ['notebook-bodies', 'pdfs', 'images', 'recordings'] as const;
 const BODIES_PREFIX = `${DATA_DIRS[0]}/`;
 const ENSURE_DOWNLOAD_TIMEOUT_MS = 30000;
 
@@ -81,7 +81,8 @@ export function noteIdForRel(rel: string): string | null {
     if (dir === DATA_DIRS[1] && rest.length === 1 && rest[0].endsWith('.pdf')) {
       return decodeURIComponent(rest[0].slice(0, -'.pdf'.length)) || null;
     }
-    if (dir === DATA_DIRS[2]) {
+    // images/<noteId>/… and recordings/<noteId>/…
+    if (dir === DATA_DIRS[2] || dir === DATA_DIRS[3]) {
       return decodeURIComponent(rest[0]) || null;
     }
   } catch {

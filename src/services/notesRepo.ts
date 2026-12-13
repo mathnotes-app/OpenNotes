@@ -9,7 +9,10 @@ import { pruneTombstones } from './catalogStore';
 import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBodyStorage';
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
+import { deleteRecordingFile, deleteRecordingsForNote } from './audioStorage';
+import { normalizeRecordings, type VoiceRecording } from '../utils/voiceNotes';
 import { createPageThumbnail, THUMBNAIL_VERSION } from './thumbnailService';
+import { expiredTrashIds, isTrashed, sortTrash } from '../utils/trashPolicy';
 
 /** Serialize cloud application with editor body saves and reads. */
 export const noteIO = createPromiseQueue();
@@ -18,9 +21,16 @@ export function readSavedNote(id: string): Promise<[NoteMetadata | null, BodyRea
   return noteIO.enqueue(() => Promise.all([getNote(id), readBody(id)]));
 }
 
+/** Every note in the library, excluding Recently Deleted. */
 export async function listAllMetadata(): Promise<NoteMetadata[]> {
   const catalog = await catalogStore.getCatalog();
-  return catalog.notes;
+  return catalog.notes.filter(note => !isTrashed(note));
+}
+
+/** Notes in Recently Deleted, most recently deleted first. */
+export async function listTrashedNotes(): Promise<NoteMetadata[]> {
+  const catalog = await catalogStore.getCatalog();
+  return sortTrash(catalog.notes.filter(isTrashed));
 }
 
 export async function listNotes(folderId: string | null): Promise<NoteMetadata[]> {
@@ -189,41 +199,117 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
 }
 
 async function deleteNoteFiles(id: string): Promise<void> {
-  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id)]);
+  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), deleteRecordingsForNote(id)]);
 }
 
-export async function deleteNote(id: string): Promise<void> {
-  // Remove the catalog entry first so the note disappears from the library
-  // even if a file delete fails; the body delete prevents the recovery scan
-  // from resurrecting it. The tombstone is what allows backup sync to delete
-  // the mirrored copy - files merely missing locally are never propagated.
-  const now = new Date().toISOString();
-  await catalogStore.mutate((catalog) => ({
-    ...catalog,
-    notes: catalog.notes.filter((n) => n.id !== id),
-    deletedNoteIds: {
-      ...pruneTombstones(catalog.deletedNoteIds, now),
-      [id]: now,
-    },
-  }));
-  await noteIO.enqueue(() => deleteNoteFiles(id));
+/** Applies a change to a note's recordings against the latest catalog, so concurrent edits are not lost. */
+async function updateRecordings(
+  id: string, change: (recordings: VoiceRecording[]) => VoiceRecording[],
+): Promise<NoteMetadata | null> {
+  const next = await catalogStore.mutate((catalog) => {
+    const current = catalog.notes.find((n) => n.id === id);
+    if (!current) return null;
+    const recordings = normalizeRecordings(change([...(current.recordings ?? [])]));
+    const { recordings: _old, ...rest } = current;
+    const updated: NoteMetadata = {
+      ...rest,
+      ...(recordings ? { recordings } : {}),
+      updatedAt: new Date(Math.max(Date.parse(current.updatedAt) + 1 || 0, Date.now())).toISOString(),
+    };
+    return { ...catalog, notes: [updated, ...catalog.notes.filter((n) => n.id !== id)] };
+  });
+  return next.notes.find((n) => n.id === id) ?? null;
 }
 
-export async function deleteAllNotesInFolder(folderId: string): Promise<void> {
-  let targets: NoteMetadata[] = [];
+export async function addRecording(id: string, recording: VoiceRecording): Promise<NoteMetadata | null> {
+  return updateRecordings(id, recordings => [...recordings.filter(r => r.id !== recording.id), recording]);
+}
+
+/** Removes the recording from the note, then its audio file. Ink keeps its times but no longer syncs. */
+export async function removeRecording(id: string, recordingId: string): Promise<NoteMetadata | null> {
+  const updated = await updateRecordings(id, recordings => recordings.filter(r => r.id !== recordingId));
+  await deleteRecordingFile(id, recordingId).catch(error => {
+    if (__DEV__) console.warn('[notesRepo] recording delete failed', error);
+  });
+  return updated;
+}
+
+/**
+ * Moves notes to Recently Deleted. Files stay on disk and the note stays in
+ * the catalog, so backup, iCloud Drive and the recovery scan all leave it
+ * alone. Trash state is local: updatedAt is not bumped, so nothing re-uploads.
+ */
+async function trashNotes(select: (note: NoteMetadata) => boolean): Promise<void> {
   const now = new Date().toISOString();
   await catalogStore.mutate((catalog) => {
-    targets = catalog.notes.filter((n) => n.folderId === folderId);
-    if (targets.length === 0) return null;
-    const deletedNoteIds = pruneTombstones(catalog.deletedNoteIds, now);
-    for (const note of targets) deletedNoteIds[note.id] = now;
+    if (!catalog.notes.some(note => !isTrashed(note) && select(note))) return null;
     return {
       ...catalog,
-      notes: catalog.notes.filter((n) => n.folderId !== folderId),
+      notes: catalog.notes.map(note => !isTrashed(note) && select(note) ? { ...note, trashedAt: now } : note),
+    };
+  });
+}
+
+export async function trashNote(id: string): Promise<void> {
+  await trashNotes(note => note.id === id);
+}
+
+/** Brings a note back from Recently Deleted to where it was (root if its folder is gone). */
+export async function restoreNote(id: string): Promise<NoteMetadata | null> {
+  const next = await catalogStore.mutate((catalog) => {
+    const current = catalog.notes.find(note => note.id === id);
+    if (!current || !isTrashed(current)) return null;
+    const folderExists = current.folderId === null || catalog.folders.some(folder => folder.id === current.folderId);
+    const { trashedAt: _, ...restored } = current;
+    return {
+      ...catalog,
+      notes: catalog.notes.map(note => note.id === id ? { ...restored, folderId: folderExists ? current.folderId : null } : note),
+    };
+  });
+  return next.notes.find(note => note.id === id) ?? null;
+}
+
+/**
+ * Permanently deletes a note. Remove the catalog entry first so the note
+ * disappears from the library even if a file delete fails; the body delete
+ * prevents the recovery scan from resurrecting it. The tombstone is what
+ * allows backup sync to delete the mirrored copy - files merely missing
+ * locally are never propagated.
+ */
+export async function purgeNotes(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const targets = new Set(ids);
+  const now = new Date().toISOString();
+  await catalogStore.mutate((catalog) => {
+    const deletedNoteIds = pruneTombstones(catalog.deletedNoteIds, now);
+    for (const id of targets) deletedNoteIds[id] = now;
+    return {
+      ...catalog,
+      notes: catalog.notes.filter((n) => !targets.has(n.id)),
       deletedNoteIds,
     };
   });
-  await noteIO.enqueue(() => Promise.all(targets.map((n) => deleteNoteFiles(n.id))));
+  await noteIO.enqueue(() => Promise.all([...targets].map(deleteNoteFiles)));
+}
+
+export async function purgeNote(id: string): Promise<void> {
+  await purgeNotes([id]);
+}
+
+export async function emptyTrash(): Promise<void> {
+  const trashed = await listTrashedNotes();
+  await purgeNotes(trashed.map(note => note.id));
+}
+
+/** Removes notes whose Recently Deleted retention has run out. */
+export async function purgeExpiredTrash(nowIso = new Date().toISOString()): Promise<void> {
+  const catalog = await catalogStore.getCatalog();
+  await purgeNotes(expiredTrashIds(catalog.notes, nowIso));
+}
+
+/** Moves every note in a folder to Recently Deleted. */
+export async function trashAllNotesInFolder(folderId: string): Promise<void> {
+  await trashNotes(note => note.folderId === folderId);
 }
 
 export async function orphanNotesInFolder(folderId: string): Promise<void> {

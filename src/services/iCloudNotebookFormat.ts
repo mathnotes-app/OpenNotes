@@ -1,6 +1,7 @@
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
 import type { NoteMetadata } from '../types/note';
 import { parseCatalog } from './catalogStore.ts';
+import { isRecordingId } from '../utils/voiceNotes.ts';
 
 export const STAGING_DIRECTORY = 'icloud-notebook-staging/';
 const ASSET = /^asset-[0-9]+\.(?:png|jpe?g|gif|heic|heif|webp|tiff?|bmp|avif)$/;
@@ -44,11 +45,17 @@ export function parseDriveManifest(raw: string): DriveManifest {
   return {
     version: 1,
     revision: value.revision,
-    note: { ...normalized, folderId: null, thumbnailUri: null, thumbnailVersion: undefined, pdfUri: null, customCoverUri: null },
+    note: { ...normalized, folderId: null, thumbnailUri: null, thumbnailVersion: undefined, pdfUri: null, customCoverUri: null, trashedAt: undefined },
     hasBody: value.hasBody,
     hasPdf: value.hasPdf,
     cover: value.cover,
   };
+}
+
+/** Package file holding a voice note; the id was validated by the catalog parser. */
+export function recordingAssetName(recordingId: string): string {
+  if (!isRecordingId(recordingId)) throw new Error('Invalid notebook recording');
+  return `audio-${recordingId}.m4a`;
 }
 
 export function validateAssetName(name: string): string {

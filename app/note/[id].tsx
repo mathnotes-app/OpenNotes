@@ -1,4 +1,4 @@
-import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
+import { inkDisplayColor } from '@mathnotes/mobile-ink';
 import {selectedOverlayTouchRects} from '../../src/utils/overlayTouchRects';
 import {useOverlayHistory} from '../../src/components/editor/history/useOverlayHistory';
 import React, {
@@ -45,13 +45,17 @@ import {
   type ToolbarButtonAnchor,
 } from '../../src/components/editor/FloatingToolbar';
 import { PageSidebar } from '../../src/components/editor/PageSidebar';
+import { PullToAddPageIndicator, type PullToAddPageIndicatorRef } from '../../src/components/editor/PullToAddPageIndicator';
+import { RecordingsBar } from '../../src/components/editor/RecordingsBar';
+import { useVoiceNotes } from '../../src/hooks/useVoiceNotes';
+import { pagePointForContentTap } from '../../src/utils/voiceNotes';
 import { SplitNotePicker } from '../../src/components/editor/SplitNotePicker';
 import { ToolSettingsPopover } from '../../src/components/editor/ToolSettingsPopover';
 import { PreferencesSheet } from '../../src/components/ui/PreferencesSheet';
 import { ItemActionsMenu } from '../../src/components/library/ItemActionsMenu';
 import { RenameDialog } from '../../src/components/library/RenameDialog';
 import { OverlayLayer, type OverlaySelection } from '../../src/components/editor/OverlayLayer';
-import { useTheme } from '../../src/hooks/useTheme';
+import { usePaperAppearance, useTheme } from '../../src/hooks/useTheme';
 import { usePreferences } from '../../src/hooks/Preferences';
 import { useToolState } from '../../src/hooks/useToolState';
 import { useAutosave, type AutosaveStatus } from '../../src/hooks/useAutosave';
@@ -71,6 +75,7 @@ import {
   type PickedImageResult,
 } from '../../src/services/imageInsertStorage';
 import { pageSelection } from '../../src/utils/pageSelection';
+import { removeNotebookPage } from '../../src/utils/pageRemoval';
 import { exportNotebookAsPdf } from '../../src/services/exportService';
 import { resolvePdfRenderUri } from '../../src/services/pdfUtilsModule';
 import { recordSuccessfulNoteSave } from '../../src/services/lifecycleService';
@@ -188,6 +193,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   flushRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }) {
   const theme = useTheme();
+  const paperAppearance = usePaperAppearance();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: viewportHeight } = useWindowDimensions();
@@ -250,7 +256,9 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   } | null>(null);
 
   const { toolState, setToolState, selectTool, selectToolIfActive, toolColors } = useToolState();
-  const { returnToPen, holdToShape } = usePreferences();
+  const { returnToPen, holdToShape, autoAddPages } = usePreferences();
+  const pullIndicatorRef = useRef<PullToAddPageIndicatorRef | null>(null);
+  const pullArmedRef = useRef(false);
   const { store } = useViewportTransformStore();
 
   const safeStatusChange = useCallback((next: AutosaveStatus) => {
@@ -271,10 +279,16 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     return pages.map((page) => mergePreviewIntoPage(page, previews.get(page.id)));
   }, []);
 
-  const persistMerged = useCallback(async () => {
-    if (!id || !canvasRef.current) return;
-    await flushHistoryRef.current();
-    const canvasData = await canvasRef.current.getNotebookData();
+  /** The canvas ink with this editor's text boxes and images folded in. */
+  // Pass flushHistory: false only from inside the overlay history queue,
+  // which already ran every earlier transaction (flushing there would wait
+  // on itself).
+  const readMergedNotebook = useCallback(async (
+    canvas: ContinuousDocumentCanvasRef,
+    { flushHistory = true }: { flushHistory?: boolean } = {},
+  ): Promise<SerializedNotebookData> => {
+    if (flushHistory) await flushHistoryRef.current();
+    const canvasData = await canvas.getNotebookData();
     const overlay = overlayMapRef.current;
     const mergedPages = mergeStoredPreviews(canvasData.pages).map((page) => {
       const overlayForPage = overlay.get(page.id);
@@ -286,16 +300,18 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       };
     });
     rememberPagePreviews(mergedPages);
-    const merged: SerializedNotebookData = {
-      ...canvasData,
-      pages: mergedPages,
-    };
+    return { ...canvasData, pages: mergedPages };
+  }, [mergeStoredPreviews, rememberPagePreviews]);
+
+  const persistMerged = useCallback(async () => {
+    if (!id || !canvasRef.current) return;
+    const merged = await readMergedNotebook(canvasRef.current);
     const result = await saveNoteBody(id, merged);
     if (!result.ok) {
       throw new Error('Note body storage did not complete successfully.');
     }
     await recordSuccessfulNoteSave(id);
-  }, [id, mergeStoredPreviews, rememberPagePreviews]);
+  }, [id, readMergedNotebook]);
 
   const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const {
@@ -307,7 +323,17 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     onStatusChange: safeStatusChange,
     enabled: Boolean(id) && autosaveEnabled && bodyReady,
   });
-  if (flushRef) flushRef.current = flushNow;
+  const voice = useVoiceNotes(id, metadata, setMetadata);
+  const stopVoiceRecording = voice.stopRecording;
+  // Leaving the note (or a split pane closing) keeps whatever was recorded.
+  const flushWithRecording = useCallback(async () => {
+    await stopVoiceRecording();
+    return flushNow();
+  }, [flushNow, stopVoiceRecording]);
+  if (flushRef) flushRef.current = flushWithRecording;
+  const stopRecordingRef = useRef(stopVoiceRecording);
+  stopRecordingRef.current = stopVoiceRecording;
+  useEffect(() => () => { void stopRecordingRef.current(); }, []);
 
   const history = useOverlayHistory({fileId: id, canvasRef,
     readPages: () => enginePagesRef.current.map(page => ({...page, ...overlayMapRef.current.get(page.id)})),
@@ -366,7 +392,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   }, []);
 
   const applyNotebookData = useCallback(
-    (notebookData: SerializedNotebookData) => {
+    (notebookData: SerializedNotebookData): Promise<void> => {
       setNativeContentReady(false);
       rememberPagePreviews(notebookData.pages);
       updateEnginePages(mergeStoredPreviews(notebookData.pages));
@@ -377,12 +403,12 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       replaceOverlayMap(initialMap);
       setBodyReady(true);
       if (canvasReadyRef.current && canvasRef.current) {
-        void canvasRef.current.loadNotebookData(notebookData).then(() => {
+        return canvasRef.current.loadNotebookData(notebookData).then(() => {
           if (isMountedRef.current) setNativeContentReady(true);
         }).catch(handleCanvasLoadError);
-      } else {
-        pendingBodyRef.current = notebookData;
       }
+      pendingBodyRef.current = notebookData;
+      return Promise.resolve();
     },
     [mergeStoredPreviews, rememberPagePreviews, handleCanvasLoadError],
   );
@@ -413,7 +439,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           setBodyLoadFailed(true);
           return;
         }
-        applyNotebookData(body.kind === 'ok' ? body.data : createEmptyNotebookData());
+        void applyNotebookData(body.kind === 'ok' ? body.data : createEmptyNotebookData());
       } catch (error) {
         if (__DEV__) console.warn('[NoteScreen] load failed', error);
         if (!cancelled) setBodyLoadFailed(true);
@@ -441,7 +467,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           style: 'destructive',
           onPress: () => {
             setBodyLoadFailed(false);
-            applyNotebookData(createEmptyNotebookData());
+            void applyNotebookData(createEmptyNotebookData());
           },
         },
       ],
@@ -590,6 +616,73 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     [enginePages.length],
   );
 
+  const pageEditBusyRef = useRef(false);
+  const deletePage = useCallback(async (pageIndex: number) => {
+    const canvas = canvasRef.current;
+    if (!id || !canvas || pageEditBusyRef.current) return;
+    pageEditBusyRef.current = true;
+    setSelection(null);
+    setToolPopover(null);
+    try {
+      // Save first: the deletion reloads the canvas from the saved result.
+      if (!await flushNow()) throw new Error('The note could not be saved before deleting a page');
+      const next = await history.runAfterOverlayHistory(async () => {
+        const merged = await readMergedNotebook(canvas, { flushHistory: false });
+        const updated = removeNotebookPage(merged, pageIndex, metadata?.backgroundType === 'pdf');
+        const result = await saveNoteBody(id, updated);
+        if (!result.ok) throw new Error('Note body storage did not complete successfully.');
+        return updated;
+      });
+      if (!isMountedRef.current) return;
+      await applyNotebookData(next);
+      const target = Math.min(pageIndex, next.pages.length - 1);
+      canvasRef.current?.scrollToPage(target, false);
+      setCurrentPageIndex(target);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (error) {
+      if (__DEV__) console.warn('[NoteScreen] delete page failed', error);
+      Alert.alert(t.editor.deletePageFailed, t.common.pleaseTryAgain);
+    } finally {
+      pageEditBusyRef.current = false;
+    }
+  }, [applyNotebookData, flushNow, history.runAfterOverlayHistory, id, metadata?.backgroundType, readMergedNotebook]);
+
+  const confirmDeletePage = useCallback((pageIndex: number) => {
+    Alert.alert(t.editor.deletePageTitle(pageIndex + 1), t.editor.deletePageMessage, [
+      { text: t.common.cancel, style: 'cancel' },
+      { text: t.common.delete, style: 'destructive', onPress: () => void deletePage(pageIndex) },
+    ]);
+  }, [deletePage]);
+
+  const handleAddPage = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    void canvas.addPage({ force: true, scroll: true }).then(() => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setIsPageSidebarOpen(false);
+    }).catch(error => {
+      if (__DEV__) console.warn('[NoteScreen] add page failed', error);
+    });
+  }, []);
+
+  const handlePullProgress = useCallback((progress: number) => {
+    pullIndicatorRef.current?.setProgress(progress);
+    const armed = progress >= 1;
+    if (armed && !pullArmedRef.current) void Haptics.selectionAsync();
+    pullArmedRef.current = armed;
+  }, []);
+
+  const handlePullPastEnd = useCallback(() => {
+    pullArmedRef.current = false;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    void canvas.addPage({ force: true, scroll: true }).then(() => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }).catch(error => {
+      if (__DEV__) console.warn('[NoteScreen] pull to add page failed', error);
+    });
+  }, []);
+
   const handlePencilDoubleTap = useCallback(() => {
     if (toolState.toolType === 'eraser') {
       selectTool(lastPenToolRef.current);
@@ -711,7 +804,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         ...state,
         textBoxes: [...state.textBoxes, { ...box, layerOrder }],
       }));
-      const needsTrailingBlankPage = pageIndex >= enginePages.length - 1;
+      // With manual pages, a text box on the last page never adds one.
+      const needsTrailingBlankPage = autoAddPages && pageIndex >= enginePages.length - 1;
       const ensureTrailingBlankPage = needsTrailingBlankPage
         ? canvasRef.current?.addPage({ force: true, scroll: false })
         : Promise.resolve();
@@ -724,7 +818,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       });
       return true;
     },
-    [enginePages.length, mutateOverlay],
+    [autoAddPages, enginePages.length, mutateOverlay],
   );
 
   const handleUpdateTextBox = useCallback(
@@ -865,22 +959,10 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     setIsExporting(true);
     try {
       await flushNow();
-      await flushHistoryRef.current();
-      const canvasData = await canvasRef.current.getNotebookData();
-      const overlay = overlayMapRef.current;
-      const mergedPages = mergeStoredPreviews(canvasData.pages).map((page) => {
-        const overlayForPage = overlay.get(page.id);
-        if (!overlayForPage) return page;
-        return {
-          ...page,
-          textBoxes: overlayForPage.textBoxes,
-          insertedElements: overlayForPage.insertedElements,
-        };
-      });
-      rememberPagePreviews(mergedPages);
+      const merged = await readMergedNotebook(canvasRef.current);
       const filename = (metadata?.title || 'note').replace(/[^\w\s.-]/g, '_');
       const result = await exportNotebookAsPdf({
-        data: { ...canvasData, pages: mergedPages },
+        data: merged,
         pdfBackgroundUri: metadata?.pdfUri ?? null,
         backgroundType: paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing),
         filename,
@@ -902,12 +984,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     flushNow,
     id,
     isExporting,
-    mergeStoredPreviews,
+    readMergedNotebook,
     metadata?.pdfUri,
     metadata?.backgroundType,
     metadata?.lineSpacing,
     metadata?.title,
-    rememberPagePreviews,
   ]);
 
   const navigateHome = useCallback(() => {
@@ -925,7 +1006,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   // Save-then-leave. On failure the user chooses: retry, stay, or explicitly
   // discard. The named function expression lets the retry button re-invoke it.
   const attemptSaveAndLeave = useCallback(async function attempt(): Promise<void> {
-    const saved = await flushNow();
+    const saved = await flushWithRecording();
     if (!isMountedRef.current) return;
     if (saved) {
       if (beforeLeave && !await beforeLeave()) {
@@ -959,7 +1040,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         },
       ],
     );
-  }, [beforeLeave, flushNow, navigateHome]);
+  }, [beforeLeave, flushWithRecording, navigateHome]);
 
   const handleBack = useCallback(async () => {
     if (exitRef.current !== 'editing') return;
@@ -1011,15 +1092,28 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     setSelection({type: 'image', pageIndex: hit.pageIndex, id: hit.id});
   }, [pagesForOverlay, selectTool, store, viewportWidth]);
 
+  const voiceSeekTap = voice.active ? voice.seekToStrokeTime : null;
+  const handleVoiceTap = useCallback((event: {nativeEvent: {locationX: number; locationY: number}}) => {
+    const canvas = canvasRef.current;
+    const hit = pagePointForContentTap({x: event.nativeEvent.locationX, y: event.nativeEvent.locationY},
+      pagesForOverlay.length, {pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING,
+        containerWidth: store.getSnapshot()?.containerWidth ?? viewportWidth});
+    if (!canvas || !hit || !voiceSeekTap) { if (hasSelectableImages) handleImageFingerTap(event); return; }
+    void canvas.strokeTimeAt(hit.pageIndex, hit.x, hit.y, 16).then(time => {
+      if (time !== null && voiceSeekTap(time)) { void Haptics.selectionAsync(); return; }
+      if (hasSelectableImages) handleImageFingerTap(event);
+    }).catch(() => undefined);
+  }, [handleImageFingerTap, hasSelectableImages, pagesForOverlay.length, store, viewportWidth, voiceSeekTap]);
+
   const documentImageLayersJSON = useMemo(() => {
     if (Platform.OS !== 'ios') return undefined;
     const interactive = ['select', 'text', 'insert'].includes(toolState.toolType);
     return JSON.stringify(documentVisualLayers(pagesForOverlay, PAGE_HEIGHT, selection, interactive, authored => {
-      const displayColor = inkDisplayColor(authored, resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light'));
+      const displayColor = inkDisplayColor(authored, paperAppearance);
       const color = processColor(displayColor);
       return typeof color === 'number' ? color >>> 0 : 0xff000000;
     }, currentPageIndex, PixelRatio.get()));
-  }, [currentPageIndex, pagesForOverlay, selection, theme.isDark, toolState.toolType]);
+  }, [currentPageIndex, pagesForOverlay, selection, paperAppearance, toolState.toolType]);
 
   const overlayTouchRects = useMemo(() => selectedOverlayTouchRects(pagesForOverlay, selection,
     {pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING,
@@ -1106,6 +1200,12 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onPreferences={() => { setToolPopover(null); setAction({ kind: 'preferences' }); }}
         onSplit={onSplit}
         closePane={Boolean(onClosed)}
+        isRecording={voice.phase === 'recording'}
+        onToggleRecording={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          if (voice.phase === 'recording') void voice.stopRecording();
+          else if (voice.phase === 'idle') { voice.close(); void voice.startRecording(); }
+        }}
       />
 
       <KeyboardAvoidingView
@@ -1113,9 +1213,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         style={styles.canvasArea}
       >
         <InfiniteInkCanvas
-          displayAppearance={resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light')}
+          displayAppearance={paperAppearance}
           ref={canvasRef}
-          style={styles.flex}
+          // White paper in a dark app sits on the app's own background.
+          style={theme.isDark && paperAppearance === 'light'
+            ? [styles.flex, { backgroundColor: theme.colors.background }] : styles.flex}
           initialPageCount={1}
           minScale={0.25}
           renderBackend={Platform.OS === "ios" ? "ganesh" : "cpu"}
@@ -1126,11 +1228,17 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           pageHeight={PAGE_HEIGHT}
           toolState={toolState}
           holdToShapeEnabled={holdToShape}
+          fitToWidth
+          autoAppendPages={autoAddPages}
+          onPullPastEndProgress={handlePullProgress}
+          onPullPastEnd={handlePullPastEnd}
           backgroundType={paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing)}
           pdfBackgroundBaseUri={pdfRenderUri}
           fingerDrawingEnabled={fingerDrawingEnabled}
-          onContentTap={hasSelectableImages && !fingerDrawingEnabled && !['select', 'text', 'insert'].includes(toolState.toolType)
-            ? handleImageFingerTap : undefined}
+          onContentTap={!fingerDrawingEnabled && !['select', 'text', 'insert'].includes(toolState.toolType)
+            ? (voice.active ? handleVoiceTap : hasSelectableImages ? handleImageFingerTap : undefined) : undefined}
+          recordInkTimes={voice.recordInkTimes}
+          inkPlayback={voice.inkPlayback}
           onReady={handleCanvasReady}
           onError={handleCanvasLoadError}
           onDrawingChange={handleDrawingChange}
@@ -1164,6 +1272,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           }
           onTransformChange={handleTransform}
         />
+        <PullToAddPageIndicator ref={pullIndicatorRef} bottomInset={insets.bottom} />
+        <RecordingsBar voice={voice} bottomInset={insets.bottom} />
       </KeyboardAvoidingView>
 
       <FloatingToolbar
@@ -1195,6 +1305,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onClose={() => setIsPageSidebarOpen(false)}
         onJumpToPage={handleJumpToPage}
         onExtract={isExporting ? undefined : () => setAction({ kind: 'exportPages' })}
+        onDeletePage={confirmDeletePage}
+        onAddPage={handleAddPage}
       />
 
       <ToolSettingsPopover

@@ -262,6 +262,7 @@ test('noteIdForRel maps every mirrored layout back to its note id', () => {
   assert.equal(noteIdForRel('notebook-bodies/note-a.body'), 'note-a');
   assert.equal(noteIdForRel('pdfs/note-a.pdf'), 'note-a');
   assert.equal(noteIdForRel('images/note-a/img1.png'), 'note-a');
+  assert.equal(noteIdForRel('recordings/note-a/rec1.m4a'), 'note-a');
   assert.equal(noteIdForRel('notebook-bodies/note%20b.body'), 'note b');
   assert.equal(noteIdForRel('unknown/file.txt'), null);
   assert.equal(noteIdForRel('manifest.json'), null);

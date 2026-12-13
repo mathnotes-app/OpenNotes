@@ -86,6 +86,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>OpenNotes accesses the camera to let you capture images into notes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>OpenNotes uses the microphone only while you record a voice note. Recordings stay on your device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>OpenNotes accesses your photos to let you insert them into notes.</string>
 	<key>NSUserActivityTypes</key>

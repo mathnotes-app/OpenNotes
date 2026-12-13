@@ -252,6 +252,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     if community.waitForExistence(timeout: 2) { community.tap() }
     tap(app, "note-menu-audit-cross-page")
     tap(app, "Choose cover")
+    tap(app, "cover-from-photos")
     let fullAccess = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
     if fullAccess.waitForExistence(timeout: 5) { fullAccess.tap() }
     let picker = app.collectionViews.cells.matching(identifier: "PXPickerAllPhotosVirtualCollection").firstMatch

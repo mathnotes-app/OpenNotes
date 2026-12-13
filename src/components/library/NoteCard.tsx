@@ -10,6 +10,8 @@ import type { NoteMetadata } from '../../types/note';
 import { getNoteThumbnail } from '../../services/notesRepo';
 import { rebaseAppDocumentUri } from '../../utils/appDocumentUri';
 import * as FileSystem from 'expo-file-system/legacy';
+import { coverPreset } from '../../utils/coverPresets';
+import { PresetCover } from './PresetCover';
 
 export interface NoteCardProps {
   note: NoteMetadata;
@@ -30,14 +32,16 @@ export function NoteCard({ note, onPress, onLongPress, onMenuPress, compact = fa
     ? rebaseAppDocumentUri(note.customCoverUri, FileSystem.documentDirectory ?? '')
     : cover?.note === note ? cover.uri : note.thumbnailUri;
   const thumbnailUri = !useCustomCover && requestedUri === failedThumbnail ? null : requestedUri;
+  // A photo cover wins; an unknown preset id falls back to the page preview.
+  const preset = useCustomCover ? null : coverPreset(note.coverPreset);
   useEffect(() => {
     let active = true;
-    if (useCustomCover) return () => { active = false; };
+    if (useCustomCover || preset) return () => { active = false; };
     void getNoteThumbnail(note).then(uri => {
       if (active) setCover({ note, uri });
     });
     return () => { active = false; };
-  }, [note, useCustomCover]);
+  }, [note, preset, useCustomCover]);
   const onCoverError = () => {
     if (useCustomCover && note.customCoverUri) { setFailedCover(note.customCoverUri); return; }
     if (!requestedUri || requestedUri === failedThumbnail) return;
@@ -49,7 +53,8 @@ export function NoteCard({ note, onPress, onLongPress, onMenuPress, compact = fa
     <Pressable testID={`note-${note.id}`} onPress={onPress} onLongPress={onLongPress}
       delayLongPress={350} style={({ pressed }) => [styles.compactContent, { backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent' }]}>
       <View style={[styles.compactThumbnail, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
-        {thumbnailUri ? <Image source={{ uri: thumbnailUri }} onError={onCoverError} style={styles.thumbnailImage} resizeMode="cover" />
+        {preset ? <PresetCover preset={preset} />
+          : thumbnailUri ? <Image source={{ uri: thumbnailUri }} onError={onCoverError} style={styles.thumbnailImage} resizeMode="cover" />
           : <Ionicons name="document-text-outline" size={23} color={theme.colors.textTertiary} />}
       </View>
       <View style={styles.compactCopy}>
@@ -87,7 +92,9 @@ export function NoteCard({ note, onPress, onLongPress, onMenuPress, compact = fa
           },
         ]}
       >
-        {thumbnailUri ? (
+        {preset ? (
+          <PresetCover preset={preset} />
+        ) : thumbnailUri ? (
           <Image
             source={{ uri: thumbnailUri }}
             onError={onCoverError}

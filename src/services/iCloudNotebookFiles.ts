@@ -5,8 +5,9 @@ import { rebaseAppDocumentUri } from '../utils/appDocumentUri';
 import { noteId } from '../utils/id';
 import { ensureDirectoryForSyncedPdf, pdfUriForNote } from './pdfStorage';
 import { createEmptyNotebookData, readBody, writeBody } from './noteBodyStorage';
+import { noteRecordingsDir, recordingUri } from './audioStorage';
 import {
-  mapNotebookAssets, parseDriveManifest, STAGING_DIRECTORY, validateAssetName, type DriveManifest,
+  mapNotebookAssets, parseDriveManifest, recordingAssetName, STAGING_DIRECTORY, validateAssetName, type DriveManifest,
 } from './iCloudNotebookFormat';
 
 export function newStage(): { id: string; uri: string; clean: () => Promise<void> } {
@@ -50,10 +51,20 @@ export async function stageLocalNotebook(stage: string, note: NoteMetadata, orig
   for (const [from, name] of sources) await FS.copyAsync({ from, to: stage + name });
   if (note.pdfUri) await FS.copyAsync({ from: pdfUriForNote(note.id), to: stage + 'source.pdf' });
   if (portable) await FS.writeAsStringAsync(stage + 'body.json', JSON.stringify(portable));
+  // Voice notes travel with the notebook; one whose audio is missing locally is left out.
+  const recordings = [];
+  for (const recording of note.recordings ?? []) {
+    const from = recordingUri(note.id, recording.id);
+    const info = await FS.getInfoAsync(from);
+    if (!info.exists || info.isDirectory) continue;
+    await FS.copyAsync({ from, to: stage + recordingAssetName(recording.id) });
+    recordings.push(recording);
+  }
   const manifest: DriveManifest = {
     version: 1,
     revision: noteId(),
-    note: { ...note, id: originId, folderId: null, pdfUri: null, thumbnailUri: null, thumbnailVersion: undefined, customCoverUri: null },
+    note: { ...note, id: originId, folderId: null, pdfUri: null, thumbnailUri: null, thumbnailVersion: undefined, customCoverUri: null, trashedAt: undefined,
+      recordings: recordings.length ? recordings : undefined },
     hasPdf: !!note.pdfUri,
     hasBody: !!portable,
     cover,
@@ -132,6 +143,28 @@ export async function installStagedNotebook(stage: string, manifest: DriveManife
     await ensureDirectoryForSyncedPdf();
     await installFile(stage + 'source.pdf', pdfUri);
   }
+  const recordings = await installRecordings(stage, manifest, id);
   if (!(await writeBody(id, body))) throw new Error('Could not save the downloaded notebook');
-  return { ...manifest.note, id, pdfUri, customCoverUri };
+  return { ...manifest.note, id, pdfUri, customCoverUri, recordings };
+}
+
+/** Copies the package's voice notes into place and removes local ones the notebook no longer lists. */
+async function installRecordings(stage: string, manifest: DriveManifest, id: string): Promise<DriveManifest['note']['recordings']> {
+  const installed = [];
+  const keep = new Set<string>();
+  for (const recording of manifest.note.recordings ?? []) {
+    const from = stage + recordingAssetName(recording.id);
+    const info = await FS.getInfoAsync(from);
+    if (!info.exists || info.isDirectory) continue;
+    if (!installed.length) await FS.makeDirectoryAsync(noteRecordingsDir(id), { intermediates: true });
+    await installFile(from, recordingUri(id, recording.id));
+    installed.push(recording);
+    keep.add(recordingUri(id, recording.id).slice(noteRecordingsDir(id).length));
+  }
+  const directory = noteRecordingsDir(id);
+  const existing = await FS.readDirectoryAsync(directory).catch(() => [] as string[]);
+  for (const name of existing) {
+    if (!keep.has(name)) await FS.deleteAsync(directory + name, { idempotent: true });
+  }
+  return installed.length ? installed : undefined;
 }

@@ -19,3 +19,7 @@ export function insertedElementId(): string {
 export function imageId(): string {
   return `img-${Date.now()}-${rand()}`;
 }
+
+export function recordingId(): string {
+  return `rec-${Date.now()}-${rand()}`;
+}

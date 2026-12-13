@@ -1,6 +1,6 @@
 import {
   createNote,
-  deleteNote,
+  purgeNote,
   renameNote,
   saveNoteBody,
   setNoteBackground,
@@ -50,7 +50,7 @@ async function createPdfNote(
   try {
     const result = await importSource(meta.id);
     if (!result) {
-      await deleteNote(meta.id);
+      await purgeNote(meta.id);
       return null;
     }
 
@@ -67,7 +67,7 @@ async function createPdfNote(
     await recordSuccessfulNoteSave(meta.id);
     return finalMetadata;
   } catch (error) {
-    await deleteNote(meta.id).catch(() => {});
+    await purgeNote(meta.id).catch(() => {});
     throw error;
   }
 }

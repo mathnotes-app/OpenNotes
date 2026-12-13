@@ -1,4 +1,4 @@
-import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
+import { inkDisplayColor } from '@mathnotes/mobile-ink';
 import {useNativeCallback} from '../../hooks/native-callback';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,7 +23,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import type { InkTextBox } from '@mathnotes/mobile-ink';
-import { useTheme } from '../../hooks/useTheme';
+import { usePaperAppearance, useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n';
 
 const MIN_WIDTH = 200;
@@ -122,6 +122,7 @@ export function TextBoxOverlay({
   onRemove,
 }: TextBoxOverlayProps) {
   const theme = useTheme();
+  const paperAppearance = usePaperAppearance();
   const inputRef = useRef<TextInput>(null);
   const [localContent, setLocalContent] = useState(textBox.content);
   const wasEditingRef = useRef(false);
@@ -351,7 +352,7 @@ export function TextBoxOverlay({
   }));
 
   const fontSize = textBox.fontSize ?? 18;
-  const color = inkDisplayColor(textBox.color || '#000000', resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light'));
+  const color = inkDisplayColor(textBox.color || '#000000', paperAppearance);
   const showChrome = isSelected || isEditing;
 
   return (
