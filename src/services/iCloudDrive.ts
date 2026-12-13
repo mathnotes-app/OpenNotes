@@ -124,6 +124,7 @@ async function importVersion(
           {
             ...incoming,
             folderId: canReplace ? current.folderId : null,
+            ...(canReplace && current.trashedAt ? { trashedAt: current.trashedAt } : {}),
             title: options.conflict ? t.drive.conflictCopy(incoming.title) : incoming.title,
           },
           ...catalog.notes.filter(note => note.id !== id).map(note =>

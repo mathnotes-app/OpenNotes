@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import type { NotebookPage } from '@mathnotes/mobile-ink';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
@@ -30,6 +31,9 @@ export interface PageSidebarProps {
   onClose: () => void;
   onExtract?: () => void;
   onJumpToPage: (pageIndex: number) => void;
+  /** Long-press (or the VoiceOver action) on a thumbnail. */
+  onDeletePage?: (pageIndex: number) => void;
+  onAddPage?: () => void;
   backgroundType: string;
   pdfUri?: string | null;
 }
@@ -48,6 +52,8 @@ export function PageSidebar({
   onClose,
   onJumpToPage,
   onExtract,
+  onDeletePage,
+  onAddPage,
   backgroundType,
   pdfUri,
 }: PageSidebarProps) {
@@ -169,59 +175,89 @@ export function PageSidebar({
           ItemSeparatorComponent={PageSeparator}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.thumbList}
+          ListFooterComponent={onAddPage ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t.editor.addPage} testID="add-page"
+              onPress={onAddPage}
+              style={({ pressed }) => [styles.addPage, { borderColor: theme.colors.divider }, pressed && { opacity: 0.6 }]}>
+              <Ionicons name="add" size={22} color={theme.colors.accent} />
+              <Text style={[typography.caption, { color: theme.colors.accent, fontWeight: '600' }]}>{t.editor.addPage}</Text>
+            </Pressable>
+          ) : null}
           renderItem={({ item: page, index }) => {
             const active = index === currentPage;
             return (
-              <Pressable
-                key={page.id}
-                accessibilityRole="button"
-                accessibilityLabel={t.editor.goToPageA11y(index + 1)}
-                onPress={() => jumpToPageNumber(index + 1)}
-                style={({ pressed }) => [
-                  styles.thumbButton,
-                  pressed && { opacity: 0.72 },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.thumbnail,
-                    page.previewUri ? styles.thumbnailWithPreview : null,
-                    {
-                      backgroundColor: theme.colors.surface,
-                      borderColor: active ? theme.colors.accent : theme.colors.divider,
-                    },
-                    active && { shadowColor: theme.colors.accent },
+              <View key={page.id} style={styles.thumbItem}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.editor.goToPageA11y(index + 1)}
+                  accessibilityHint={onDeletePage ? t.editor.pageThumbnailHint : undefined}
+                  accessibilityActions={onDeletePage ? [{ name: 'delete', label: t.editor.deletePage }] : undefined}
+                  onAccessibilityAction={event => {
+                    if (event.nativeEvent.actionName === 'delete') onDeletePage?.(index);
+                  }}
+                  testID={`page-thumbnail-${index + 1}`}
+                  onPress={() => jumpToPageNumber(index + 1)}
+                  onLongPress={onDeletePage ? () => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    onDeletePage(index);
+                  } : undefined}
+                  delayLongPress={350}
+                  style={({ pressed }) => [
+                    styles.thumbButton,
+                    pressed && { opacity: 0.72 },
                   ]}
                 >
-                  {!page.previewUri ? (
-                    <>
-                      <View style={[styles.fakeLine, { backgroundColor: theme.colors.divider }]} />
-                      <View style={[styles.fakeLineShort, { backgroundColor: theme.colors.divider }]} />
-                      <View style={[styles.fakeLine, { backgroundColor: theme.colors.divider }]} />
-                    </>
-                  ) : null}
-                  <PageThumbnailImage page={page} pageIndex={index}
-                    backgroundType={backgroundType} pdfUri={pdfUri} style={styles.previewImage} />
-                  <Text
+                  <View
                     style={[
-                      typography.caption,
-                      styles.pageNumber,
-                      page.previewUri && [
-                        styles.pageNumberPill,
-                        {
-                          backgroundColor: theme.colors.toolbarBackground,
-                          color: active ? theme.colors.accent : theme.colors.text,
-                        },
-                      ],
-                      !page.previewUri && {
-                        color: active ? theme.colors.accent : theme.colors.textSecondary,
+                      styles.thumbnail,
+                      page.previewUri ? styles.thumbnailWithPreview : null,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: active ? theme.colors.accent : theme.colors.divider,
                       },
+                      active && { shadowColor: theme.colors.accent },
                     ]}
                   >
-                    {index + 1}
-                  </Text>
-                </View>
-              </Pressable>
+                    {!page.previewUri ? (
+                      <>
+                        <View style={[styles.fakeLine, { backgroundColor: theme.colors.divider }]} />
+                        <View style={[styles.fakeLineShort, { backgroundColor: theme.colors.divider }]} />
+                        <View style={[styles.fakeLine, { backgroundColor: theme.colors.divider }]} />
+                      </>
+                    ) : null}
+                    <PageThumbnailImage page={page} pageIndex={index}
+                      backgroundType={backgroundType} pdfUri={pdfUri} style={styles.previewImage} />
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.pageNumber,
+                        page.previewUri && [
+                          styles.pageNumberPill,
+                          {
+                            backgroundColor: theme.colors.toolbarBackground,
+                            color: active ? theme.colors.accent : theme.colors.text,
+                          },
+                        ],
+                        !page.previewUri && {
+                          color: active ? theme.colors.accent : theme.colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {index + 1}
+                    </Text>
+                  </View>
+                </Pressable>
+                {/* A sibling, not a child: iOS hides an accessible button's children. */}
+                {onDeletePage ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t.editor.deletePage}
+                    testID={`page-delete-${index + 1}`} hitSlop={8}
+                    onPress={() => onDeletePage(index)}
+                    style={({ pressed }) => [styles.deleteButton,
+                      { backgroundColor: theme.colors.toolbarBackground }, pressed && { opacity: 0.6 }]}>
+                    <Ionicons name="trash-outline" size={13} color={theme.colors.destructive} />
+                  </Pressable>
+                ) : null}
+              </View>
             );
           }}
         />
@@ -290,6 +326,9 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl,
     paddingTop: spacing.md,
   },
+  thumbItem: {
+    alignSelf: 'center',
+  },
   thumbButton: {
     alignItems: 'center',
   },
@@ -331,6 +370,27 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
     position: 'absolute',
     right: spacing.xs,
+  },
+  deleteButton: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    bottom: spacing.xs,
+    height: 22,
+    justifyContent: 'center',
+    left: spacing.xs,
+    position: 'absolute',
+    width: 22,
+  },
+  addPage: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    gap: 2,
+    height: THUMBNAIL_HEIGHT * 0.6,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    width: THUMBNAIL_WIDTH,
   },
   pageNumberPill: {
     borderRadius: radius.pill,

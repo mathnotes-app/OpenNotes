@@ -199,6 +199,27 @@ test('the portable format handles legacy blank pages and rejects paths from a Fi
   })));
 });
 
+test('a shared notebook never carries local Recently Deleted state', () => {
+  const manifest = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', note: { ...note, trashedAt: '2026-12-01T00:00:00.000Z' }, hasBody: true, hasPdf: false,
+  }));
+  assert.equal(manifest.note.trashedAt, undefined);
+});
+
+test('a shared notebook keeps valid voice notes and drops unsafe ones', () => {
+  const manifest = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', hasBody: true, hasPdf: false, note: { ...note, recordings: [
+      { id: 'rec-b', startedAtMs: 2000, durationMs: 500 },
+      { id: '../escape', startedAtMs: 1000, durationMs: 500 },
+      { id: 'rec-a', startedAtMs: 1000, durationMs: 500 },
+      { id: 'rec-z', startedAtMs: 1000, durationMs: -1 },
+    ] },
+  }));
+  assert.deepEqual(manifest.note.recordings.map(r => r.id), ['rec-a', 'rec-b']);
+  assert.equal(format.recordingAssetName('rec-a'), 'audio-rec-a.m4a');
+  assert.throws(() => format.recordingAssetName('../x'));
+});
+
 test('an actual package round trip preserves PDF and image bytes and reuses unchanged attachments', async () => {
   const temp = await fs.mkdtemp(tmpdir() + '/opennotes-drive-');
   const root = pathToFileURL(temp).href + '/';
@@ -211,6 +232,7 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     deleteAsync: uri => fs.rm(fileURLToPath(uri), { recursive: true, force: true }),
     writeAsStringAsync: (uri, contents) => fs.writeFile(fileURLToPath(uri), contents),
     readAsStringAsync: uri => fs.readFile(fileURLToPath(uri), 'utf8'),
+    readDirectoryAsync: uri => fs.readdir(fileURLToPath(uri)),
     getInfoAsync: async (uri, options) => {
       try {
         const stat = await fs.stat(fileURLToPath(uri));
@@ -253,6 +275,10 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
       writeBody: async (id, body) => { bodies.set(id, body); return true; },
     };
     if (name === './iCloudNotebookFormat') return format;
+    if (name === './audioStorage') return {
+      noteRecordingsDir: id => root + 'recordings/' + encodeURIComponent(id) + '/',
+      recordingUri: (id, recordingId) => root + 'recordings/' + encodeURIComponent(id) + '/' + recordingId + '.m4a',
+    };
     throw Error('Unexpected import: ' + name);
   } });
   try {
@@ -260,8 +286,15 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     await FS.makeDirectoryAsync(images, { intermediates: true });
     await fs.writeFile(fileURLToPath(pdf(note.id)), pdfBytes);
     await fs.writeFile(fileURLToPath(photo), imageBytes);
+    const audioBytes = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]);
+    await FS.makeDirectoryAsync(root + 'recordings/' + note.id + '/', { intermediates: true });
+    await fs.writeFile(fileURLToPath(root + 'recordings/' + note.id + '/rec-1.m4a'), audioBytes);
+    const recordings = [
+      { id: 'rec-1', startedAtMs: 1000, durationMs: 4000 },
+      { id: 'rec-missing', startedAtMs: 9000, durationMs: 1000 },
+    ];
     const stage = exports.newStage();
-    await exports.stageLocalNotebook(stage.uri, { ...note, pdfUri: pdf(note.id), customCoverUri: photo });
+    await exports.stageLocalNotebook(stage.uri, { ...note, pdfUri: pdf(note.id), customCoverUri: photo, recordings });
     const portable = JSON.parse(await FS.readAsStringAsync(stage.uri + 'body.json'));
     assert.equal(portable.pages[0].insertedElements[0].sourceUri, 'asset-0.jpg');
 
@@ -273,6 +306,12 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     assert.equal(received.customCoverUri, second.customCoverUri);
     assert.equal(bodies.get(received.id).pages[0].data, ink);
     assert.equal(bodies.get(received.id).pages[0].insertedElements[0].sourceUri, received.customCoverUri);
+    // Only the recording whose audio exists travels; it lands in the receiving note's folder.
+    assert.equal(JSON.stringify(received.recordings), JSON.stringify([recordings[0]]));
+    assert.deepEqual(await fs.readFile(fileURLToPath(root + 'recordings/remote-copy/rec-1.m4a')), audioBytes);
+    // A later revision without the recording removes the stale local audio.
+    await exports.installStagedNotebook(stage.uri, { ...manifest, note: { ...manifest.note, recordings: undefined } }, 'remote-copy');
+    assert.deepEqual(await fs.readdir(fileURLToPath(root + 'recordings/remote-copy/')), []);
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }

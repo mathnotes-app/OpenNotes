@@ -31,16 +31,19 @@ import { useOnboarding } from '../src/hooks/useOnboarding';
 import { useBackup } from '../src/hooks/useBackup';
 import { useLibrarySupport } from '../src/hooks/useLibrarySupport';
 import { useNoteCover } from '../src/hooks/useNoteCover';
+import { CoverPickerSheet } from '../src/components/library/CoverPickerSheet';
 import { useTheme } from '../src/hooks/useTheme';
 import { usePreferences } from '../src/hooks/Preferences';
 import { spacing } from '../src/theme/spacing';
 import {
   createNote,
-  deleteNote,
+  trashNote,
+  purgeExpiredTrash,
   listAllMetadata,
   moveNote,
   renameNote,
 } from '../src/services/notesRepo';
+import { importFromFiles } from '../src/services/importService';
 import { createPdfNoteFromPicker } from '../src/services/pdfImportService';
 import {
   createFolder,
@@ -85,11 +88,14 @@ export default function LibraryScreen() {
     setFolders(allFolders);
     setLoading(false);
   }, []);
-  const { chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
+  const { chooseCover, removeCover, coverPicker } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
 
   useEffect(() => {
-    void refresh();
+    // Remove notes whose Recently Deleted retention ran out, then load.
+    void purgeExpiredTrash()
+      .catch(error => { if (__DEV__) console.warn('[LibraryScreen] trash purge failed', error); })
+      .finally(() => void refresh());
   }, [refresh]);
 
   useFocusEffect(
@@ -157,6 +163,23 @@ export default function LibraryScreen() {
     [router],
   );
 
+  const handleImport = useCallback(async () => {
+    setAction(null);
+    try {
+      const outcome = await importFromFiles(libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null);
+      if (!outcome) return;
+      await refresh();
+      if (outcome.failed.length > 0) {
+        Alert.alert(t.library.importIncompleteTitle, t.library.importIncompleteMessage(outcome.failed.join(', ')));
+      } else if (outcome.notes.length === 1) {
+        openNote(outcome.notes[0].id);
+      }
+    } catch (error) {
+      if (__DEV__) console.warn('[LibraryScreen] import failed', error);
+      Alert.alert(t.library.couldNotCreateNote, t.common.pleaseTryAgain);
+    }
+  }, [libraryLayout, selection, openNote, refresh]);
+
   const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing) => {
     if (creatingNoteRef.current) return;
     creatingNoteRef.current = true;
@@ -189,27 +212,16 @@ export default function LibraryScreen() {
     setAction({ kind: 'createFolder' });
   }, []);
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      t.library.deleteNoteMessage(note.title),
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
+  // Deleting is recoverable from Recently Deleted, so it needs no confirmation.
+  const moveNoteToTrash = useCallback(async (note: NoteMetadata) => {
+    try {
+      await trashNote(note.id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refresh();
+    } catch (error) {
+      if (__DEV__) console.warn('[LibraryScreen] delete note failed', error);
+      Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
+    }
   }, [refresh]);
 
   const confirmDeleteFolderKeepNotes = useCallback((folder: FolderMetadata) => {
@@ -263,6 +275,11 @@ export default function LibraryScreen() {
       <LibraryHeader
         title="OpenNotes"
         rightActions={[
+          {
+            key: 'trash', icon: 'trash-outline',
+            accessibilityLabel: t.library.recentlyDeleted,
+            onPress: () => router.push('/trash'),
+          },
           {
             key: 'preferences', icon: 'settings-outline',
             accessibilityLabel: t.preferences.title,
@@ -392,19 +409,21 @@ export default function LibraryScreen() {
       <CreateNoteBackgroundSheet
         visible={action?.kind === 'createNoteBackground'}
         onPick={(type, title, lineSpacing) => void handleCreateNote(type, title, lineSpacing)}
+        onImport={() => void handleImport()}
         onClose={() => setAction(null)}
       />
 
+      <CoverPickerSheet {...coverPicker} />
+
       <ItemActionsMenu
         visible={action?.kind === 'noteMenu'}
-        onDismiss={presentPendingCover}
         title={action?.kind === 'noteMenu' ? action.note.title : undefined}
         actions={
           action?.kind === 'noteMenu'
             ? [
-                { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
+                { key: 'cover', label: t.preferences.chooseCover, afterDismiss: true, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
-                ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
+                ...(action.note.customCoverUri || action.note.coverPreset ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
                 {
                   key: 'rename',
                   label: t.common.rename,
@@ -419,7 +438,7 @@ export default function LibraryScreen() {
                   key: 'delete',
                   label: t.common.delete,
                   destructive: true,
-                  onPress: () => confirmDeleteNote(action.note),
+                  onPress: () => void moveNoteToTrash(action.note),
                 },
               ]
             : []

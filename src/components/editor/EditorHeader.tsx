@@ -24,6 +24,9 @@ export interface EditorHeaderProps {
   onPreferences: () => void;
   onSplit?: () => void;
   closePane?: boolean;
+  /** Starts or stops a voice note; omitted hides the button. */
+  onToggleRecording?: () => void;
+  isRecording?: boolean;
 }
 
 export function EditorHeader({
@@ -40,6 +43,8 @@ export function EditorHeader({
   onPreferences,
   onSplit,
   closePane = false,
+  onToggleRecording,
+  isRecording = false,
 }: EditorHeaderProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -91,6 +96,14 @@ export function EditorHeader({
         </Pressable>
 
         <View style={styles.rightActions}>
+          {onToggleRecording && <Pressable accessibilityRole="button"
+            accessibilityLabel={isRecording ? t.editor.stopRecording : t.editor.recordVoiceNote}
+            accessibilityState={{ selected: isRecording }}
+            testID="editor-record" onPress={onToggleRecording} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, pressed && { opacity: 0.5 }]}>
+            <Ionicons name={isRecording ? 'stop-circle' : 'mic-outline'} size={isRecording ? 24 : 22}
+              color={isRecording ? '#FF3B30' : theme.colors.accent} />
+          </Pressable>}
           {onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={onSplit} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="copy-outline" size={22} color={theme.colors.accent} />

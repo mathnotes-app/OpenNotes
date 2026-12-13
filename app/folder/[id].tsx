@@ -16,14 +16,16 @@ import { FolderPickerSheet } from '../../src/components/library/FolderPickerShee
 import { CreateNoteBackgroundSheet } from '../../src/components/library/CreateNoteBackgroundSheet';
 import { useTheme } from '../../src/hooks/useTheme';
 import { useNoteCover } from '../../src/hooks/useNoteCover';
+import { CoverPickerSheet } from '../../src/components/library/CoverPickerSheet';
 import { spacing } from '../../src/theme/spacing';
 import {
   createNote,
-  deleteNote,
+  trashNote,
   listNotes,
   moveNote,
   renameNote,
 } from '../../src/services/notesRepo';
+import { importFromFiles } from '../../src/services/importService';
 import { createPdfNoteFromPicker } from '../../src/services/pdfImportService';
 import {
   getFolder,
@@ -62,7 +64,7 @@ export default function FolderScreen() {
     setAllFolders(folders);
     setLoading(false);
   }, [id]);
-  const { chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
+  const { chooseCover, removeCover, coverPicker } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
 
   useEffect(() => {
@@ -74,6 +76,23 @@ export default function FolderScreen() {
       void refresh();
     }, [refresh]),
   );
+
+  const handleImport = useCallback(async () => {
+    setAction(null);
+    try {
+      const outcome = await importFromFiles(folder?.id ?? null);
+      if (!outcome) return;
+      await refresh();
+      if (outcome.failed.length > 0) {
+        Alert.alert(t.library.importIncompleteTitle, t.library.importIncompleteMessage(outcome.failed.join(', ')));
+      } else if (outcome.notes.length === 1) {
+        router.push(`/note/${outcome.notes[0].id}`);
+      }
+    } catch (error) {
+      if (__DEV__) console.warn('[FolderScreen] import failed', error);
+      Alert.alert(t.library.couldNotCreateNote, t.common.pleaseTryAgain);
+    }
+  }, [folder, router, refresh]);
 
   const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing) => {
     if (!folder || creatingNoteRef.current) return;
@@ -104,27 +123,16 @@ export default function FolderScreen() {
     }
   }, [folder, router]);
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      t.library.deleteNoteMessage(note.title),
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
+  // Deleting is recoverable from Recently Deleted, so it needs no confirmation.
+  const moveNoteToTrash = useCallback(async (note: NoteMetadata) => {
+    try {
+      await trashNote(note.id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refresh();
+    } catch (error) {
+      if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
+      Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
+    }
   }, [refresh]);
 
   if (!id || (loading && !folder)) {
@@ -190,19 +198,21 @@ export default function FolderScreen() {
       <CreateNoteBackgroundSheet
         visible={action?.kind === 'createNoteBackground'}
         onPick={(type, title, lineSpacing) => void handleCreateNote(type, title, lineSpacing)}
+        onImport={() => void handleImport()}
         onClose={() => setAction(null)}
       />
 
+      <CoverPickerSheet {...coverPicker} />
+
       <ItemActionsMenu
         visible={action?.kind === 'noteMenu'}
-        onDismiss={presentPendingCover}
         title={action?.kind === 'noteMenu' ? action.note.title : undefined}
         actions={
           action?.kind === 'noteMenu'
             ? [
-                { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
+                { key: 'cover', label: t.preferences.chooseCover, afterDismiss: true, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
-                ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
+                ...(action.note.customCoverUri || action.note.coverPreset ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
                 {
                   key: 'rename',
                   label: t.common.rename,
@@ -225,7 +235,7 @@ export default function FolderScreen() {
                   key: 'delete',
                   label: t.common.delete,
                   destructive: true,
-                  onPress: () => confirmDeleteNote(action.note),
+                  onPress: () => void moveNoteToTrash(action.note),
                 },
               ]
             : []

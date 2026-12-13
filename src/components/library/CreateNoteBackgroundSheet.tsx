@@ -8,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Sheet } from '../ui/Sheet';
 import { LineSpacingSlider } from '../ui/LineSpacingSlider';
 import { useTheme } from '../../hooks/useTheme';
@@ -27,12 +28,15 @@ const PAPER_CHOICES = BACKGROUND_TYPES.flatMap<{ type: BackgroundType; lineSpaci
 export interface CreateNoteBackgroundSheetProps {
   visible: boolean;
   onPick: (type: BackgroundType, title: string, lineSpacing: LineSpacing) => void;
+  /** Import PDFs or images exported from other note apps. */
+  onImport?: () => void;
   onClose: () => void;
 }
 
 export function CreateNoteBackgroundSheet({
   visible,
   onPick,
+  onImport,
   onClose,
 }: CreateNoteBackgroundSheetProps) {
   const theme = useTheme();
@@ -124,6 +128,17 @@ export function CreateNoteBackgroundSheet({
           <Text style={styles.customButtonText}>{t.library.createCustomLined}</Text>
         </Pressable>
       </View>
+      {onImport ? (
+        <Pressable accessibilityRole="button" testID="import-from-apps" onPress={onImport}
+          style={({ pressed }) => [styles.importRow, { borderColor: theme.colors.divider,
+            backgroundColor: pressed ? theme.colors.accentMuted : theme.colors.surface }]}>
+          <Ionicons name="download-outline" size={22} color={theme.colors.accent} />
+          <View style={styles.importCopy}>
+            <Text style={[typography.callout, { color: theme.colors.text, fontWeight: '600' }]}>{t.library.importFromApps}</Text>
+            <Text style={[typography.caption, { color: theme.colors.textSecondary }]}>{t.library.importFromAppsDetail}</Text>
+          </View>
+        </Pressable>
+      ) : null}
       </ScrollView>
     </Sheet>
   );
@@ -178,6 +193,19 @@ function BackgroundThumbnail({ type, lineSpacing }: { type: BackgroundType; line
 }
 
 const styles = StyleSheet.create({
+  importRow: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginTop: spacing.lg,
+    maxWidth: 520,
+    padding: spacing.md,
+    width: '100%',
+  },
+  importCopy: { flex: 1, gap: 2 },
   content: {
     width: '100%',
     maxWidth: 520,

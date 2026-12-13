@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import zlib
@@ -187,6 +188,21 @@ catalog['notes'] = [note for note in catalog['notes'] if note['id'] != pdf_id]
 catalog['notes'].append({'id': pdf_id, 'title': 'Audit PDF thumbnail', 'folderId': None,
     'createdAt': now, 'updatedAt': now, 'backgroundType': 'pdf', 'pdfUri': pdf_path.as_uri(), 'thumbnailUri': None})
 catalog.setdefault('deletedNoteIds', {}).pop(pdf_id, None)
+# Enhancement fixtures: trash, page deletion, manual pages and voice notes.
+for note_id, title, page_count in [('audit-enh-trash', 'Audit trash', 1),
+                                   ('audit-enh-pages', 'Audit page delete', 3),
+                                   ('audit-enh-single', 'Audit single page', 1)]:
+    body = {'version': '1.0', 'originalCanvasWidth': width, 'pages': [
+        {'id': f'{note_id}-page-{i + 1}', 'title': f'Page {i + 1}', 'rotation': 0,
+         'data': ink if note_id == 'audit-enh-pages' and i == 0 else '{"pages":{}}',
+         'textBoxes': [], 'insertedElements': []} for i in range(page_count)]}
+    (bodies / f'{note_id}.body').write_text(json.dumps(body))
+    catalog['notes'] = [note for note in catalog['notes'] if note['id'] != note_id]
+    catalog['notes'].append({'id': note_id, 'title': title, 'folderId': None,
+                             'createdAt': now, 'updatedAt': now, 'backgroundType': 'plain',
+                             'pdfUri': None, 'thumbnailUri': None})
+    catalog.setdefault('deletedNoteIds', {}).pop(note_id, None)
+    shutil.rmtree(documents / 'recordings' / note_id, ignore_errors=True)
 if catalog_path.exists():
     backup = catalog_path.with_suffix('.before-native-audit.json')
     if not backup.exists():

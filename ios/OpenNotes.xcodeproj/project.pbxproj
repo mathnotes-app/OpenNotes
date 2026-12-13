@@ -16,6 +16,7 @@
 		687B4D655A434E689D7A6F2E /* NotebookUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = F179D0B9F0C84C9EBD8B6E62 /* NotebookUITestCase.swift */; };
 		6F4F07E6B68040CA9CCD835A /* NotebookStallUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */; };
 		3DEFFA721C634A50BB097201 /* ICloudDriveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */; };
+		5E1A2B3C4D5E6F7081920A1B /* EnhancementsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1A2B3C4D5E6F7081920A1C /* EnhancementsUITests.swift */; };
 		7D3A80162E1A4CC89B1B09C1 /* PDFUtilsModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80142E1A4CC89B1B09C1 /* PDFUtilsModule.swift */; };
 		7D3A80172E1A4CC89B1B09C1 /* PDFUtilsModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80152E1A4CC89B1B09C1 /* PDFUtilsModule.m */; };
 		7D3A801A2E1A4CC89B1B09C1 /* ICloudBackupModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */; };
@@ -58,6 +59,7 @@
 		9B82DFB67047998EABD93C92 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-OpenNotes/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookStallUITests.swift; sourceTree = "<group>"; };
 		3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ICloudDriveUITests.swift; sourceTree = "<group>"; };
+		5E1A2B3C4D5E6F7081920A1C /* EnhancementsUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EnhancementsUITests.swift; sourceTree = "<group>"; };
 		A7A85B485F4321855B927960 /* libPods-OpenNotes.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-OpenNotes.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = OpenNotes/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 				F179D0B9F0C84C9EBD8B6E62 /* NotebookUITestCase.swift */,
 				A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */,
 				3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */,
+				5E1A2B3C4D5E6F7081920A1C /* EnhancementsUITests.swift */,
 				33A61D4CAFBD88E11AEFF939 /* NotebookInteractionUITests.swift */,
 			);
 			name = OpenNotesUITests;
@@ -457,6 +460,7 @@
 				687B4D655A434E689D7A6F2E /* NotebookUITestCase.swift in Sources */,
 				6F4F07E6B68040CA9CCD835A /* NotebookStallUITests.swift in Sources */,
 				3DEFFA721C634A50BB097201 /* ICloudDriveUITests.swift in Sources */,
+				5E1A2B3C4D5E6F7081920A1B /* EnhancementsUITests.swift in Sources */,
 				511FEA48B7554353BD76B271 /* NotebookInteractionUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

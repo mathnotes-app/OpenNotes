@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Sheet } from './Sheet';
-import { usePreferences, type Appearance } from '../../hooks/Preferences';
+import { usePreferences, type Appearance, type PaperAppearance } from '../../hooks/Preferences';
 import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n';
 import { radius, spacing } from '../../theme/spacing';
@@ -14,10 +14,18 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing, onNoteLine
   onNoteLineSpacingChange?: (value: LineSpacing) => void; lineSpacingBusy?: boolean;
 }) {
   const theme = useTheme();
-  const { appearance, setAppearance, returnToPen, setReturnToPen, libraryLayout, setLibraryLayout, holdToShape, setHoldToShape } = usePreferences();
+  const {
+    appearance, setAppearance, paperAppearance, setPaperAppearance, returnToPen, setReturnToPen,
+    libraryLayout, setLibraryLayout, holdToShape, setHoldToShape, autoAddPages, setAutoAddPages,
+  } = usePreferences();
   const choices: Array<{ value: Appearance; label: string }> = [
     { value: 'system', label: t.preferences.system },
     { value: 'light', label: t.preferences.light },
+    { value: 'dark', label: t.preferences.dark },
+  ];
+  const paperChoices: Array<{ value: PaperAppearance; label: string }> = [
+    { value: 'match', label: t.preferences.paperMatch },
+    { value: 'light', label: t.preferences.paperWhite },
     { value: 'dark', label: t.preferences.dark },
   ];
   return <Sheet visible={visible} onClose={onClose}>
@@ -35,6 +43,15 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing, onNoteLine
           testID={`appearance-${choice.value}`} onPress={() => setAppearance(choice.value)}
           style={[styles.choice, appearance === choice.value && { backgroundColor: theme.colors.surfaceElevated }]}>
           <Text style={{ color: theme.colors.text, fontWeight: appearance === choice.value ? '600' : '400' }}>{choice.label}</Text>
+        </Pressable>)}
+      </View>
+      <Text style={[styles.label, { color: theme.colors.text, marginTop: spacing.lg }]}>{t.preferences.paper}</Text>
+      <View style={[styles.segment, { backgroundColor: theme.colors.surfaceMuted }]}>
+        {paperChoices.map(choice => <Pressable key={choice.value} accessibilityRole="radio"
+          accessibilityState={{ checked: paperAppearance === choice.value }}
+          testID={`paper-${choice.value}`} onPress={() => setPaperAppearance(choice.value)}
+          style={[styles.choice, paperAppearance === choice.value && { backgroundColor: theme.colors.surfaceElevated }]}>
+          <Text style={{ color: theme.colors.text, fontWeight: paperAppearance === choice.value ? '600' : '400' }}>{choice.label}</Text>
         </Pressable>)}
       </View>
       {noteLineSpacing && onNoteLineSpacingChange ? <>
@@ -73,6 +90,14 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing, onNoteLine
         </View>
         <Switch testID="return-to-pen" accessibilityLabel={t.preferences.returnToPen}
           value={returnToPen} onValueChange={setReturnToPen} />
+      </View>
+      <View style={[styles.row, { borderTopColor: theme.colors.divider }]}>
+        <View style={styles.copy}>
+          <Text style={[styles.label, { color: theme.colors.text }]}>{t.preferences.autoAddPages}</Text>
+          <Text style={[styles.caption, { color: theme.colors.textSecondary }]}>{t.preferences.autoAddPagesDetail}</Text>
+        </View>
+        <Switch testID="auto-add-pages" accessibilityLabel={t.preferences.autoAddPages}
+          value={autoAddPages} onValueChange={setAutoAddPages} />
       </View>
       <View style={[styles.row, { borderTopColor: theme.colors.divider }]}>
         <View style={styles.copy}>

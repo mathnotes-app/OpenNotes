@@ -1,4 +1,4 @@
-import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
+import { inkDisplayColor } from '@mathnotes/mobile-ink';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
@@ -19,7 +19,7 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { ToolButton } from './ToolButton';
-import { useTheme } from '../../hooks/useTheme';
+import { usePaperAppearance, useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { TOOL_DESCRIPTORS } from '../../utils/toolPalette';
 import type { SupportedTool, ToolDescriptor } from '../../utils/toolPalette';
@@ -213,6 +213,7 @@ export function FloatingToolbar({
   screenOffsetX = 0,
 }: FloatingToolbarProps) {
   const theme = useTheme();
+  const paperAppearance = usePaperAppearance();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: screenHeight } = useWindowDimensions();
   const screenWidth = containerWidth ?? windowWidth;
@@ -491,7 +492,7 @@ export function FloatingToolbar({
           >
             {TOOL_DESCRIPTORS.map((tool) => {
               const isActive = activeTool === tool.type;
-              const tint = tool.supportsColor ? inkDisplayColor(toolColors[tool.type], resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light')) : undefined;
+              const tint = tool.supportsColor ? inkDisplayColor(toolColors[tool.type], paperAppearance) : undefined;
               return (
                 <View
                   key={tool.type}
