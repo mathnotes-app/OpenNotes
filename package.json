@@ -23,7 +23,7 @@
     "test:backup": "node --experimental-strip-types --test scripts/backupEngine.test.mjs",
     "test:thumbnail-native": "xcrun swiftc ios/OpenNotes/ImageThumbnailEncoder.swift scripts/imageThumbnailSmoke.swift -o /tmp/opennotes-image-thumbnail-smoke && /tmp/opennotes-image-thumbnail-smoke",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "postinstall": "node scripts/ios/fix-expo-view-construction.mjs && node scripts/ios/fix-worklets-simulator-lookup.mjs && node scripts/ios/fix-lasso-hit-testing.mjs && node scripts/ios/fix-pdf-eraser.mjs"
+    "postinstall": "node scripts/ios/notebook-viewport.mjs && node scripts/ios/fix-expo-view-construction.mjs && node scripts/ios/fix-worklets-simulator-lookup.mjs && node scripts/ios/fix-lasso-hit-testing.mjs && node scripts/ios/fix-pdf-eraser.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -31,6 +31,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/react-native-skia": "2.2.12",
     "expo": "54.0.34",
+    "expo-av": "^16.0.8",
     "expo-constants": "~18.0.13",
     "expo-dev-client": "6.0.21",
     "expo-document-picker": "~14.0.8",

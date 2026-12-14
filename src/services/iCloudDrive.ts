@@ -108,8 +108,8 @@ async function importVersion(
     await catalogStore.mutate(async catalog => {
       if (!canApply()) return null;
       const current = link && catalog.notes.find(note => note.id === link.noteId);
-      if (link && !current && !options.explicit) return null;
-      const canReplace = current && current.updatedAt === link?.version?.updatedAt &&
+      if (link && (!current || current.trashedAt) && !options.explicit) return null;
+      const canReplace = current && !current.trashedAt && current.updatedAt === link?.version?.updatedAt &&
         await canReplaceNotebookPdf(stage, manifest, current);
       if (!canApply()) return null;
       const useManifestId = !link && !options.conflict &&

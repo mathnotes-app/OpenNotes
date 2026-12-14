@@ -1,3 +1,4 @@
+import { NotebookTools } from '../../notebookTools/NotebookTools';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +12,7 @@ import { t } from '../../i18n';
 export const EDITOR_HEADER_BAR_HEIGHT = 48;
 
 export interface EditorHeaderProps {
+  noteId: string;
   title: string;
   status: AutosaveStatus;
   currentPage: number;
@@ -27,7 +29,7 @@ export interface EditorHeaderProps {
 }
 
 export function EditorHeader({
-  title,
+  noteId, title,
   status,
   currentPage,
   pageCount,
@@ -91,6 +93,7 @@ export function EditorHeader({
         </Pressable>
 
         <View style={styles.rightActions}>
+          <NotebookTools key={noteId} scope={noteId} dark={theme.isDark} color={theme.colors.accent} />
           {onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={onSplit} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="copy-outline" size={22} color={theme.colors.accent} />
@@ -103,12 +106,10 @@ export function EditorHeader({
             accessibilityRole="button"
             accessibilityLabel={t.editor.pagesA11y}
             onPress={onTogglePageSidebar}
-            disabled={pageCount < 2}
             hitSlop={10}
             style={({ pressed }) => [
               styles.iconButton,
               isPageSidebarOpen && { backgroundColor: theme.colors.accentMuted },
-              pageCount < 2 && { opacity: 0.35 },
               pressed && pageCount >= 2 && { opacity: 0.5 },
             ]}
           >
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   sideButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    minWidth: 84,
+    minWidth: 36,
     height: '100%',
     marginLeft: -6,
   },
@@ -159,7 +160,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     marginRight: -6,
-    minWidth: 84,
+    minWidth: 36,
   },
   iconButton: {
     alignItems: 'center',

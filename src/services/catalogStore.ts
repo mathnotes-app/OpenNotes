@@ -117,6 +117,7 @@ function normalizeNote(value: unknown): NoteMetadata | null {
       : 'plain';
   return {
     id: v.id,
+    ...(isNonEmptyString(v.trashedAt) ? { trashedAt: v.trashedAt } : {}),
     title: typeof v.title === 'string' && v.title.trim() ? v.title : 'Untitled',
     folderId: isNonEmptyString(v.folderId) ? v.folderId : null,
     createdAt: isNonEmptyString(v.createdAt) ? v.createdAt : new Date(0).toISOString(),
@@ -138,6 +139,7 @@ function normalizeFolder(value: unknown): FolderMetadata | null {
   if (!isNonEmptyString(v.id)) return null;
   return {
     id: v.id,
+    ...(isNonEmptyString(v.trashedAt) ? { trashedAt: v.trashedAt } : {}),
     name: typeof v.name === 'string' && v.name.trim() ? v.name : 'Folder',
     createdAt: isNonEmptyString(v.createdAt) ? v.createdAt : new Date(0).toISOString(),
     updatedAt: isNonEmptyString(v.updatedAt) ? v.updatedAt : new Date(0).toISOString(),

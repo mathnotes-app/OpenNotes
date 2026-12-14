@@ -1,3 +1,4 @@
+import { useNotebookOptions } from '../../src/notebookTools/preferences';
 import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
 import {selectedOverlayTouchRects} from '../../src/utils/overlayTouchRects';
 import {useOverlayHistory} from '../../src/components/editor/history/useOverlayHistory';
@@ -192,6 +193,9 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: viewportHeight } = useWindowDimensions();
   const viewportWidth = paneWidth;
+  const { darkPaper, pull } = useNotebookOptions(theme.isDark);
+  const [changingPages, setChangingPages] = useState(false);
+  const pageLock = useRef(false);
 
   const canvasRef = useRef<ContinuousDocumentCanvasRef | null>(null);
   const pendingBodyRef = useRef<SerializedNotebookData | null>(null);
@@ -493,6 +497,47 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     scheduleAutosave();
   }, [scheduleAutosave]);
 
+  const addSheet = useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !nativeContentReady || pageLock.current || isExporting) return;
+    pageLock.current = true;
+    try {
+      await canvas.addPage({ force: true, scroll: false });
+      scheduleAutosave();
+      setIsPageSidebarOpen(false);
+      requestAnimationFrame(() => canvasRef.current?.scrollToPage(enginePagesRef.current.length - 1, true));
+    } catch { Alert.alert(t.common.pleaseTryAgain); }
+    finally { pageLock.current = false; }
+  }, [isExporting, nativeContentReady, scheduleAutosave]);
+
+  const removePage = async (pageId: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas || !nativeContentReady || pageLock.current || isExporting || !id) return;
+    pageLock.current = true;
+    setChangingPages(true);
+    try {
+      if (!await flushNow()) throw Error('Save failed');
+      await flushHistoryRef.current();
+      const data = await canvas.getNotebookData();
+      const index = data.pages.findIndex(p => p.id === pageId);
+      if (index < 0 || data.pages.length < 2) return;
+      const pages = data.pages.map(page => ({ ...page, ...overlayMapRef.current.get(page.id) }));
+      const next = { ...data, pages: pages.filter((_, i) => i !== index) };
+      try {
+        await canvas.loadNotebookData(next);
+        if (!(await saveNoteBody(id, next)).ok) throw Error('Page deletion failed');
+      } catch (error) {
+        await canvas.loadNotebookData({ ...data, pages }).catch(handleCanvasLoadError);
+        throw error;
+      }
+      setSelection(null);
+      setIsPageSidebarOpen(false);
+      const target = Math.min(index, next.pages.length - 1);
+      requestAnimationFrame(() => canvasRef.current?.scrollToPage(target, false));
+    } catch { Alert.alert(t.editor.statusError, t.common.pleaseTryAgain); }
+    finally { pageLock.current = false; setChangingPages(false); }
+  };
+
   const handleTransform = useCallback(
     (t: Parameters<typeof store.onTransformChange>[0]) => {
       if (exitRef.current === 'navigating') return;
@@ -711,7 +756,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         ...state,
         textBoxes: [...state.textBoxes, { ...box, layerOrder }],
       }));
-      const needsTrailingBlankPage = pageIndex >= enginePages.length - 1;
+      const needsTrailingBlankPage = !pull && pageIndex >= enginePages.length - 1;
       const ensureTrailingBlankPage = needsTrailingBlankPage
         ? canvasRef.current?.addPage({ force: true, scroll: false })
         : Promise.resolve();
@@ -724,7 +769,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       });
       return true;
     },
-    [enginePages.length, mutateOverlay],
+    [enginePages.length, mutateOverlay, pull],
   );
 
   const handleUpdateTextBox = useCallback(
@@ -1015,11 +1060,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     if (Platform.OS !== 'ios') return undefined;
     const interactive = ['select', 'text', 'insert'].includes(toolState.toolType);
     return JSON.stringify(documentVisualLayers(pagesForOverlay, PAGE_HEIGHT, selection, interactive, authored => {
-      const displayColor = inkDisplayColor(authored, resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light'));
+      const displayColor = inkDisplayColor(authored, resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light'));
       const color = processColor(displayColor);
       return typeof color === 'number' ? color >>> 0 : 0xff000000;
     }, currentPageIndex, PixelRatio.get()));
-  }, [currentPageIndex, pagesForOverlay, selection, theme.isDark, toolState.toolType]);
+  }, [currentPageIndex, pagesForOverlay, selection, darkPaper, toolState.toolType]);
 
   const overlayTouchRects = useMemo(() => selectedOverlayTouchRects(pagesForOverlay, selection,
     {pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING,
@@ -1093,6 +1138,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
       <EditorHeader
+        noteId={id}
         title={metadata?.title ?? t.common.untitled}
         status={autosaveStatus}
         currentPage={currentPageIndex}
@@ -1113,7 +1159,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         style={styles.canvasArea}
       >
         <InfiniteInkCanvas
-          displayAppearance={resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light')}
+          {...{ onPullPage: pull ? addSheet : undefined }}
+          displayAppearance={resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light')}
           ref={canvasRef}
           style={styles.flex}
           initialPageCount={1}
@@ -1194,9 +1241,18 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         bottomInset={insets.bottom}
         onClose={() => setIsPageSidebarOpen(false)}
         onJumpToPage={handleJumpToPage}
+        onAdd={() => void addSheet()}
+        onDelete={() => {
+          const page = enginePages[currentPageIndex];
+          if (page) Alert.alert('Delete page ' + (currentPageIndex + 1) + '?', 'This page and its annotations will be permanently removed.', [
+            { text: t.common.cancel, style: 'cancel' },
+            { text: t.common.delete, style: 'destructive', onPress: () => void removePage(page.id) },
+          ]);
+        }}
         onExtract={isExporting ? undefined : () => setAction({ kind: 'exportPages' })}
       />
 
+      {changingPages && <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: "#0003", zIndex: 9999 }]}><ActivityIndicator /></View>}
       <ToolSettingsPopover
         visible={toolPopover !== null}
         toolType={(toolPopover?.descriptor.type ?? 'pen') as ToolDescriptor['type']}

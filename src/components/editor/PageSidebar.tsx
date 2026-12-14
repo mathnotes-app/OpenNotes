@@ -28,6 +28,8 @@ export interface PageSidebarProps {
   topInset: number;
   bottomInset: number;
   onClose: () => void;
+  onAdd: () => void;
+  onDelete: () => void;
   onExtract?: () => void;
   onJumpToPage: (pageIndex: number) => void;
   backgroundType: string;
@@ -47,7 +49,7 @@ export function PageSidebar({
   bottomInset,
   onClose,
   onJumpToPage,
-  onExtract,
+  onAdd, onDelete, onExtract,
   backgroundType,
   pdfUri,
 }: PageSidebarProps) {
@@ -154,6 +156,12 @@ export function PageSidebar({
             {t.editor.extractPages}
           </Text>
         </Pressable>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10 }}>
+          <Pressable hitSlop={8} accessibilityLabel="Add page" onPress={onAdd}><Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} /></Pressable>
+          <Pressable hitSlop={8} accessibilityLabel={'Delete page ' + (currentPage + 1)} disabled={pages.length < 2} onPress={onDelete}>
+            <Ionicons name="trash-outline" size={22} color={pages.length > 1 ? '#DC414C' : theme.colors.textTertiary} />
+          </Pressable>
+        </View>
         <FlatList
           ref={scrollRef}
           data={pages}

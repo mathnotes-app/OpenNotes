@@ -1,3 +1,4 @@
+import { useNotebookOptions } from '../../notebookTools/preferences';
 import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
 import {useNativeCallback} from '../../hooks/native-callback';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -351,7 +352,8 @@ export function TextBoxOverlay({
   }));
 
   const fontSize = textBox.fontSize ?? 18;
-  const color = inkDisplayColor(textBox.color || '#000000', resolveInkDisplayAppearance(theme.isDark ? 'dark' : 'light'));
+  const { darkPaper } = useNotebookOptions(theme.isDark);
+  const color = inkDisplayColor(textBox.color || '#000000', resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light'));
   const showChrome = isSelected || isEditing;
 
   return (

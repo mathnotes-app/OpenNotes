@@ -84,6 +84,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record voice notes in your notebooks.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>OpenNotes accesses the camera to let you capture images into notes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

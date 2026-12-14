@@ -16,7 +16,7 @@
     "ios": {
       "bundleIdentifier": "com.builderpro.opennotes",
       "icon": "./assets/icon.png",
-      "buildNumber": "49",
+      "buildNumber": "50",
       "supportsTablet": true,
       "usesIcloudStorage": true,
       "entitlements": {
@@ -35,6 +35,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "OpenNotes needs access to your photo library so you can insert images into your notes.",
+        "NSMicrophoneUsageDescription": "Record voice notes in your notebooks.",
         "NSCameraUsageDescription": "OpenNotes needs camera access so you can capture images directly into your notes.",
         "LSSupportsOpeningDocumentsInPlace": true,
         "CFBundleDocumentTypes": [

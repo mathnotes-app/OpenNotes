@@ -22,6 +22,7 @@ export interface FolderMetadata {
   name: string;
   createdAt: string;
   updatedAt: string;
+  trashedAt?: string;
 }
 
 export interface NoteMetadata {
@@ -30,6 +31,7 @@ export interface NoteMetadata {
   folderId: string | null;
   createdAt: string;
   updatedAt: string;
+  trashedAt?: string;
   backgroundType: BackgroundType;
   lineSpacing?: LineSpacing;
   pdfUri: string | null;

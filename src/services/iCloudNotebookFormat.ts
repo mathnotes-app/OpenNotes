@@ -44,7 +44,7 @@ export function parseDriveManifest(raw: string): DriveManifest {
   return {
     version: 1,
     revision: value.revision,
-    note: { ...normalized, folderId: null, thumbnailUri: null, thumbnailVersion: undefined, pdfUri: null, customCoverUri: null },
+    note: { ...normalized, trashedAt: undefined, folderId: null, thumbnailUri: null, thumbnailVersion: undefined, pdfUri: null, customCoverUri: null },
     hasBody: value.hasBody,
     hasPdf: value.hasPdf,
     cover: value.cover,
