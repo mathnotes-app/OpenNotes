@@ -82,11 +82,6 @@ export function PageSidebar({
     [onJumpToPage, pageCount],
   );
 
-  const submitDraft = useCallback(() => {
-    const parsed = Number.parseInt(draftPage, 10);
-    jumpToPageNumber(parsed);
-  }, [draftPage, jumpToPageNumber]);
-
   if (!visible) return null;
 
   return (
@@ -133,8 +128,7 @@ export function PageSidebar({
             selectTextOnFocus
             maxLength={String(pageCount).length}
             onChangeText={(value) => setDraftPage(value.replace(/[^0-9]/g, ''))}
-            onBlur={submitDraft}
-            onSubmitEditing={submitDraft}
+            onEndEditing={event => jumpToPageNumber(Number.parseInt(event.nativeEvent.text, 10))}
             style={[
               typography.footnote,
               styles.jumpInput,

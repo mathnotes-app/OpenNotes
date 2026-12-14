@@ -2,6 +2,169 @@ import XCTest
 import UIKit
 
 final class NotebookInteractionUITests: NotebookUITestCase {
+  private func openMarkedPDF() -> XCUIApplication {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    let rating = app.alerts["Enjoying OpenNotes?"].buttons["Not Now"]
+    if rating.exists { rating.tap() }
+    let note = element(app, "note-audit-marked-pdf")
+    let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: note)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
+    note.tap()
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 25))
+    return app
+  }
+
+  func testAnnotatedPlanExport() {
+    let app = openMarkedPDF()
+    let start = ProcessInfo.processInfo.systemUptime
+    tap(app, "Export")
+    XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
+    print("Marked PDF to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
+    attach(app, "50-page marked PDF share sheet")
+  }
+
+  func testLandscapePaperControls() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = openMarkedPDF()
+    tap(app, "Paper, pages and voice notes")
+    tap(app, "White")
+    tap(app, "Done")
+    attach(app, "Landscape notebook")
+    tap(app, "Paper, pages and voice notes")
+    tap(app, "Match app")
+    tap(app, "Done")
+  }
+
+  func testVoiceRecording() {
+    let app = openMarkedPDF()
+    tap(app, "Paper, pages and voice notes")
+    tap(app, "Record voice note")
+    let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stop and save'")).firstMatch
+    XCTAssertTrue(stop.waitForExistence(timeout: 10))
+    stop.tap()
+    let clips = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Play  '"))
+    XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10))
+    tap(app, "Done")
+  }
+
+  func testExtractOneMarkedPage() {
+    let app = openMarkedPDF()
+    tap(app, "Pages")
+    tap(app, "extract-pdf-pages")
+    let field = app.textFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 8))
+    field.typeText("\n")
+    assertPDFShareSheet(app)
+  }
+
+  func testTrashAndPresetRecovery() {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    launchPrepared(app)
+    if app.buttons["Not now"].waitForExistence(timeout: 2) { app.buttons["Not now"].tap() }
+    let menu = "note-menu-audit-marked-pdf"
+    tap(app, menu)
+    tap(app, "Preset covers")
+    tap(app, "Lagoon cover")
+    tap(app, menu)
+    XCTAssertTrue(element(app, "Remove cover").waitForExistence(timeout: 8))
+    tap(app, "Delete")
+    let confirm = app.alerts.buttons["Delete"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+    // The audit ignores animation idleness. Do not tap through the alert transition.
+    Thread.sleep(forTimeInterval: 0.55)
+    confirm.tap()
+    XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(element(app, menu).waitForNonExistence(timeout: 8))
+    app.terminate()
+    launchPrepared(app)
+    tap(app, "Trash")
+    tap(app, "Restore")
+    XCTAssertTrue(element(app, "Trash is empty.").waitForExistence(timeout: 8))
+    tap(app, "Done")
+    tap(app, menu)
+    tap(app, "Remove cover")
+    tap(app, "note-audit-marked-pdf")
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 15))
+  }
+
+  func testAddAndDeleteIndividualPage() {
+    let app = openMarkedPDF()
+    tap(app, "Pages")
+    tap(app, "Add page")
+    XCTAssertTrue(element(app, "Add page").waitForNonExistence(timeout: 20))
+    tap(app, "Pages")
+    tap(app, "Delete page 51")
+    let confirm = app.alerts.buttons["Delete"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+    // The audit ignores animation idleness. Do not tap through the alert transition.
+    Thread.sleep(forTimeInterval: 0.55)
+    confirm.tap()
+    XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(element(app, "Add page").waitForNonExistence(timeout: 20))
+    tap(app, "Pages")
+    XCTAssertTrue(element(app, "Delete page 50").waitForExistence(timeout: 10))
+  }
+
+  func testPullToAddPage() {
+    let app = openMarkedPDF()
+    let disable = element(app, "Disable finger drawing")
+    if disable.exists { disable.tap() }
+    tap(app, "Paper, pages and voice notes")
+    let toggle = app.switches.firstMatch
+    XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+    if toggle.value as? String != "1" { toggle.tap() }
+    tap(app, "Done")
+    tap(app, "Pages")
+    let jump = app.textFields.firstMatch
+    jump.tap()
+    jump.typeText("\u{8}50\n")
+    let canvas = element(app, "ink-viewport")
+    Thread.sleep(forTimeInterval: 1)
+    canvas.swipeUp(velocity: .slow)
+    tap(app, "Pages")
+    XCTAssertTrue(element(app, "Delete page 51").waitForExistence(timeout: 10))
+    tap(app, "Close pages")
+    tap(app, "Paper, pages and voice notes")
+    toggle.tap()
+    tap(app, "Done")
+  }
+
+  func testCustomColorWheel() {
+    let app = openMarkedPDF()
+    let pen = element(app, "tool-pen")
+    XCTAssertTrue(pen.waitForExistence(timeout: 10))
+    if !pen.isSelected { pen.tap() }
+    XCTAssertTrue(pen.isSelected)
+    pen.tap()
+    tap(app, "toggle-color-wheel")
+    let wheel = element(app, "ink-color-wheel")
+    XCTAssertTrue(wheel.waitForExistence(timeout: 8))
+    wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.3)).tap()
+    attach(app, "Custom ink color")
+  }
+
+  func testInsertPhotoAndReload() {
+    let app = openMarkedPDF()
+    tap(app, "tool-insert")
+    tap(app, "Choose from Photos")
+    let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+    XCTAssertTrue(photo.waitForExistence(timeout: 20))
+    photo.tap()
+    let image = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'inserted-image-'")).firstMatch
+    XCTAssertTrue(image.waitForExistence(timeout: 20))
+    tap(app, "editor-back")
+    tap(app, "note-audit-marked-pdf")
+    XCTAssertTrue(image.waitForExistence(timeout: 20))
+  }
+
   func testZoomedPdfVectorDetailRemainsVisible() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

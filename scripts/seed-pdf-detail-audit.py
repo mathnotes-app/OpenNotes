@@ -6,8 +6,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-if len(sys.argv) != 2:
-    raise SystemExit('Usage: seed-pdf-detail-audit.py SIMULATOR_UUID')
+if len(sys.argv) != 2 and sys.argv[2:] != ['--marked']:
+    raise SystemExit('Usage: seed-pdf-detail-audit.py SIMULATOR_UUID [--marked]')
 container = Path(subprocess.check_output([
     'xcrun', 'simctl', 'get_app_container', sys.argv[1], 'com.builderpro.opennotes', 'data'
 ], text=True).strip())
@@ -16,7 +16,9 @@ catalog_path = documents / 'notes-catalog.json'
 catalog = json.loads(catalog_path.read_text())
 if catalog.get('version') != 1 or not isinstance(catalog.get('notes'), list):
     raise ValueError('Unexpected catalog; nothing was changed')
-note_id = 'audit-pdf-detail'
+marked = sys.argv[2:] == ['--marked']
+count = 50 if marked else 1
+note_id = 'audit-marked-pdf' if marked else 'audit-pdf-detail'
 pdf_path = documents / 'pdfs' / (note_id + '.pdf')
 pdf_path.parent.mkdir(parents=True, exist_ok=True)
 # Fine vector lines and small text remain vectors; no raster image is embedded.
@@ -31,6 +33,10 @@ objects = [b'<< /Type /Catalog /Pages 2 0 R >>',
            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
            b'<< /Length ' + str(len(stream)).encode() + b' >>\nstream\n' + stream + b'endstream',
            b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+if marked:
+    kids = [3] + list(range(6, count + 5))
+    objects[1] = ('<< /Type /Pages /Kids [' + ' '.join(f'{n} 0 R' for n in kids) + f'] /Count {count} >>').encode()
+    objects.extend([objects[2]] * (count - 1))
 pdf = bytearray(b'%PDF-1.4\n')
 offsets = [0]
 for index, obj in enumerate(objects, 1):
@@ -43,10 +49,18 @@ pdf_path.write_bytes(pdf)
 bodies = documents / 'notebook-bodies'; bodies.mkdir(parents=True, exist_ok=True)
 body = {'version':'1.0','originalCanvasWidth':820,'pages':[{'id':'pdf-detail-page','title':'Page 1',
         'rotation':0,'data':'{"pages":{}}','pageType':'pdf','pdfPageNumber':1,'textBoxes':[],'insertedElements':[]}]}
+if marked:
+    def ink(name):
+        return json.loads((bodies / f'{name}.body').read_text())['pages'][0]['data']
+    writing = ink('audit-performance-1-pages')
+    erased = ink('audit-eraser-history')
+    body['pages'] = [dict(body['pages'][0], id=f'marked-{n}', title=f'Page {n}',
+                          data=writing if n % 2 else erased, pdfPageNumber=n)
+                     for n in range(1, count + 1)]
 (bodies / (note_id + '.body')).write_text(json.dumps(body))
 now = datetime.now(timezone.utc).isoformat()
 catalog['notes'] = [note for note in catalog['notes'] if note['id'] != note_id]
-catalog['notes'].append({'id':note_id,'title':'Audit fine PDF detail','folderId':None,'createdAt':now,
+catalog['notes'].append({'id':note_id,'title':'Audit marked PDF' if marked else 'Audit fine PDF detail','folderId':None,'createdAt':now,
                          'updatedAt':'2099-01-01T00:00:00Z','backgroundType':'pdf','pdfUri':pdf_path.as_uri(),'thumbnailUri':None})
 catalog.setdefault('deletedNoteIds', {}).pop(note_id, None)
 temporary = catalog_path.with_suffix('.pdf-detail-audit-tmp')

@@ -49,3 +49,11 @@ patch('infinite-ink-canvas/ContinuousDocumentCanvas.tsx', [
   ['viewport.current?.setTransform({ scale: 1, translateX: 0, translateY: -(bounded * pageHeight + contentPadding), animated });', `const scale = viewport.current?.getTransform().scale ?? 1;
     viewport.current?.setTransform({ scale, translateX: 0, translateY: (contentPadding - (viewport.current?.getTransform().containerHeight ?? 0) / 2) * (1 - scale) - bounded * pageHeight * scale, animated });`],
 ]);
+// Match thumbnail and export behavior after adding a blank sheet to a PDF.
+// The native PDF renderer clamps an out-of-range request to its last page.
+patch('infinite-ink-canvas/PageStack.tsx', [
+  ['const pdfBackgroundUri = backgroundType === "pdf" && pdfBackgroundBaseUri',
+   `const blankSheet = backgroundType === "pdf" && page.pageType !== "pdf" && !page.pdfPageNumber;
+        const pdfBackgroundUri = !blankSheet && backgroundType === "pdf" && pdfBackgroundBaseUri`],
+  ["{backgroundType !== 'plain' && (", "{!blankSheet && backgroundType !== 'plain' && ("],
+]);
