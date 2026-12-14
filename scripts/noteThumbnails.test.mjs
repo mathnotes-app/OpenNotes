@@ -44,7 +44,7 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
       if (name === '../utils/id') return {};
       if (name === '../utils/paperSpacing') return paperSpacing;
       if (name === './catalogStore') return {};
-      if (name === './pdfStorage' || name === './imageInsertStorage') return {};
+      if (name === '../notebookTools/voiceStorage' || name === './pdfStorage' || name === './imageInsertStorage') return {};
       throw new Error('Unexpected import: ' + name);
     },
   });

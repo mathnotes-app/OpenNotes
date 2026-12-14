@@ -1,3 +1,4 @@
+import { removeVoiceNotes } from '../notebookTools/voiceStorage';
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
 import type { BackgroundType, LineSpacing, NoteMetadata } from '../types/note';
 import { paperBackgroundType } from '../utils/paperSpacing';
@@ -20,7 +21,7 @@ export function readSavedNote(id: string): Promise<[NoteMetadata | null, BodyRea
 
 export async function listAllMetadata(): Promise<NoteMetadata[]> {
   const catalog = await catalogStore.getCatalog();
-  return catalog.notes;
+  return catalog.notes.filter(n => !n.trashedAt);
 }
 
 export async function listNotes(folderId: string | null): Promise<NoteMetadata[]> {
@@ -30,7 +31,7 @@ export async function listNotes(folderId: string | null): Promise<NoteMetadata[]
 
 export async function getNote(id: string): Promise<NoteMetadata | null> {
   const catalog = await catalogStore.getCatalog();
-  return catalog.notes.find((n) => n.id === id) ?? null;
+  return catalog.notes.find((n) => n.id === id && !n.trashedAt) ?? null;
 }
 
 export async function createNote(opts: {
@@ -79,7 +80,7 @@ export async function updateMetadata(
   });
   // When the note was missing the mutator returned null, the catalog is
   // unchanged, and this find comes back empty.
-  return next.notes.find((n) => n.id === id) ?? null;
+  return next.notes.find((n) => n.id === id && !n.trashedAt) ?? null;
 }
 
 export async function readNoteBody(id: string): Promise<BodyReadResult> {
@@ -189,7 +190,7 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
 }
 
 async function deleteNoteFiles(id: string): Promise<void> {
-  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id)]);
+  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id)]);
 }
 
 export async function deleteNote(id: string): Promise<void> {
@@ -207,33 +208,4 @@ export async function deleteNote(id: string): Promise<void> {
     },
   }));
   await noteIO.enqueue(() => deleteNoteFiles(id));
-}
-
-export async function deleteAllNotesInFolder(folderId: string): Promise<void> {
-  let targets: NoteMetadata[] = [];
-  const now = new Date().toISOString();
-  await catalogStore.mutate((catalog) => {
-    targets = catalog.notes.filter((n) => n.folderId === folderId);
-    if (targets.length === 0) return null;
-    const deletedNoteIds = pruneTombstones(catalog.deletedNoteIds, now);
-    for (const note of targets) deletedNoteIds[note.id] = now;
-    return {
-      ...catalog,
-      notes: catalog.notes.filter((n) => n.folderId !== folderId),
-      deletedNoteIds,
-    };
-  });
-  await noteIO.enqueue(() => Promise.all(targets.map((n) => deleteNoteFiles(n.id))));
-}
-
-export async function orphanNotesInFolder(folderId: string): Promise<void> {
-  await catalogStore.mutate((catalog) => {
-    if (!catalog.notes.some((n) => n.folderId === folderId)) return null;
-    return {
-      ...catalog,
-      notes: catalog.notes.map((n) =>
-        n.folderId === folderId ? { ...n, folderId: null } : n,
-      ),
-    };
-  });
 }

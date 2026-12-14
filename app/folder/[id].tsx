@@ -1,3 +1,6 @@
+import { Covers } from '../../src/notebookTools/Covers';
+import { Sheet } from '../../src/components/ui/Sheet';
+import { trashNote } from '../../src/services/trash';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +22,7 @@ import { useNoteCover } from '../../src/hooks/useNoteCover';
 import { spacing } from '../../src/theme/spacing';
 import {
   createNote,
-  deleteNote,
+
   listNotes,
   moveNote,
   renameNote,
@@ -34,6 +37,7 @@ import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '
 
 type Action =
   | { kind: 'createNoteBackground' }
+  | { kind: 'presets'; note: NoteMetadata }
   | { kind: 'noteMenu'; note: NoteMetadata }
   | { kind: 'renameNote'; note: NoteMetadata }
   | { kind: 'renameFolder' }
@@ -62,7 +66,7 @@ export default function FolderScreen() {
     setAllFolders(folders);
     setLoading(false);
   }, [id]);
-  const { chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
+  const { preset, chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export default function FolderScreen() {
   const confirmDeleteNote = useCallback((note: NoteMetadata) => {
     Alert.alert(
       t.library.deleteNoteTitle,
-      t.library.deleteNoteMessage(note.title),
+      "You can restore this notebook from Trash.",
       [
         { text: t.common.cancel, style: 'cancel' },
         {
@@ -115,7 +119,7 @@ export default function FolderScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteNote(note.id);
+              await trashNote(note.id);
               await refresh();
             } catch (error) {
               if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
@@ -193,6 +197,12 @@ export default function FolderScreen() {
         onClose={() => setAction(null)}
       />
 
+      <Sheet visible={action?.kind === 'presets'} onClose={() => setAction(null)}>
+        {action?.kind === 'presets' && <Covers select={async uri => {
+          await preset(action.note, uri);
+          setAction(null);
+        }} />}
+      </Sheet>
       <ItemActionsMenu
         visible={action?.kind === 'noteMenu'}
         onDismiss={presentPendingCover}
@@ -200,6 +210,7 @@ export default function FolderScreen() {
         actions={
           action?.kind === 'noteMenu'
             ? [
+                { key: 'presets', label: 'Preset covers', afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
                 { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
                 ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
@@ -222,7 +233,7 @@ export default function FolderScreen() {
                   onPress: () => setAction({ kind: 'moveNote', note: action.note }),
                 },
                 {
-                  key: 'delete',
+                  key: 'delete', afterDismiss: true,
                   label: t.common.delete,
                   destructive: true,
                   onPress: () => confirmDeleteNote(action.note),

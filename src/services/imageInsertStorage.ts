@@ -33,7 +33,7 @@ export interface PickedImageResult {
   height: number;
 }
 
-async function copyAssetToNote(
+export async function copyAssetToNote(
   noteId: string,
   asset: ImagePicker.ImagePickerAsset,
 ): Promise<PickedImageResult | null> {

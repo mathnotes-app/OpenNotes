@@ -1,16 +1,16 @@
 import type { FolderMetadata } from '../types/note';
 import { folderId as makeFolderId } from '../utils/id';
 import { catalogStore } from './catalogEnv';
-import { deleteAllNotesInFolder, orphanNotesInFolder, listAllMetadata } from './notesRepo';
+import { listAllMetadata } from './notesRepo';
 
 export async function listFolders(): Promise<FolderMetadata[]> {
   const catalog = await catalogStore.getCatalog();
-  return catalog.folders;
+  return catalog.folders.filter(f => !f.trashedAt);
 }
 
 export async function getFolder(id: string): Promise<FolderMetadata | null> {
   const catalog = await catalogStore.getCatalog();
-  return catalog.folders.find((f) => f.id === id) ?? null;
+  return catalog.folders.find((f) => f.id === id && !f.trashedAt) ?? null;
 }
 
 export async function createFolder(name: string): Promise<FolderMetadata> {
@@ -44,20 +44,18 @@ export async function renameFolder(id: string, name: string): Promise<FolderMeta
   });
   // When the folder was missing the mutator returned null, the catalog is
   // unchanged, and this find comes back empty.
-  return next.folders.find((f) => f.id === id) ?? null;
+  return next.folders.find((f) => f.id === id && !f.trashedAt) ?? null;
 }
 
 export type FolderDeleteMode = 'orphan-notes' | 'delete-notes';
 
 export async function deleteFolder(id: string, mode: FolderDeleteMode): Promise<void> {
-  if (mode === 'delete-notes') {
-    await deleteAllNotesInFolder(id);
-  } else {
-    await orphanNotesInFolder(id);
-  }
-  await catalogStore.mutate((catalog) => ({
-    ...catalog,
-    folders: catalog.folders.filter((f) => f.id !== id),
+  const trashedAt = new Date().toISOString();
+  await catalogStore.mutate(c => ({
+    ...c,
+    folders: c.folders.map(f => f.id === id ? { ...f, trashedAt } : f),
+    notes: c.notes.map(n => n.folderId !== id || n.trashedAt ? n :
+      mode === 'delete-notes' ? { ...n, trashedAt } : { ...n, folderId: null }),
   }));
 }
 

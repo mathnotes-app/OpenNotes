@@ -88,3 +88,36 @@ test('camera and library present over the live ink canvas, including cancellatio
   assert.deepEqual(styles, ['overFullScreen', 'overFullScreen']);
   assert.equal(h.copies.length, 0);
 });
+
+function notebookService(name, mocks) {
+  const source = ts.transpileModule(
+    readFileSync(new URL('../src/' + name + '.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  ).outputText;
+  const exports = {};
+  vm.runInNewContext(source, { exports, require: key => mocks[key] });
+  return exports;
+}
+
+test('imports text literally and passes original PDFs through unchanged', async () => {
+  const { asPdf, textDocument } = notebookService('notebookTools/importDocument', {});
+  assert.match(textDocument('<script>x&y</script>'), /&lt;script&gt;x&amp;y&lt;\/script&gt;/);
+  assert.throws(() => textDocument('binary\0data'));
+  assert.throws(() => textDocument('  '));
+  assert.equal(await asPdf({ name: 'Plan.PDF', uri: 'file:///plan.pdf' }), 'file:///plan.pdf');
+});
+
+test('folder recovery preserves earlier deletions and individual recovery escapes a trashed folder', async () => {
+  let catalog = { folders: [{ id: 'f', name: 'Folder', trashedAt: '2' }],
+    notes: [{id:'a', folderId:'f', trashedAt:'1'}, {id:'b', folderId:'f', trashedAt:'2'}] };
+  const { changeTrash } = notebookService('services/trash', {
+    './catalogEnv': { catalogStore: { mutate: fn => { catalog = fn(catalog); } } },
+  });
+  await changeTrash({ id: 'f', folder: true }, false);
+  assert.equal(catalog.notes[0].trashedAt, '1');
+  assert.equal(catalog.notes[1].trashedAt, undefined);
+  catalog.folders[0].trashedAt = '3';
+  await changeTrash({ id: 'a', folder: false }, false);
+  assert.equal(catalog.notes[0].folderId, null);
+  assert.equal(catalog.notes[0].trashedAt, undefined);
+});

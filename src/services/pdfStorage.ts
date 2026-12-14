@@ -1,3 +1,4 @@
+import { asPdf, importTypes } from '../notebookTools/importDocument';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
@@ -38,7 +39,7 @@ export interface PickedPdfResult {
 
 export async function importPdf(noteId: string): Promise<PickedPdfResult | null> {
   const result = await DocumentPicker.getDocumentAsync({
-    type: 'application/pdf',
+    type: importTypes,
     copyToCacheDirectory: true,
     multiple: false,
   });
@@ -46,7 +47,14 @@ export async function importPdf(noteId: string): Promise<PickedPdfResult | null>
   const asset = result.assets?.[0];
   if (!asset?.uri) return null;
 
-  return importPdfFromUri(noteId, asset.uri, asset.name ?? 'document.pdf');
+  const uri = await asPdf(asset);
+  try {
+    const result = await importPdfFromUri(noteId, uri, asset.name.replace(/\.[^.]+$/, '') + '.pdf');
+    if (!result) throw Error('Could not import document');
+    return result;
+  } finally {
+    if (uri !== asset.uri) await FileSystem.deleteAsync(uri, { idempotent: true });
+  }
 }
 
 export async function importPdfFromUri(

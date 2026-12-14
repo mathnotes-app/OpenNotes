@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { Alert, InteractionManager, Platform } from 'react-native';
-import { pickFromLibrary } from '../services/imageInsertStorage';
+import { copyAssetToNote, pickFromLibrary } from '../services/imageInsertStorage';
 import { updateMetadata } from '../services/notesRepo';
 import type { NoteMetadata } from '../types/note';
 import { t } from '../i18n';
@@ -41,5 +41,10 @@ export function useNoteCover(refresh: () => Promise<void>) {
       Alert.alert(t.preferences.coverError, t.common.pleaseTryAgain);
     }
   }, [refresh]);
-  return { chooseCover, removeCover, presentPendingCover };
+  const preset = async (note: NoteMetadata, uri: string) => {
+    const image = await copyAssetToNote(note.id, { uri, width: 240, height: 320, mimeType: 'image/jpeg' });
+    if (!image || !await updateMetadata(note.id, { customCoverUri: image.uri })) throw Error('Cover unavailable');
+    await refresh();
+  };
+  return { preset, chooseCover, removeCover, presentPendingCover };
 }

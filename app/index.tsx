@@ -1,3 +1,8 @@
+import { Trash, type TrashItem } from '../src/notebookTools/Trash';
+import { listTrash, changeTrash } from '../src/services/trash';
+import { Covers } from '../src/notebookTools/Covers';
+import { Sheet } from '../src/components/ui/Sheet';
+import { trashNote } from '../src/services/trash';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,7 +41,7 @@ import { usePreferences } from '../src/hooks/Preferences';
 import { spacing } from '../src/theme/spacing';
 import {
   createNote,
-  deleteNote,
+
   listAllMetadata,
   moveNote,
   renameNote,
@@ -57,6 +62,7 @@ type Action =
   | { kind: 'openNotes' }
   | { kind: 'community' }
   | { kind: 'createNoteBackground' }
+  | { kind: 'presets'; note: NoteMetadata }
   | { kind: 'noteMenu'; note: NoteMetadata }
   | { kind: 'folderMenu'; folder: FolderMetadata }
   | { kind: 'renameNote'; note: NoteMetadata }
@@ -68,6 +74,7 @@ export default function LibraryScreen() {
   const theme = useTheme();
   const { libraryLayout } = usePreferences();
   const router = useRouter();
+  const [trash, setTrash] = useState<TrashItem[] | null>(null);
   const [notes, setNotes] = useState<NoteMetadata[]>([]);
   const [folders, setFolders] = useState<FolderMetadata[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +92,7 @@ export default function LibraryScreen() {
     setFolders(allFolders);
     setLoading(false);
   }, []);
-  const { chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
+  const { preset, chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
 
   useEffect(() => {
@@ -192,7 +199,7 @@ export default function LibraryScreen() {
   const confirmDeleteNote = useCallback((note: NoteMetadata) => {
     Alert.alert(
       t.library.deleteNoteTitle,
-      t.library.deleteNoteMessage(note.title),
+      "You can restore this notebook from Trash.",
       [
         { text: t.common.cancel, style: 'cancel' },
         {
@@ -200,7 +207,7 @@ export default function LibraryScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteNote(note.id);
+              await trashNote(note.id);
               await refresh();
             } catch (error) {
               if (__DEV__) console.warn('[LibraryScreen] delete note failed', error);
@@ -238,7 +245,7 @@ export default function LibraryScreen() {
   const confirmDeleteFolderAndNotes = useCallback((folder: FolderMetadata, noteCount: number) => {
     Alert.alert(
       t.library.deleteFolderAndNotesTitle,
-      t.library.deleteFolderAndNotesMessage(folder.name, t.library.noteCount(noteCount)),
+      folder.name + " and " + t.library.noteCount(noteCount) + " will move to Trash.",
       [
         { text: t.common.cancel, style: 'cancel' },
         {
@@ -260,9 +267,17 @@ export default function LibraryScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+      {trash && <Trash items={trash} dark={theme.isDark} close={() => setTrash(null)} change={async (item, purge) => {
+        await changeTrash(item, purge);
+        await refresh();
+        const next = await listTrash();
+        setTrash(old => old ? next : null);
+      }} />}
       <LibraryHeader
         title="OpenNotes"
         rightActions={[
+          { key: 'trash', icon: 'trash-outline', accessibilityLabel: 'Trash',
+            onPress: () => void listTrash().then(setTrash).catch(() => Alert.alert(t.common.pleaseTryAgain)) },
           {
             key: 'preferences', icon: 'settings-outline',
             accessibilityLabel: t.preferences.title,
@@ -381,6 +396,10 @@ export default function LibraryScreen() {
             onPress: () => setAction({ kind: 'createNoteBackground' }),
           },
           {
+            key: 'import', label: 'Import PDF, photo, text or Markdown', afterDismiss: true,
+            onPress: () => void handleCreateNote('pdf', '', 'standard'),
+          },
+          {
             key: 'folder',
             label: t.library.newFolder,
             onPress: handleCreateFolder,
@@ -395,6 +414,12 @@ export default function LibraryScreen() {
         onClose={() => setAction(null)}
       />
 
+      <Sheet visible={action?.kind === 'presets'} onClose={() => setAction(null)}>
+        {action?.kind === 'presets' && <Covers select={async uri => {
+          await preset(action.note, uri);
+          setAction(null);
+        }} />}
+      </Sheet>
       <ItemActionsMenu
         visible={action?.kind === 'noteMenu'}
         onDismiss={presentPendingCover}
@@ -402,6 +427,7 @@ export default function LibraryScreen() {
         actions={
           action?.kind === 'noteMenu'
             ? [
+                { key: 'presets', label: 'Preset covers', afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
                 { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
                 ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
@@ -416,7 +442,7 @@ export default function LibraryScreen() {
                   onPress: () => setAction({ kind: 'moveNote', note: action.note }),
                 },
                 {
-                  key: 'delete',
+                  key: 'delete', afterDismiss: true,
                   label: t.common.delete,
                   destructive: true,
                   onPress: () => confirmDeleteNote(action.note),
