@@ -2,6 +2,45 @@ import XCTest
 import UIKit
 
 final class NotebookInteractionUITests: NotebookUITestCase {
+  private func openMarkedPDF() -> XCUIApplication {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    tap(app, "note-audit-marked-pdf")
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 25))
+    return app
+  }
+
+  func testAnnotatedPlanExport() {
+    let app = openMarkedPDF()
+    let start = ProcessInfo.processInfo.systemUptime
+    tap(app, "Export")
+    XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
+    print("Marked PDF to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
+    attach(app, "50-page marked PDF share sheet")
+  }
+
+  func testNotebookPaperAndVoiceControls() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = openMarkedPDF()
+    tap(app, "Paper, pages and voice notes")
+    tap(app, "White")
+    tap(app, "Record voice note")
+    let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stop and save'")).firstMatch
+    XCTAssertTrue(stop.waitForExistence(timeout: 10))
+    stop.tap()
+    let clips = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Play  '"))
+    XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10))
+    tap(app, "Match app")
+    tap(app, "Done")
+    attach(app, "Landscape notebook")
+  }
+
   func testZoomedPdfVectorDetailRemainsVisible() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
