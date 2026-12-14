@@ -121,3 +121,28 @@ test('folder recovery preserves earlier deletions and individual recovery escape
   assert.equal(catalog.notes[0].folderId, null);
   assert.equal(catalog.notes[0].trashedAt, undefined);
 });
+
+test('note imports print text and photos locally with size and format limits', async () => {
+  const jobs = [];
+  const { asPdf } = notebookService('notebookTools/importDocument', {
+    'expo-file-system/legacy': {
+      getInfoAsync: async uri => ({ exists: true, isDirectory: false, size: uri.includes('large') ? 40 * 1024 * 1024 : 42 }),
+      readAsStringAsync: async (uri, options) => options ? (uri.endsWith('.png') ? 'iVBORw0KGgo=' : '/9j/') : '# Plan\n<a href="file">hello</a>',
+      EncodingType: { Base64: 'base64' },
+    },
+    'expo-print': { printToFileAsync: async job => { jobs.push(job); return {uri: 'local.pdf'}; } },
+    'react-native': { Image: { getSize: async () => ({width: 300, height: 400}) } },
+  });
+  for (const name of ['note.txt','note.md','photo.png','photo.jpeg']) {
+    assert.equal(await asPdf({ name, uri: name }), 'local.pdf');
+  }
+  assert.match(jobs[0].html, /# Plan\n&lt;a href=/);
+  assert.match(jobs[1].html, /&lt;\/a&gt;/);
+  assert.match(jobs[2].html, /data:image\/png;base64,iVBOR/);
+  assert.match(jobs[3].html, /data:image\/jpeg;base64,/);
+  assert.equal(jobs[3].height, 816);
+  await assert.rejects(asPdf({ name: 'large.png', uri: 'large.png' }));
+  await assert.rejects(asPdf({ name: 'large.txt', uri: 'large.txt' }));
+  await assert.rejects(asPdf({ name: 'private.notebook', uri: 'private.notebook' }));
+  assert.equal(jobs.length, 4);
+});

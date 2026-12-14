@@ -6,7 +6,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-if len(sys.argv) not in (2, 3):
+if len(sys.argv) != 2 and sys.argv[2:] != ['--marked']:
     raise SystemExit('Usage: seed-pdf-detail-audit.py SIMULATOR_UUID [--marked]')
 container = Path(subprocess.check_output([
     'xcrun', 'simctl', 'get_app_container', sys.argv[1], 'com.builderpro.opennotes', 'data'

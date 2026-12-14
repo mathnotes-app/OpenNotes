@@ -75,7 +75,8 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testAnnotatedPlanExport \
-            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testNotebookPaperAndVoiceControls \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testLandscapePaperControls \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testVoiceRecording \
             -collect-test-diagnostics never
       - name: Wait for the simulator host to settle
         run: |
