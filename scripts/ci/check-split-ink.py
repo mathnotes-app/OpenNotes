@@ -8,8 +8,11 @@ import sys
 def ink(side):
     body = Path(sys.argv[1]) / f'audit-split-{side}.body'
     pages = json.loads(body.read_text())['pages']
-    if len(pages) != 1:
-        raise ValueError(f'Unexpected page count in {side} notebook')
+    # Drawing on the last sheet can append one blank page in automatic mode.
+    if len(pages) != 1 and not (side == 'secondary' and len(pages) == 2):
+        raise ValueError(f'Unexpected page count in {side} notebook: {len(pages)}')
+    if len(pages) == 2 and json.loads(pages[1]['data'])['pages']:
+        raise ValueError('Ink leaked onto the automatically appended page')
     return json.loads(pages[0]['data'])['pages']
 
 
