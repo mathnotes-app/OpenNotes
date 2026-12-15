@@ -24,6 +24,8 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     let app = openMarkedPDF("note-audit-textbook")
     let start = ProcessInfo.processInfo.systemUptime
     tap(app, "Export")
+    XCTAssertTrue(element(app, "pdf-export-progress").waitForExistence(timeout: 6))
+    attach(app, "Textbook progress")
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
     print("400-page textbook to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
     XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))

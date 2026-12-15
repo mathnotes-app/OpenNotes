@@ -2,7 +2,8 @@ import { NativeModules } from 'react-native';
 
 /** The app's own native PDF helpers (ios/OpenNotes and android PDFUtilsModule). */
 export type PDFUtilsModuleType = {
-  exportBookPages?: (source: string, count: number, indices: number[], replacements: string | null) => Promise<string | null>;
+  exportWriteProgress?: (job: string) => Promise<number>;
+  exportBookPages?: (source: string, count: number, indices: number[], replacements: string | null, job: string) => Promise<string | null>;
   shareNotebookPdf?: (fileUri: string, title: string) => Promise<void>;
   getPageCount?: (filePath: string) => Promise<number>;
   copySecurityScopedFileToTmp?: (sourceUrl: string) => Promise<string>;

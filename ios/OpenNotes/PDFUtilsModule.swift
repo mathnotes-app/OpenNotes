@@ -79,8 +79,25 @@ class PDFUtilsModule: NSObject {
     }
   }
 
+  private let progressLock = NSLock()
+  private var completedPages: [String: Int] = [:]
+
+  private func recordProgress(_ job: String, _ pages: Int?) {
+    progressLock.lock()
+    defer { progressLock.unlock() }
+    completedPages[job] = pages
+  }
+
   @objc
-  func exportBookPages(_ fileUri: String, count: Int, indices: [NSNumber], replacements: String?,
+  func exportWriteProgress(_ job: String, resolver: RCTPromiseResolveBlock, rejecter: RCTPromiseRejectBlock) {
+    progressLock.lock()
+    let pages = completedPages[job] ?? 0
+    progressLock.unlock()
+    resolver(pages)
+  }
+
+  @objc
+  func exportBookPages(_ fileUri: String, count: Int, indices: [NSNumber], replacements: String?, job: String,
                        resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
     DispatchQueue.global(qos: .userInitiated).async {
       let files = FileManager.default
@@ -102,8 +119,9 @@ class PDFUtilsModule: NSObject {
         changes = url
       }
       do {
+        defer { self.recordProgress(job, nil) }
         let result = try PDFBookExport.make(source: source, count: count, indices: indices.map { $0.intValue },
-                                            replacements: changes)
+                                            replacements: changes) { self.recordProgress(job, $0) }
         resolver(result?.absoluteString)
       } catch {
         rejecter("E_EXPORT_BOOK", "Could not assemble the annotated PDF.", error)

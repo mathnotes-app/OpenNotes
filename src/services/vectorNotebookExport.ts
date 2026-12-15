@@ -1,3 +1,4 @@
+import type { ExportProgress } from './exportProgress';
 import {
   projectDocumentPages, splitProjectedPageByLayers, writeVectorPdf,
   type SerializedNotebookData, type VectorPdfLayer,
@@ -14,7 +15,10 @@ export async function exportVectorNotebook(
   density: number,
   selected: number[],
   bookDrawings?: string[],
+  progress?: ExportProgress,
 ): Promise<string> {
+  const label = bookDrawings ? 'Adding notes to marked pages' : 'Rendering PDF pages';
+  progress?.update({ label, done: 0, total: selected.length });
   const width = Math.round(NOTE_PAGE_WIDTH * density);
   const height = Math.round(NOTE_PAGE_HEIGHT * density);
   const assets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
@@ -25,6 +29,8 @@ export async function exportVectorNotebook(
   const batchSize = Math.max(8, Math.min(128, Math.floor(8 * 1024 * 1024 / Math.max(1, inkBytes))));
   let projected: string[] = [];
   return writeVectorPdf(pdfUri, selected.length, async outputIndex => {
+    // The native writer awaits the previous append before requesting the next page.
+    progress?.update({ label, done: outputIndex, total: selected.length });
     const index = selected[outputIndex];
     const page = data.pages[index];
     const paper = pageBackgroundType(backgroundType, page.pageType, page.pdfPageNumber);
