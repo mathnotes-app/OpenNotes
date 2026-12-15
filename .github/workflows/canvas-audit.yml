@@ -77,7 +77,7 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testMathNotesInvitationCanBeDismissedPermanently \
-            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testLibraryImportsAnnotatedPDF \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testPDFLibraryImportWithAnnotations \
             -collect-test-diagnostics never
       - name: Test marked PDF sharing and notebook controls
         run: |

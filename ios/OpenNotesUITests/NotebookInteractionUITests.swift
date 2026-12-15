@@ -264,7 +264,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(String(describing: element(app, "line-spacing-slider").value), custom)
   }
 
-  func testLibraryImportsAnnotatedPDF() {
+  func testPDFLibraryImportWithAnnotations() {
     NativeCanvasAudit.useRunLoopQuiescence()
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -279,9 +279,13 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     item.tap()
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
     print("Library import to canvas in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    let visible = NSPredicate { _, _ in contrastingInkPixels(app.screenshot().image) > 500 }
+    let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 20)
+    attach(app, "Imported annotated PDF")
+    XCTAssertEqual(result, .completed, "The PDF itself must be visible before opening the sidebar")
     tap(app, "Pages")
     XCTAssertTrue(element(app, "extract-pdf-pages").waitForExistence(timeout: 10))
-    attach(app, "Imported annotated PDF")
+    attach(app, "Imported pages")
   }
 
   func testMathNotesInvitationCanBeDismissedPermanently() {
@@ -295,8 +299,10 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "Explore MathNotes")).firstMatch.exists)
     XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "View on the App Store")).firstMatch.exists)
     attach(app, "MathNotes invitation")
+    let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: dismiss)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
     dismiss.tap()
-    XCTAssertFalse(dismiss.exists)
+    XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
     app.terminate()
     launchPrepared(app)
     XCTAssertFalse(dismiss.waitForExistence(timeout: 3))
