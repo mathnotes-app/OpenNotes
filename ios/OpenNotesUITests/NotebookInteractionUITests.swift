@@ -234,8 +234,12 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     tap(app, "split-note-audit-split-secondary")
     let reopened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: canvases)
     XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 30), .completed)
-    XCTAssertGreaterThan(changedInkPixels(before, app.screenshot().image, rect: region), 10,
-                         "The second note's ink must survive closing and reopening")
+    // Mounting the second viewport precedes the native document's first frame.
+    let restored = XCTNSPredicateExpectation(predicate: visible, object: nil)
+    let result = XCTWaiter.wait(for: [restored], timeout: 10)
+    attach(app, "Reopened split notebooks")
+    XCTAssertEqual(result, .completed, "The second note's ink must survive closing and reopening")
+    XCTAssertLessThan(changedInkPixels(before, app.screenshot().image, rect: leftRegion), 10)
   }
 
   func testLineSpacingSurvivesRelaunch() {
