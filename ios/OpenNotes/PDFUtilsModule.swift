@@ -167,7 +167,7 @@ class PDFUtilsModule: NSObject {
                                    resolver: @escaping RCTPromiseResolveBlock,
                                    rejecter: @escaping RCTPromiseRejectBlock) {
     DispatchQueue.global(qos: .userInitiated).async {
-      guard let url = URL(string: sourceUrl) else {
+      guard let url = URL(string: sourceUrl), url.isFileURL else {
         rejecter("E_INVALID_URL", "Invalid source URL: \(sourceUrl)", nil)
         return
       }
@@ -196,6 +196,11 @@ class PDFUtilsModule: NSObject {
       let destPath = (importDir as NSString).appendingPathComponent("\(UUID().uuidString).\(ext)")
 
       do {
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else {
+          rejecter("E_INVALID_PDF", "Expected a PDF file", nil)
+          return
+        }
         try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: destPath))
       } catch {
         rejecter("E_WRITE_FAILED", "Could not write PDF copy: \(error.localizedDescription)", error)
