@@ -2,21 +2,32 @@ import XCTest
 import UIKit
 
 final class NotebookInteractionUITests: NotebookUITestCase {
-  private func openMarkedPDF() -> XCUIApplication {
+  private func openMarkedPDF(_ noteID: String = "note-audit-marked-pdf") -> XCUIApplication {
     NativeCanvasAudit.useRunLoopQuiescence()
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     launchPrepared(app)
     let dismiss = app.buttons["Not now"]
     if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
-    let rating = app.alerts["Enjoying OpenNotes?"].buttons["Not Now"]
-    if rating.exists { rating.tap() }
-    let note = element(app, "note-audit-marked-pdf")
+    // StoreKit presents this in a separate window, not an XCUI alert.
+    let rating = app.buttons["Not Now"]
+    if rating.waitForExistence(timeout: 2) { rating.tap() }
+    let note = element(app, noteID)
     let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: note)
     XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     note.tap()
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 25))
     return app
+  }
+
+  func testAnnotatedTextbookExport() {
+    let app = openMarkedPDF("note-audit-textbook")
+    let start = ProcessInfo.processInfo.systemUptime
+    tap(app, "Export")
+    XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
+    print("400-page textbook to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
+    attach(app, "400-page textbook share sheet")
   }
 
   func testAnnotatedPlanExport() {

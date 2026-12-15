@@ -80,6 +80,38 @@ class PDFUtilsModule: NSObject {
   }
 
   @objc
+  func exportBookPages(_ fileUri: String, count: Int, indices: [NSNumber], replacements: String?,
+                       resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let files = FileManager.default
+      let folder = files.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("pdfs")
+      guard let source = URL(string: fileUri), source.isFileURL,
+            source.resolvingSymlinksInPath().deletingLastPathComponent().path == folder.resolvingSymlinksInPath().path,
+            source.pathExtension == "pdf" else {
+        resolver(nil)
+        return
+      }
+      var changes: URL?
+      if let replacements {
+        guard let url = URL(string: replacements), url.isFileURL,
+              url.resolvingSymlinksInPath().deletingLastPathComponent().path == files.temporaryDirectory.resolvingSymlinksInPath().path,
+              url.lastPathComponent.hasPrefix("Notebook-"), url.pathExtension == "pdf" else {
+          rejecter("E_EXPORT_FILE", "Invalid replacement PDF", nil)
+          return
+        }
+        changes = url
+      }
+      do {
+        let result = try PDFBookExport.make(source: source, count: count, indices: indices.map { $0.intValue },
+                                            replacements: changes)
+        resolver(result?.absoluteString)
+      } catch {
+        rejecter("E_EXPORT_BOOK", "Could not assemble the annotated PDF.", error)
+      }
+    }
+  }
+
+  @objc
   func preparePdfForRendering(_ fileUri: String,
                               resolver: @escaping RCTPromiseResolveBlock,
                               rejecter: @escaping RCTPromiseRejectBlock) {

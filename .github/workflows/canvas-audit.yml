@@ -69,6 +69,7 @@ jobs:
           python3 scripts/seed-native-audit.py "$simulator_id"
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id"
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --marked
+          python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --book
           xcrun simctl privacy "$simulator_id" grant microphone com.builderpro.opennotes
       - name: Test library PDF import and MathNotes invitation
         run: |
@@ -86,6 +87,7 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testAnnotatedPlanExport \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testAnnotatedTextbookExport \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testLandscapePaperControls \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testVoiceRecording \
             -collect-test-diagnostics never

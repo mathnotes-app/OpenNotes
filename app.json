@@ -16,7 +16,7 @@
     "ios": {
       "bundleIdentifier": "com.builderpro.opennotes",
       "icon": "./assets/icon.png",
-      "buildNumber": "52",
+      "buildNumber": "53",
       "supportsTablet": true,
       "usesIcloudStorage": true,
       "entitlements": {

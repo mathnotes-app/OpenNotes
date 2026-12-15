@@ -27,7 +27,7 @@ function notebook(pages) {
   };
 }
 
-function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf } = {}) {
+function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project } = {}) {
   const printCalls = [];
   const batchCalls = [];
   const projectionCalls = [];
@@ -56,7 +56,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
     supportsVectorPdfExport: () => !!vectorExport,
     async projectDocumentPages(payloads, height, indices) {
       projectionCalls.push({ payloads, height, indices });
-      return indices.map(index => 'projected-' + index);
+      return project ? project(indices) : indices.map(index => 'projected-' + index);
     },
     async splitProjectedPageByLayers(payload, boundaries) {
       return Array.from({ length: boundaries.length + 1 }, (_, index) =>
@@ -84,7 +84,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
           PDFUtilsModule: mergePdfFiles === null
             ? {}
             : {
-                shareNotebookPdf,
+                shareNotebookPdf, exportBookPages,
                 mergePdfFiles: async (uris) => {
                   mergeCalls.push(uris);
                   return mergePdfFiles ? mergePdfFiles(uris) : 'file:///merged.pdf';
@@ -483,4 +483,72 @@ test('a failed iOS share returns the error and removes only the temporary export
   assert.equal(result.ok, false);
   assert.equal(result.error, 'Cannot present');
   assert.deepEqual(h.deletedFiles, ['file:///Notebook-export.pdf']);
+});
+
+function textbook() {
+  return notebook(Array.from({ length: 400 }, (_, i) => ({ pageType: 'pdf', pdfPageNumber: i + 1 })));
+}
+
+test('unchanged 400-page book bypasses annotation flattening and the vector renderer', async () => {
+  const h = harness({}, {
+    preparePdfForRendering: () => assert.fail('flattened entire book'),
+    vectorExport: () => assert.fail('rewrote untouched pages'),
+    exportBookPages(source, count, edits, replacement) {
+      assert.equal(source, 'file:///original.pdf');
+      assert.equal(count, 400);
+      assert.equal(edits.length, 0);
+      assert.equal(replacement, null);
+      return 'file:///Notebook-copy.pdf';
+    },
+  });
+  const result = await h.exportNotebookAsPdf({ data: textbook(), pdfBackgroundUri: 'file:///original.pdf' });
+  assert.equal(result.uri, 'file:///Notebook-copy.pdf');
+  assert.equal(h.projectionCalls.length, 0);
+});
+
+test('textbook exports only projected ink and overlapping assets, then cleans both intermediates', async () => {
+  const data = textbook();
+  data.pages[0].data = 'stroke';
+  data.pages[201].textBoxes = [{ content: 'Test', x: 20, y: 1050, height: 60, width: 200 }];
+  const calls = [];
+  const h = harness({}, {
+    project: indices => indices.map(i => i < 2 ? 'ink' : '{"pages":{}}'),
+    preparePdfForRendering: () => assert.fail('flattened entire book'),
+    vectorExport: async (_, file, paper, density, indices, ink) => {
+      assert.equal(file, 'file:///excerpt.pdf');
+      assert.deepEqual([...indices], [0, 1, 201, 202]);
+      assert.equal(ink[1], 'ink');
+      return 'file:///edited.pdf';
+    },
+    exportBookPages(source, count, edits, replacement) {
+      calls.push([source, count, [...edits], replacement]);
+      return replacement ? 'file:///Notebook-final.pdf' : 'file:///excerpt.pdf';
+    },
+  });
+  const result = await h.exportNotebookAsPdf({ data, pdfBackgroundUri: 'file:///book.pdf' });
+  assert.equal(result.uri, 'file:///Notebook-final.pdf');
+  assert.equal(h.projectionCalls.length, 1);
+  assert.deepEqual(calls, [null, 'file:///edited.pdf'].map(r => ['file:///book.pdf', 400, [0, 1, 201, 202], r]));
+  assert.deepEqual(h.deletedFiles.sort(), ['file:///edited.pdf', 'file:///excerpt.pdf']);
+});
+
+test('sparse replacement uses excerpt page numbers and original ink indices', async () => {
+  const { exports, output, projections } = vectorHarness();
+  const data = textbook();
+  const drawings = data.pages.map((_, i) => 'ink-' + i);
+  await exports.exportVectorNotebook(data, 'file:///excerpt.pdf', 'pdf', 2, [0, 201, 399], drawings);
+  assert.deepEqual(output.map(p => [p.pdfPage, p.layers[0].drawing]), [[1, 'ink-0'], [2, 'ink-201'], [3, 'ink-399']]);
+  assert.equal(projections.length, 0);
+});
+
+test('edited page order or a partial selection never reattaches the rest of a textbook', async () => {
+  const data = textbook();
+  const h = harness({}, {
+    vectorExport: async () => 'file:///selection.pdf',
+    exportBookPages: () => assert.fail('reinserted excluded pages'),
+  });
+  const options = { data, pdfBackgroundUri: 'file:///original.pdf' };
+  assert.equal((await h.exportNotebookAsPdf({ ...options, pageIndexes: [3, 8] })).uri, 'file:///selection.pdf');
+  data.pages.splice(6, 1);
+  assert.equal((await h.exportNotebookAsPdf(options)).uri, 'file:///selection.pdf');
 });
