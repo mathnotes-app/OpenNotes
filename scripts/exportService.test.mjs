@@ -387,7 +387,7 @@ test('exports through the vector writer with the prepared original PDF', async (
   });
   assert.equal(result.uri, 'file:///vector.pdf');
   assert.deepEqual(shares, [['file:///vector.pdf', 'Plans']]);
-  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0]]]);
+  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined]]);
   assert.equal(h.printCalls.length, 0);
   assert.equal(h.batchCalls.length, 0);
 });
@@ -551,4 +551,52 @@ test('edited page order or a partial selection never reattaches the rest of a te
   assert.equal((await h.exportNotebookAsPdf({ ...options, pageIndexes: [3, 8] })).uri, 'file:///selection.pdf');
   data.pages.splice(6, 1);
   assert.equal((await h.exportNotebookAsPdf(options)).uri, 'file:///selection.pdf');
+});
+
+import { ExportProgress } from '../src/services/exportProgress.ts';
+
+test('progress shows real writes and ignores outdated, repeated and out-of-range counts', async () => {
+  const job = new ExportProgress(400);
+  job.writing('Preparing marked pages', 3);
+  const late = job.poll(async () => 3);
+  const id = job.writing('Writing the full PDF', 400);
+  await late;
+  assert.equal(job.step.done, undefined);
+  await job.poll(async current => { assert.equal(current, id); return 50; });
+  for (const n of [0, 48, 50, 401]) await job.poll(async () => n);
+  assert.equal(job.step.done, 50);
+  await job.poll(async () => 400);
+  assert.equal(job.step.done, 400);
+});
+
+test('cancel during native book assembly discards the result and never opens sharing', async () => {
+  const progress = new ExportProgress(400);
+  const data = textbook();
+  data.pages[3].textBoxes = [{ content: 'A', y: 3, x: 3, width: 200, height: 40 }];
+  const h = harness({}, {
+    vectorExport: async () => 'file:///changes.pdf',
+    exportBookPages: async (_, __, ___, edits, job) => {
+      assert.equal(job, progress.step.nativeID);
+      if (!edits) return 'file:///excerpt.pdf';
+      progress.cancelled = true;
+      return 'file:///output.pdf';
+    },
+    shareNotebookPdf: () => assert.fail('cancelled export shared'),
+  });
+  const result = await h.exportNotebookAsPdf({ data, pdfBackgroundUri: 'file:///source.pdf', progress });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /cancelled/);
+  assert.deepEqual(h.deletedFiles.sort(), ['file:///changes.pdf', 'file:///excerpt.pdf', 'file:///output.pdf']);
+});
+
+test('vector page progress counts completed appends and stops on cancellation', async () => {
+  const { exports, output } = vectorHarness();
+  const progress = new ExportProgress(3);
+  const data = notebook([{}, {}, {}]);
+  await exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress);
+  assert.equal(progress.step.done, 2);
+  assert.equal(progress.step.total, 3);
+  progress.cancelled = true;
+  await assert.rejects(exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress), /cancelled/);
+  assert.equal(output.length, 3);
 });

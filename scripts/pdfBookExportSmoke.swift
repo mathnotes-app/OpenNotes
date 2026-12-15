@@ -30,7 +30,10 @@ struct PDFBookExportSmoke {
     let edited = excerpt.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".pdf")
     defer { try? files.removeItem(at: edited) }
     precondition(changes.write(to: edited))
-    let output = try PDFBookExport.make(source: source, count: 400, indices: indices, replacements: edited)!
+    var completed: [Int] = []
+    let output = try PDFBookExport.make(source: source, count: 400, indices: indices, replacements: edited,
+                                        progress: { completed.append($0) })!
+    precondition(completed == Array(1...400), "Expected one completion per written page")
     defer { try? files.removeItem(at: output) }
     print("400-page assembly with three edits:", Date().timeIntervalSince(now))
     let result = PDFDocument(url: output)!

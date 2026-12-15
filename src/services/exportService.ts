@@ -1,3 +1,4 @@
+import type { ExportProgress } from './exportProgress';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -32,6 +33,7 @@ export interface ExportOptions {
   backgroundType?: string;
   filename: string;
   pageIndexes?: number[];
+  progress?: ExportProgress;
 }
 
 function delay(ms: number): Promise<void> {
@@ -269,6 +271,7 @@ async function sharePdf(uri: string, filename: string): Promise<void> {
 async function exportBook(
   data: SerializedNotebookData, source: string, density: number,
   book: NonNullable<NonNullable<typeof PDFUtilsModule>['exportBookPages']>,
+  progress?: ExportProgress,
 ): Promise<string | null> {
   const empty = '{"pages":{}}';
   const payloads = data.pages.map(page => page.data || empty);
@@ -276,6 +279,7 @@ async function exportBook(
   const assets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
   const hasInk = payloads.some(payload => payload !== empty && payload !== '{"documentStrokeOrder":[],"pages":{}}');
   if (hasInk && payloads.reduce((sum, p) => sum + p.length, 0) > 8 * 1024 * 1024) return null;
+  progress?.update({ label: 'Checking pages for handwriting and images' });
   const drawings = hasInk
     ? await projectDocumentPages(payloads, Math.round(NOTE_PAGE_HEIGHT * density), payloads.map((_, i) => i))
     : payloads.map(() => empty);
@@ -283,13 +287,16 @@ async function exportBook(
   const edited = drawings.flatMap((ink, i) =>
     ink !== empty || assets[i].insertedElements.length || assets[i].textBoxes.length ? [i] : []);
   if (edited.length * 2 >= count) return null;
-  const excerpt = await book(source, count, edited, null);
+  const job = edited.length ? progress?.writing('Preparing marked pages', edited.length)
+    : progress?.writing('Copying the original PDF');
+  const excerpt = await book(source, count, edited, null, job ?? '');
   if (!excerpt || !edited.length) return excerpt;
   const temporary = [excerpt];
   try {
-    const changes = await exportVectorNotebook(data, excerpt, 'pdf', density, edited, drawings);
+    const changes = await exportVectorNotebook(data, excerpt, 'pdf', density, edited, drawings, progress);
     temporary.push(changes);
-    return await book(source, count, edited, changes);
+    const writing = progress?.writing('Writing the full PDF', count);
+    return await book(source, count, edited, changes, writing ?? '');
   } finally {
     await deleteFiles(temporary);
   }
@@ -298,7 +305,7 @@ async function exportBook(
 export async function exportNotebookAsPdf(
   options: ExportOptions,
 ): Promise<{ ok: boolean; uri?: string; error?: string }> {
-  const { data, pdfBackgroundUri, backgroundType, filename } = options;
+  const { data, pdfBackgroundUri, backgroundType, filename, progress } = options;
   if (!data.pages || data.pages.length === 0) {
     return { ok: false, error: 'Empty notebook' };
   }
@@ -310,6 +317,7 @@ export async function exportNotebookAsPdf(
   const passUris: string[] = [];
   let mergedUri: string | null = null;
   try {
+    progress?.update({ label: 'Preparing notebook pages' });
     const pixelRatio = PixelRatio.get();
     const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
     if (supportsVectorPdfExport()) {
@@ -317,12 +325,14 @@ export async function exportNotebookAsPdf(
       if (book && pdfBackgroundUri && selected.length === data.pages.length &&
           selected.every((index, i) => index === i && data.pages[i].pdfPageNumber === i + 1 &&
             pageBackgroundType(backgroundType, data.pages[i].pageType, i + 1) === 'pdf')) {
-        mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book);
+        mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book, progress);
       }
       if (!mergedUri) {
+        if (pdfBackgroundUri) progress?.update({ label: 'Preparing existing PDF annotations' });
         const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
-        mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected);
+        mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected, undefined, progress);
       }
+      progress?.update({ label: 'Opening the share sheet', sharing: true });
       if (Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
         await PDFUtilsModule.shareNotebookPdf(mergedUri, filename);
       } else {
@@ -341,6 +351,7 @@ export async function exportNotebookAsPdf(
         ? [[index, overlayLayerBoundaries(page.insertedElements, page.textBoxes)] as const] : []));
 
     for (let start = 0; start < pageCount; start += PRINT_PASS_PAGES) {
+      progress?.update({ label: 'Rendering pages', done: start, total: pageCount });
       const pageIndexes = selected.slice(start, start + PRINT_PASS_PAGES);
       const rasterUris = await collectExportImages({
         data,
@@ -372,10 +383,12 @@ export async function exportNotebookAsPdf(
       passUris.push(printed.uri);
     }
 
+    progress?.update({ label: 'Combining PDF pages' });
     const pdfUri = await mergePrintedPasses(passUris);
     if (pdfUri !== passUris[0]) mergedUri = pdfUri;
     await deleteFiles(passUris.filter((uri) => uri !== pdfUri));
 
+    progress?.update({ label: 'Opening the share sheet', sharing: true });
     await sharePdf(pdfUri, filename);
     return { ok: true, uri: pdfUri };
   } catch (error) {

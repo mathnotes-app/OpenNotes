@@ -51,7 +51,8 @@ enum PDFRenderCopy {
 // Keep long PDFs intact. Only pages that actually have OpenNotes layers need
 // to travel through the ink renderer. Indices are zero-based in both calls.
 enum PDFBookExport {
-  static func make(source: URL, count: Int, indices: [Int], replacements: URL?) throws -> URL? {
+  static func make(source: URL, count: Int, indices: [Int], replacements: URL?,
+                   progress: @escaping (Int) -> Void = { _ in }) throws -> URL? {
     guard let original = CGPDFDocument(source as CFURL), original.isUnlocked else {
       throw CocoaError(.fileReadCorruptFile)
     }
@@ -81,7 +82,7 @@ enum PDFBookExport {
         book.removePage(at: index)
         book.insert(page, at: index)
       }
-      written = book.write(to: output)
+      written = write(book, to: output, options: [:], progress: progress)
       expected = count
     } else {
       guard #available(iOS 16, macOS 13, *) else { return nil }
@@ -93,7 +94,7 @@ enum PDFBookExport {
         }
         excerpt.insert(page, at: excerpt.pageCount)
       }
-      written = excerpt.write(to: output, withOptions: [.burnInAnnotationsOption: true])
+      written = write(excerpt, to: output, options: [.burnInAnnotationsOption: true], progress: progress)
       expected = indices.count
     }
     guard written, CGPDFDocument(output as CFURL)?.numberOfPages == expected else {
@@ -101,5 +102,15 @@ enum PDFBookExport {
       throw CocoaError(.fileWriteUnknown)
     }
     return output
+  }
+
+  private static func write(_ document: PDFDocument, to output: URL, options: [PDFDocumentWriteOption: Any],
+                            progress: @escaping (Int) -> Void) -> Bool {
+    let center = NotificationCenter.default
+    let observer = center.addObserver(forName: .PDFDocumentDidEndPageWrite, object: document, queue: nil) { note in
+      if let page = note.userInfo?[PDFDocumentPageIndexKey] as? NSNumber { progress(page.intValue + 1) }
+    }
+    defer { center.removeObserver(observer) }
+    return document.write(to: output, withOptions: options)
   }
 }

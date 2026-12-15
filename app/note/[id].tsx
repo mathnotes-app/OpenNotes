@@ -1,3 +1,5 @@
+import { ExportProgressPanel } from '../../src/components/editor/ExportProgressPanel';
+import { ExportProgress } from '../../src/services/exportProgress';
 import { useNotebookOptions } from '../../src/notebookTools/preferences';
 import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
 import {selectedOverlayTouchRects} from '../../src/utils/overlayTouchRects';
@@ -239,7 +241,19 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   const [nativeContentReady, setNativeContentReady] = useState(false);
   const [selection, setSelection] = useState<OverlaySelection | null>(null);
   const [action, setAction] = useState<EditorAction | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  const [exportJob, setExportJob] = useState<ExportProgress | null>(null);
+  const activeExport = useRef<ExportProgress | null>(null);
+  const isExporting = exportJob !== null;
+  const cancelExport = useCallback(() => {
+    const job = activeExport.current;
+    if (!job || job.step.sharing) return;
+    job.cancelled = true;
+    activeExport.current = null;
+    setExportJob(null);
+  }, []);
+  useEffect(() => () => {
+    if (activeExport.current) activeExport.current.cancelled = true;
+  }, [id]);
   const [isPageSidebarOpen, setIsPageSidebarOpen] = useState(false);
   const defaultFingerDrawingEnabled = useMemo(
     () => defaultFingerDrawingForViewport(windowWidth, viewportHeight),
@@ -913,12 +927,18 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
 
   const pendingExport = useRef<number[] | null>(null);
   const handleExport = useCallback(async (pageIndexes?: number[]) => {
-    if (!id || !canvasRef.current || isExporting) return;
-    setIsExporting(true);
+    if (!id || !canvasRef.current || activeExport.current) return;
+    const progress = new ExportProgress(pageIndexes?.length ?? enginePagesRef.current.length);
+    activeExport.current = progress;
+    setExportJob(progress);
+    Keyboard.dismiss();
     try {
       await flushNow();
+      if (progress.cancelled) return;
       await flushHistoryRef.current();
+      progress.update({ label: 'Reading handwriting and images' });
       const canvasData = await canvasRef.current.getNotebookData();
+      if (progress.cancelled) return;
       const overlay = overlayMapRef.current;
       const mergedPages = mergeStoredPreviews(canvasData.pages).map((page) => {
         const overlayForPage = overlay.get(page.id);
@@ -937,23 +957,27 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         backgroundType: paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing),
         filename,
         pageIndexes,
+        progress,
       });
-      if (!result.ok) {
+      if (!result.ok && !progress.cancelled) {
         Alert.alert(
           t.editor.exportFailedTitle,
           result.error ?? t.editor.exportFailedBody,
         );
       }
     } catch (error) {
+      if (progress.cancelled) return;
       if (__DEV__) console.warn('[NoteScreen] export failed', error);
       Alert.alert(t.editor.exportFailedTitle, t.editor.exportFailedBody);
     } finally {
-      if (isMountedRef.current) setIsExporting(false);
+      if (activeExport.current === progress) {
+        activeExport.current = null;
+        if (isMountedRef.current) setExportJob(null);
+      }
     }
   }, [
     flushNow,
     id,
-    isExporting,
     mergeStoredPreviews,
     metadata?.pdfUri,
     metadata?.backgroundType,
@@ -1029,11 +1053,12 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     useCallback(() => {
       cancelThumbnailRepairs();
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        void handleBack();
+        if (activeExport.current) cancelExport();
+        else void handleBack();
         return true;
       });
       return () => subscription.remove();
-    }, [handleBack]),
+    }, [handleBack, cancelExport]),
   );
 
   const headerHeight = insets.top + EDITOR_HEADER_BAR_HEIGHT;
@@ -1259,6 +1284,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onExtract={isExporting ? undefined : () => setAction({ kind: 'exportPages' })}
       />
 
+      {exportJob && <ExportProgressPanel job={exportJob} cancel={cancelExport} />}
       {changingPages && <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: "#0003", zIndex: 9999 }]}><ActivityIndicator /></View>}
       <ToolSettingsPopover
         visible={toolPopover !== null}
