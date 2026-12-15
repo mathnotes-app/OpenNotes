@@ -150,7 +150,8 @@ export const ko: Strings = {
   },
   mathNotes: {
     title: "MathNotes 살펴보기",
-    description: "선택형 유료 요금제가 있는 별도의 수학 노트 앱입니다.",
+    description: "손글씨 수식을 LaTeX로 변환하세요. 선택형 유료 요금제가 있습니다.",
+    store: "App Store에서 보기",
     dismiss: "MathNotes 추천 닫기",
   },
   sheet: {

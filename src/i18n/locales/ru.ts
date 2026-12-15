@@ -160,7 +160,8 @@ export const ru: Strings = {
   },
   mathNotes: {
     title: "Откройте MathNotes",
-    description: "Отдельное приложение для математических заметок с необязательными платными планами.",
+    description: "Преобразуйте рукописные уравнения в LaTeX. Есть платные тарифы по желанию.",
+    store: "Открыть в App Store",
     dismiss: "Скрыть предложение MathNotes",
   },
   sheet: {

@@ -149,7 +149,8 @@ export const zhHant: Strings = {
   },
   mathNotes: {
     title: "了解 MathNotes",
-    description: "獨立的數學筆記 App，提供選用的付費方案。",
+    description: "將手寫公式轉換為 LaTeX。可選購付費方案。",
+    store: "在 App Store 中查看",
     dismiss: "關閉 MathNotes 推薦",
   },
   sheet: {

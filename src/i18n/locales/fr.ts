@@ -150,7 +150,8 @@ export const fr: Strings = {
   },
   mathNotes: {
     title: "Découvrir MathNotes",
-    description: "Une application de notes de maths distincte avec des offres payantes facultatives.",
+    description: "Convertissez vos équations manuscrites en LaTeX. Abonnements payants facultatifs.",
+    store: "Voir sur l’App Store",
     dismiss: "Fermer la suggestion MathNotes",
   },
   sheet: {

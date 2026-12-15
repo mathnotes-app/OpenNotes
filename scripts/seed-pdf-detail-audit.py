@@ -37,19 +37,31 @@ if marked:
     kids = [3] + list(range(6, count + 5))
     objects[1] = ('<< /Type /Pages /Kids [' + ' '.join(f'{n} 0 R' for n in kids) + f'] /Count {count} >>').encode()
     objects.extend([objects[2]] * (count - 1))
-pdf = bytearray(b'%PDF-1.4\n')
-offsets = [0]
-for index, obj in enumerate(objects, 1):
-    offsets.append(len(pdf)); pdf += f'{index} 0 obj\n'.encode() + obj + b'\nendobj\n'
-xref = len(pdf)
-pdf += f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode()
-for offset in offsets[1:]: pdf += f'{offset:010d} 00000 n \n'.encode()
-pdf += f'trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()
-pdf_path.write_bytes(pdf)
+def pdf_bytes(objects):
+    pdf = bytearray(b'%PDF-1.4\n')
+    offsets = [0]
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(pdf)); pdf += f'{index} 0 obj\n'.encode() + obj + b'\nendobj\n'
+    xref = len(pdf)
+    pdf += f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode()
+    for offset in offsets[1:]: pdf += f'{offset:010d} 00000 n \n'.encode()
+    pdf += f'trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()
+    return pdf
+
+pdf_path.write_bytes(pdf_bytes(objects))
 bodies = documents / 'notebook-bodies'; bodies.mkdir(parents=True, exist_ok=True)
 body = {'version':'1.0','originalCanvasWidth':820,'pages':[{'id':'pdf-detail-page','title':'Page 1',
         'rotation':0,'data':'{"pages":{}}','pageType':'pdf','pdfPageNumber':1,'textBoxes':[],'insertedElements':[]}]}
 if marked:
+    # An independent annotated source for the Files picker handoff test.
+    # Use a separate file so the existing markup and export tests stay unchanged.
+    annotation = len(objects) + 1
+    for n in kids:
+        objects[n - 1] = objects[n - 1][:-2] + f' /Annots [{annotation} 0 R] >>'.encode()
+        annotation += 1
+    objects.extend([b'<< /Type /Annot /Subtype /Square /Rect [40 40 150 150] /C [1 0 0] /F 4 >>'] * count)
+    (documents / 'picker-fixture.pdf').write_bytes(pdf_bytes(objects))
+
     def ink(name):
         return json.loads((bodies / f'{name}.body').read_text())['pages'][0]['data']
     writing = ink('audit-performance-1-pages')

@@ -149,7 +149,8 @@ export const zhHans: Strings = {
   },
   mathNotes: {
     title: "了解 MathNotes",
-    description: "独立的数学笔记应用，提供可选付费方案。",
+    description: "将手写公式转换为 LaTeX。可选付费方案。",
+    store: "在 App Store 中查看",
     dismiss: "关闭 MathNotes 推荐",
   },
   sheet: {

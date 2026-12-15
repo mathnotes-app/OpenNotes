@@ -264,6 +264,26 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(String(describing: element(app, "line-spacing-slider").value), custom)
   }
 
+  func testLibraryImportsAnnotatedPDF() {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["OPENNOTES_PICK_TEST_PDF"] = "1"
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    tap(app, "library-create")
+    let item = element(app, "Import PDF, photo, text or Markdown")
+    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    let start = ProcessInfo.processInfo.systemUptime
+    item.tap()
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
+    print("Library import to canvas in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    tap(app, "Pages")
+    XCTAssertTrue(element(app, "extract-pdf-pages").waitForExistence(timeout: 10))
+    attach(app, "Imported annotated PDF")
+  }
+
   func testMathNotesInvitationCanBeDismissedPermanently() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -273,6 +293,8 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     let dismiss = app.buttons["Dismiss MathNotes suggestion"]
     XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
     XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "Explore MathNotes")).firstMatch.exists)
+    XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "View on the App Store")).firstMatch.exists)
+    attach(app, "MathNotes invitation")
     dismiss.tap()
     XCTAssertFalse(dismiss.exists)
     app.terminate()
@@ -281,6 +303,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     tap(app, "Support OpenNotes")
     let supportLink = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Explore MathNotes")).firstMatch
     XCTAssertTrue(supportLink.waitForExistence(timeout: 5))
+    attach(app, "MathNotes support link")
   }
   func testLibraryGeneratesMissingInkThumbnail() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")

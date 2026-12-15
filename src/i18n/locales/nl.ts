@@ -150,7 +150,8 @@ export const nl: Strings = {
   },
   mathNotes: {
     title: "Ontdek MathNotes",
-    description: "Een aparte app voor wiskundenotities met optionele betaalde abonnementen.",
+    description: "Zet handgeschreven vergelijkingen om in LaTeX. Optionele betaalde abonnementen.",
+    store: "Bekijk in de App Store",
     dismiss: "MathNotes-suggestie sluiten",
   },
   sheet: {

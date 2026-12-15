@@ -146,17 +146,18 @@ class PDFUtilsModule: NSObject {
         return
       }
 
-      guard let pdfData = try? Data(contentsOf: url) else {
-        rejecter("E_READ_FAILED", "Failed to read PDF file", nil)
-        return
-      }
-
-      guard let dataProvider = CGDataProvider(data: pdfData as CFData),
-            let document = CGPDFDocument(dataProvider) else {
+      guard let document = CGPDFDocument(url as CFURL) else {
         rejecter("E_INVALID_PDF", "Failed to parse PDF document", nil)
         return
       }
-
+      guard document.isUnlocked else {
+        rejecter("E_LOCKED_PDF", "Password-protected PDF", nil)
+        return
+      }
+      guard document.numberOfPages > 0, document.page(at: 1) != nil else {
+        rejecter("E_INVALID_PDF", "No readable pages", nil)
+        return
+      }
       resolver(document.numberOfPages)
     }
   }
@@ -178,14 +179,6 @@ class PDFUtilsModule: NSObject {
         }
       }
 
-      let pdfData: Data
-      do {
-        pdfData = try Data(contentsOf: url)
-      } catch {
-        rejecter("E_READ_FAILED", "Could not read PDF file: \(error.localizedDescription)", error)
-        return
-      }
-
       let importDir = (NSTemporaryDirectory() as NSString).appendingPathComponent("pdf-import")
       do {
         try FileManager.default.createDirectory(
@@ -203,13 +196,13 @@ class PDFUtilsModule: NSObject {
       let destPath = (importDir as NSString).appendingPathComponent("\(UUID().uuidString).\(ext)")
 
       do {
-        try pdfData.write(to: URL(fileURLWithPath: destPath), options: .atomic)
+        try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: destPath))
       } catch {
         rejecter("E_WRITE_FAILED", "Could not write PDF copy: \(error.localizedDescription)", error)
         return
       }
 
-      resolver("file://" + destPath)
+      resolver(URL(fileURLWithPath: destPath).absoluteString)
     }
   }
 
