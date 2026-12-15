@@ -40,7 +40,9 @@ export interface PickedPdfResult {
 export async function importPdf(noteId: string): Promise<PickedPdfResult | null> {
   const result = await DocumentPicker.getDocumentAsync({
     type: importTypes,
-    copyToCacheDirectory: true,
+    // iOS already uses UIDocumentPicker(asCopy: true). A second copy here
+    // would run synchronously on the main thread before the picker returns.
+    copyToCacheDirectory: Platform.OS !== 'ios',
     multiple: false,
   });
   if (result.canceled) return null;
@@ -49,9 +51,7 @@ export async function importPdf(noteId: string): Promise<PickedPdfResult | null>
 
   const uri = await asPdf(asset);
   try {
-    const result = await importPdfFromUri(noteId, uri, asset.name.replace(/\.[^.]+$/, '') + '.pdf');
-    if (!result) throw Error('Could not import document');
-    return result;
+    return await storePdf(noteId, uri, asset.name.replace(/\.[^.]+$/, '') + '.pdf');
   } finally {
     if (uri !== asset.uri) await FileSystem.deleteAsync(uri, { idempotent: true });
   }
@@ -61,21 +61,23 @@ export async function importPdfFromUri(
   noteId: string,
   sourceUri: string,
   name = 'document.pdf',
-): Promise<PickedPdfResult | null> {
+): Promise<PickedPdfResult> {
+  const readable = await makeReadableFileUri(sourceUri);
   try {
-    await ensureDir();
-    const readableUri = await makeReadableFileUri(sourceUri);
-    const sourcePageCount = await extractPdfPageCount(readableUri);
-    const dest = pdfPath(noteId);
-    await FileSystem.deleteAsync(dest, { idempotent: true });
-    await FileSystem.copyAsync({ from: readableUri, to: dest });
-    const destPageCount = await extractPdfPageCount(dest);
-    const pageCount = Math.max(1, sourcePageCount, destPageCount);
-    return { uri: dest, name, pageCount };
-  } catch (error) {
-    if (__DEV__) console.warn('[pdfStorage] importPdf failed', error);
-    return null;
+    return await storePdf(noteId, readable, name);
+  } finally {
+    if (readable !== sourceUri && Platform.OS === 'ios') {
+      await FileSystem.deleteAsync(readable, { idempotent: true });
+    }
   }
+}
+
+async function storePdf(noteId: string, from: string, name: string): Promise<PickedPdfResult> {
+  await ensureDir();
+  const uri = pdfPath(noteId);
+  await FileSystem.copyAsync({ from, to: uri });
+  const pageCount = await extractPdfPageCount(uri);
+  return { uri, name, pageCount };
 }
 
 export async function deletePdfForNote(noteId: string): Promise<void> {
@@ -97,7 +99,7 @@ export function createPdfNotebookData(pageCount: number): SerializedNotebookData
     return {
       id: `page-${pageNumber}`,
       title: `Page ${pageNumber}`,
-      data: '',
+      data: '{"pages":{}}',
       rotation: 0,
       pdfPageNumber: pageNumber,
       pageType: 'pdf',
@@ -135,8 +137,11 @@ async function extractPdfPageCount(fileUri: string): Promise<number> {
         NATIVE_PAGE_COUNT_TIMEOUT_MS,
         'PDFUtilsModule.getPageCount',
       );
-      if (typeof pageCount === 'number' && pageCount > 0) return Math.floor(pageCount);
+      if (Number.isSafeInteger(pageCount) && pageCount > 0) return pageCount;
+      throw new Error('Invalid PDF page count');
     } catch (error) {
+      // Don't turn a locked, invalid or timed-out PDF into a blank one-page note.
+      if (Platform.OS === 'ios') throw error;
       if (__DEV__) console.warn('[pdfStorage] native page count failed', error);
     }
   }

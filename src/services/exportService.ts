@@ -264,6 +264,37 @@ async function sharePdf(uri: string, filename: string): Promise<void> {
   }
 }
 
+// Project first so a stroke, photo or text box crossing a page seam also
+// marks the neighboring page. Keep the existing bounded writer for dense books.
+async function exportBook(
+  data: SerializedNotebookData, source: string, density: number,
+  book: NonNullable<NonNullable<typeof PDFUtilsModule>['exportBookPages']>,
+): Promise<string | null> {
+  const empty = '{"pages":{}}';
+  const payloads = data.pages.map(page => page.data || empty);
+  const count = payloads.length;
+  const assets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
+  const hasInk = payloads.some(payload => payload !== empty && payload !== '{"documentStrokeOrder":[],"pages":{}}');
+  if (hasInk && payloads.reduce((sum, p) => sum + p.length, 0) > 8 * 1024 * 1024) return null;
+  const drawings = hasInk
+    ? await projectDocumentPages(payloads, Math.round(NOTE_PAGE_HEIGHT * density), payloads.map((_, i) => i))
+    : payloads.map(() => empty);
+  if (drawings.length !== count) throw new Error('Incomplete PDF ink projection');
+  const edited = drawings.flatMap((ink, i) =>
+    ink !== empty || assets[i].insertedElements.length || assets[i].textBoxes.length ? [i] : []);
+  if (edited.length * 2 >= count) return null;
+  const excerpt = await book(source, count, edited, null);
+  if (!excerpt || !edited.length) return excerpt;
+  const temporary = [excerpt];
+  try {
+    const changes = await exportVectorNotebook(data, excerpt, 'pdf', density, edited, drawings);
+    temporary.push(changes);
+    return await book(source, count, edited, changes);
+  } finally {
+    await deleteFiles(temporary);
+  }
+}
+
 export async function exportNotebookAsPdf(
   options: ExportOptions,
 ): Promise<{ ok: boolean; uri?: string; error?: string }> {
@@ -279,11 +310,19 @@ export async function exportNotebookAsPdf(
   const passUris: string[] = [];
   let mergedUri: string | null = null;
   try {
-    const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
     const pixelRatio = PixelRatio.get();
     const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
     if (supportsVectorPdfExport()) {
-      mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected);
+      const book = PDFUtilsModule?.exportBookPages;
+      if (book && pdfBackgroundUri && selected.length === data.pages.length &&
+          selected.every((index, i) => index === i && data.pages[i].pdfPageNumber === i + 1 &&
+            pageBackgroundType(backgroundType, data.pages[i].pageType, i + 1) === 'pdf')) {
+        mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book);
+      }
+      if (!mergedUri) {
+        const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
+        mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected);
+      }
       if (Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
         await PDFUtilsModule.shareNotebookPdf(mergedUri, filename);
       } else {
@@ -292,6 +331,7 @@ export async function exportNotebookAsPdf(
       return { ok: true, uri: mergedUri };
     }
 
+    const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
     const exportWidth = Math.round(NOTE_PAGE_WIDTH * nativeScale);
     const exportHeight = Math.round(NOTE_PAGE_HEIGHT * nativeScale);
     const pageCount = selected.length;

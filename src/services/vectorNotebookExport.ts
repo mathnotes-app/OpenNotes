@@ -13,6 +13,7 @@ export async function exportVectorNotebook(
   backgroundType: string | undefined,
   density: number,
   selected: number[],
+  bookDrawings?: string[],
 ): Promise<string> {
   const width = Math.round(NOTE_PAGE_WIDTH * density);
   const height = Math.round(NOTE_PAGE_HEIGHT * density);
@@ -58,12 +59,12 @@ export async function exportVectorNotebook(
       });
     }
     const offset = outputIndex % batchSize;
-    if (offset === 0) {
+    if (!bookDrawings && offset === 0) {
       const indices = selected.slice(outputIndex, outputIndex + batchSize);
       projected = await projectDocumentPages(payloads, height, indices);
       if (projected.length !== indices.length) throw new Error('Incomplete PDF ink projection');
     }
-    const ink = projected[offset];
+    const ink = bookDrawings ? bookDrawings[index] : projected[offset];
     if (!ink) throw new Error('Could not project the saved notebook page');
     const boundaries = [...new Set(overlays.map(item => item.order))].sort((a, b) => a - b);
     const groups = boundaries.length ? await splitProjectedPageByLayers(ink, boundaries) : [ink];
@@ -77,7 +78,7 @@ export async function exportVectorNotebook(
     });
     return {
       width, height, density: 2, pageIndex: index, layers,
-      ...(paper === 'pdf' ? { pdfPage: page.pdfPageNumber ?? index + 1 } : { paper }),
+      ...(paper === 'pdf' ? { pdfPage: bookDrawings ? outputIndex + 1 : page.pdfPageNumber ?? index + 1 } : { paper }),
     };
   });
 }

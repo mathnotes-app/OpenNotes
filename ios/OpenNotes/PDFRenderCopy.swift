@@ -47,3 +47,59 @@ enum PDFRenderCopy {
     return destination
   }
 }
+
+// Keep long PDFs intact. Only pages that actually have OpenNotes layers need
+// to travel through the ink renderer. Indices are zero-based in both calls.
+enum PDFBookExport {
+  static func make(source: URL, count: Int, indices: [Int], replacements: URL?) throws -> URL? {
+    guard let original = CGPDFDocument(source as CFURL), original.isUnlocked else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    // A deleted last page can still leave a sequential prefix. Never reattach it.
+    guard original.numberOfPages == count, !original.isEncrypted else { return nil }
+    guard count > 0, indices == Array(Set(indices)).sorted(),
+          indices.allSatisfy({ (0..<count).contains($0) }) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let files = FileManager.default
+    let output = files.temporaryDirectory.appendingPathComponent("Notebook-\(UUID().uuidString).pdf")
+    if indices.isEmpty {
+      try files.copyItem(at: source, to: output)
+      return output
+    }
+    guard let book = PDFDocument(url: source), book.pageCount == count else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let written: Bool
+    let expected: Int
+    if let replacements {
+      guard let edits = PDFDocument(url: replacements), edits.pageCount == indices.count else {
+        throw CocoaError(.fileReadCorruptFile)
+      }
+      for (offset, index) in indices.enumerated() {
+        guard let page = edits.page(at: offset)?.copy() as? PDFPage else { throw CocoaError(.fileReadCorruptFile) }
+        book.removePage(at: index)
+        book.insert(page, at: index)
+      }
+      written = book.write(to: output)
+      expected = count
+    } else {
+      guard #available(iOS 16, macOS 13, *) else { return nil }
+      let excerpt = PDFDocument()
+      for index in indices {
+        guard let page = book.page(at: index)?.copy() as? PDFPage else { throw CocoaError(.fileReadCorruptFile) }
+        for annotation in page.annotations where !annotation.shouldDisplay {
+          page.removeAnnotation(annotation)
+        }
+        excerpt.insert(page, at: excerpt.pageCount)
+      }
+      written = excerpt.write(to: output, withOptions: [.burnInAnnotationsOption: true])
+      expected = indices.count
+    }
+    guard written, CGPDFDocument(output as CFURL)?.numberOfPages == expected else {
+      try? files.removeItem(at: output)
+      throw CocoaError(.fileWriteUnknown)
+    }
+    return output
+  }
+}

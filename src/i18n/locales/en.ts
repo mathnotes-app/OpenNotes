@@ -150,7 +150,8 @@ export const en = {
   },
   mathNotes: {
     title: "Explore MathNotes",
-    description: "A separate math notes app with optional paid plans.",
+    description: "Turn handwritten equations into LaTeX. Optional paid plans.",
+    store: "View on the App Store",
     dismiss: "Dismiss MathNotes suggestion",
   },
   sheet: {

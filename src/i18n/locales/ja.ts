@@ -150,7 +150,8 @@ export const ja: Strings = {
   },
   mathNotes: {
     title: "MathNotes を見る",
-    description: "数学ノート用の別アプリです。有料プランは任意です。",
+    description: "手書きの数式をLaTeXに変換。オプションの有料プランあり。",
+    store: "App Storeで見る",
     dismiss: "MathNotes の案内を閉じる",
   },
   sheet: {

@@ -2,21 +2,32 @@ import XCTest
 import UIKit
 
 final class NotebookInteractionUITests: NotebookUITestCase {
-  private func openMarkedPDF() -> XCUIApplication {
+  private func openMarkedPDF(_ noteID: String = "note-audit-marked-pdf") -> XCUIApplication {
     NativeCanvasAudit.useRunLoopQuiescence()
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     launchPrepared(app)
     let dismiss = app.buttons["Not now"]
     if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
-    let rating = app.alerts["Enjoying OpenNotes?"].buttons["Not Now"]
-    if rating.exists { rating.tap() }
-    let note = element(app, "note-audit-marked-pdf")
+    // StoreKit presents this in a separate window, not an XCUI alert.
+    let rating = app.buttons["Not Now"]
+    if rating.waitForExistence(timeout: 2) { rating.tap() }
+    let note = element(app, noteID)
     let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: note)
     XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed)
     note.tap()
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 25))
     return app
+  }
+
+  func testAnnotatedTextbookExport() {
+    let app = openMarkedPDF("note-audit-textbook")
+    let start = ProcessInfo.processInfo.systemUptime
+    tap(app, "Export")
+    XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
+    print("400-page textbook to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
+    attach(app, "400-page textbook share sheet")
   }
 
   func testAnnotatedPlanExport() {
@@ -264,6 +275,30 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(String(describing: element(app, "line-spacing-slider").value), custom)
   }
 
+  func testPDFLibraryImportWithAnnotations() {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["OPENNOTES_PICK_TEST_PDF"] = "1"
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    tap(app, "library-create")
+    let item = element(app, "Import PDF, photo, text or Markdown")
+    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    let start = ProcessInfo.processInfo.systemUptime
+    item.tap()
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
+    print("Library import to canvas in \(ProcessInfo.processInfo.systemUptime - start) seconds")
+    let visible = NSPredicate { _, _ in contrastingInkPixels(app.screenshot().image) > 500 }
+    let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 20)
+    attach(app, "Imported annotated PDF")
+    XCTAssertEqual(result, .completed, "The PDF itself must be visible before opening the sidebar")
+    tap(app, "Pages")
+    XCTAssertTrue(element(app, "extract-pdf-pages").waitForExistence(timeout: 10))
+    attach(app, "Imported pages")
+  }
+
   func testMathNotesInvitationCanBeDismissedPermanently() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -273,14 +308,19 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     let dismiss = app.buttons["Dismiss MathNotes suggestion"]
     XCTAssertTrue(dismiss.waitForExistence(timeout: 15))
     XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "Explore MathNotes")).firstMatch.exists)
+    XCTAssertTrue(app.links.matching(NSPredicate(format: "label CONTAINS %@", "View on the App Store")).firstMatch.exists)
+    attach(app, "MathNotes invitation")
+    let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: dismiss)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
     dismiss.tap()
-    XCTAssertFalse(dismiss.exists)
+    XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
     app.terminate()
     launchPrepared(app)
     XCTAssertFalse(dismiss.waitForExistence(timeout: 3))
     tap(app, "Support OpenNotes")
     let supportLink = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Explore MathNotes")).firstMatch
     XCTAssertTrue(supportLink.waitForExistence(timeout: 5))
+    attach(app, "MathNotes support link")
   }
   func testLibraryGeneratesMissingInkThumbnail() {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")

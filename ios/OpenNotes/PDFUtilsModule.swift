@@ -80,6 +80,38 @@ class PDFUtilsModule: NSObject {
   }
 
   @objc
+  func exportBookPages(_ fileUri: String, count: Int, indices: [NSNumber], replacements: String?,
+                       resolver: @escaping RCTPromiseResolveBlock, rejecter: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let files = FileManager.default
+      let folder = files.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("pdfs")
+      guard let source = URL(string: fileUri), source.isFileURL,
+            source.resolvingSymlinksInPath().deletingLastPathComponent().path == folder.resolvingSymlinksInPath().path,
+            source.pathExtension == "pdf" else {
+        resolver(nil)
+        return
+      }
+      var changes: URL?
+      if let replacements {
+        guard let url = URL(string: replacements), url.isFileURL,
+              url.resolvingSymlinksInPath().deletingLastPathComponent().path == files.temporaryDirectory.resolvingSymlinksInPath().path,
+              url.lastPathComponent.hasPrefix("Notebook-"), url.pathExtension == "pdf" else {
+          rejecter("E_EXPORT_FILE", "Invalid replacement PDF", nil)
+          return
+        }
+        changes = url
+      }
+      do {
+        let result = try PDFBookExport.make(source: source, count: count, indices: indices.map { $0.intValue },
+                                            replacements: changes)
+        resolver(result?.absoluteString)
+      } catch {
+        rejecter("E_EXPORT_BOOK", "Could not assemble the annotated PDF.", error)
+      }
+    }
+  }
+
+  @objc
   func preparePdfForRendering(_ fileUri: String,
                               resolver: @escaping RCTPromiseResolveBlock,
                               rejecter: @escaping RCTPromiseRejectBlock) {
@@ -146,17 +178,18 @@ class PDFUtilsModule: NSObject {
         return
       }
 
-      guard let pdfData = try? Data(contentsOf: url) else {
-        rejecter("E_READ_FAILED", "Failed to read PDF file", nil)
-        return
-      }
-
-      guard let dataProvider = CGDataProvider(data: pdfData as CFData),
-            let document = CGPDFDocument(dataProvider) else {
+      guard let document = CGPDFDocument(url as CFURL) else {
         rejecter("E_INVALID_PDF", "Failed to parse PDF document", nil)
         return
       }
-
+      guard document.isUnlocked else {
+        rejecter("E_LOCKED_PDF", "Password-protected PDF", nil)
+        return
+      }
+      guard document.numberOfPages > 0, document.page(at: 1) != nil else {
+        rejecter("E_INVALID_PDF", "No readable pages", nil)
+        return
+      }
       resolver(document.numberOfPages)
     }
   }
@@ -166,7 +199,7 @@ class PDFUtilsModule: NSObject {
                                    resolver: @escaping RCTPromiseResolveBlock,
                                    rejecter: @escaping RCTPromiseRejectBlock) {
     DispatchQueue.global(qos: .userInitiated).async {
-      guard let url = URL(string: sourceUrl) else {
+      guard let url = URL(string: sourceUrl), url.isFileURL else {
         rejecter("E_INVALID_URL", "Invalid source URL: \(sourceUrl)", nil)
         return
       }
@@ -176,14 +209,6 @@ class PDFUtilsModule: NSObject {
         if didStartAccess {
           url.stopAccessingSecurityScopedResource()
         }
-      }
-
-      let pdfData: Data
-      do {
-        pdfData = try Data(contentsOf: url)
-      } catch {
-        rejecter("E_READ_FAILED", "Could not read PDF file: \(error.localizedDescription)", error)
-        return
       }
 
       let importDir = (NSTemporaryDirectory() as NSString).appendingPathComponent("pdf-import")
@@ -203,13 +228,18 @@ class PDFUtilsModule: NSObject {
       let destPath = (importDir as NSString).appendingPathComponent("\(UUID().uuidString).\(ext)")
 
       do {
-        try pdfData.write(to: URL(fileURLWithPath: destPath), options: .atomic)
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else {
+          rejecter("E_INVALID_PDF", "Expected a PDF file", nil)
+          return
+        }
+        try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: destPath))
       } catch {
         rejecter("E_WRITE_FAILED", "Could not write PDF copy: \(error.localizedDescription)", error)
         return
       }
 
-      resolver("file://" + destPath)
+      resolver(URL(fileURLWithPath: destPath).absoluteString)
     }
   }
 

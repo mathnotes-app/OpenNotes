@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { MathNotesIcon } from './MathNotesIcon';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n';
@@ -40,23 +41,25 @@ export function MathNotesInvitation({ noteCount }: { noteCount: number }) {
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`${t.mathNotes.title}. ${t.mathNotes.description}`}
-        style={styles.content}
+        accessibilityLabel={`${t.mathNotes.title}. ${t.mathNotes.description} ${t.mathNotes.store}`}
+        style={({ pressed }) => [styles.content, pressed && { opacity: 0.65 }]}
         onPress={() => {
           void (async () => {
             if (await openExternalLink(OPEN_NOTES_LINKS.mathNotes, 'MathNotesInvitation')) await dismiss();
           })();
         }}
       >
-        <Ionicons name="calculator-outline" size={21} color={theme.colors.accent} />
+        <MathNotesIcon size={50} />
         <View style={styles.copy}>
           <Text style={[styles.title, { color: theme.colors.text }]}>{t.mathNotes.title}</Text>
           <Text style={[styles.description, { color: theme.colors.textSecondary }]}>{t.mathNotes.description}</Text>
+          <Text style={[styles.store, { color: theme.isDark ? '#72B8FF' : '#005AB9' }]}>
+            {t.mathNotes.store} <Ionicons name="open-outline" size={13} />
+          </Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={theme.colors.textSecondary} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t.mathNotes.dismiss}
-        hitSlop={8} onPress={() => void dismiss()} style={styles.dismiss}>
+        onPress={() => void dismiss()} style={styles.dismiss}>
         <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
       </Pressable>
     </View>
@@ -69,5 +72,6 @@ const styles = StyleSheet.create({
   copy: { flex: 1 },
   title: { fontSize: 15, fontWeight: '600' },
   description: { fontSize: 13, marginTop: 2 },
-  dismiss: { padding: 12 },
+  store: { fontSize: 13, fontWeight: '600', marginTop: 4 },
+  dismiss: { padding: 12, alignSelf: 'flex-start' },
 });

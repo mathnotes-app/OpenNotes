@@ -150,7 +150,8 @@ export const es: Strings = {
   },
   mathNotes: {
     title: "Descubre MathNotes",
-    description: "Una app independiente para notas de matemáticas con planes de pago opcionales.",
+    description: "Convierte ecuaciones manuscritas a LaTeX. Planes de pago opcionales.",
+    store: "Ver en el App Store",
     dismiss: "Cerrar sugerencia de MathNotes",
   },
   sheet: {

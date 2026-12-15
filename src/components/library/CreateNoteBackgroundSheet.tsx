@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +38,7 @@ export function CreateNoteBackgroundSheet({
 }: CreateNoteBackgroundSheetProps) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
+  const pendingPdf = React.useRef<(() => void) | null>(null);
   const [title, setTitle] = useState('');
   const [customCount, setCustomCount] = useState(24);
   const cellWidth = Math.max(
@@ -49,7 +51,11 @@ export function CreateNoteBackgroundSheet({
   }, [visible]);
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={onClose} onDismiss={() => {
+      const pick = pendingPdf.current;
+      pendingPdf.current = null;
+      pick?.();
+    }}>
       <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: height * 0.72 }}>
       <View style={styles.content}>
         <Text style={[typography.title, styles.title, { color: theme.colors.text }]}>
@@ -79,7 +85,14 @@ export function CreateNoteBackgroundSheet({
             accessibilityRole="button"
             accessibilityLabel={type === 'lined' ? `${t.library.backgrounds.lined}, ${t.library.lineSpacing[lineSpacing]}` : t.library.backgrounds[type]}
             testID={`paper-${type}-${lineSpacing}`}
-            onPress={() => onPick(type, title, lineSpacing)}
+            onPress={() => {
+              if (type === 'pdf' && Platform.OS === 'ios') {
+                pendingPdf.current = () => onPick(type, title, lineSpacing);
+                onClose();
+              } else {
+                onPick(type, title, lineSpacing);
+              }
+            }}
             style={({ pressed }) => [
               styles.cell,
               { width: cellWidth },

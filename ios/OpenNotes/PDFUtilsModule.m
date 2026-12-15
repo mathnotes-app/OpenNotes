@@ -7,6 +7,13 @@ RCT_EXTERN_METHOD(shareNotebookPdf:(NSString *)fileUri
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter)
 
+RCT_EXTERN_METHOD(exportBookPages:(NSString *)fileUri
+                  count:(NSInteger)count
+                  indices:(NSArray *)indices
+                  replacements:(NSString * _Nullable)replacements
+                  resolver:(RCTPromiseResolveBlock)resolver
+                  rejecter:(RCTPromiseRejectBlock)rejecter)
+
 RCT_EXTERN_METHOD(preparePdfForRendering:(NSString *)fileUri
                   resolver:(RCTPromiseResolveBlock)resolver
                   rejecter:(RCTPromiseRejectBlock)rejecter)

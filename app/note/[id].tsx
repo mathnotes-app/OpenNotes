@@ -406,9 +406,16 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         const [meta, body] = await readSavedNote(id);
         if (cancelled) return;
         const sourceUri = meta?.pdfUri ?? undefined;
-        const renderUri = await resolvePdfRenderUri(sourceUri).catch(() => sourceUri);
-        if (cancelled) return;
-        setPdfRenderUri(renderUri);
+        // Display the original immediately. PDFKit can take minutes to flatten
+        // annotations on long documents. Only swap the background when ready.
+        setPdfRenderUri(sourceUri);
+        if (sourceUri) {
+          void resolvePdfRenderUri(sourceUri).then(renderUri => {
+            if (!cancelled && renderUri) setPdfRenderUri(renderUri);
+          }).catch(error => {
+            if (__DEV__) console.warn('[NoteScreen] PDF annotation preview failed', error);
+          });
+        }
         setMetadata(meta);
         if (body.kind === 'unreadable') {
           // A body file exists but cannot be read. Never fall back to an empty

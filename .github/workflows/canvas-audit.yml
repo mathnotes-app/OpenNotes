@@ -40,6 +40,8 @@ jobs:
       - run: node --test scripts/ci/verify-canvas-audit.test.mjs
       - name: Select compatible native audit toolchain
         run: echo "DEVELOPER_DIR=$(python3 scripts/ci/select-ios-toolchain.py)" >> "$GITHUB_ENV"
+      - name: Prepare simulator Files handoff
+        run: python3 scripts/ci/prepare-pdf-picker-fixture.py
       - name: Install iOS pods
         run: pod install --project-directory=ios
       - name: Resolve iPad simulator
@@ -67,7 +69,17 @@ jobs:
           python3 scripts/seed-native-audit.py "$simulator_id"
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id"
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --marked
+          python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --book
           xcrun simctl privacy "$simulator_id" grant microphone com.builderpro.opennotes
+      - name: Test library PDF import and MathNotes invitation
+        run: |
+          xcodebuild test-without-building \
+            -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
+            -derivedDataPath /tmp/opennotes-ui-deriveddata \
+            -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testMathNotesInvitationCanBeDismissedPermanently \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testPDFLibraryImportWithAnnotations \
+            -collect-test-diagnostics never
       - name: Test marked PDF sharing and notebook controls
         run: |
           xcodebuild test-without-building \
@@ -75,6 +87,7 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testAnnotatedPlanExport \
+            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testAnnotatedTextbookExport \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testLandscapePaperControls \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testVoiceRecording \
             -collect-test-diagnostics never
@@ -101,7 +114,6 @@ jobs:
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testCrossPageAssetHistory \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testDenseEraserHistoryRemainsEditable \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testLibraryGeneratesMissingInkThumbnail \
-            -only-testing:OpenNotesUITests/NotebookInteractionUITests/testMathNotesInvitationCanBeDismissedPermanently \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testCrossPageTextHistory \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testRotatedImageResizeAndCrop \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testDrawingOverImageSurvivesUndoAndReload \

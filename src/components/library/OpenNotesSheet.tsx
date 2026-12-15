@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { MathNotesIcon } from './MathNotesIcon';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
@@ -87,7 +88,7 @@ export function OpenNotesSheet({
           />
           {Platform.OS === 'ios' ? (
             <SupportRow
-              icon="calculator-outline"
+              icon={<MathNotesIcon size={38} />}
               title={t.mathNotes.title}
               subtitle={t.mathNotes.description}
               onPress={() => {
@@ -166,7 +167,7 @@ function SupportRow({
   isLast = false,
   trailing,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof Ionicons.glyphMap | React.ReactElement;
   title: string;
   subtitle: string;
   onPress?: () => void;
@@ -189,9 +190,11 @@ function SupportRow({
         pressed && onPress && { backgroundColor: theme.colors.surfaceMuted },
       ]}
     >
-      <View style={[styles.rowIcon, { backgroundColor: theme.colors.accent }]}>
-        <Ionicons name={icon} color="#FFFFFF" size={18} />
-      </View>
+      {typeof icon === 'string' ? (
+        <View style={[styles.rowIcon, { backgroundColor: theme.colors.accent }]}>
+          <Ionicons name={icon} color="#FFFFFF" size={18} />
+        </View>
+      ) : icon}
       <View style={styles.rowCopy}>
         <Text
           maxFontSizeMultiplier={1.8}
