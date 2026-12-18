@@ -1,11 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { t } from '../../i18n';
-import { deleteFolder, moveFolder, renameFolder } from '../../services/foldersRepo';
+import { createFolder, deleteFolder, moveFolder, renameFolder } from '../../services/foldersRepo';
+import { moveNote } from '../../services/notesRepo';
 import {
-  descendantFolderIds,
   FolderHierarchyError,
   recursiveContentCounts,
+  subtreeFolderIds,
   type FolderDeleteMode,
 } from '../../services/folderTree';
 import type { FolderMetadata, NoteMetadata } from '../../types/note';
@@ -14,10 +15,15 @@ import { FolderPickerSheet } from './FolderPickerSheet';
 import { ItemActionsMenu } from './ItemActionsMenu';
 import { RenameDialog } from './RenameDialog';
 
-type Stage = 'menu' | 'rename' | 'move';
+type Target =
+  | { kind: 'menu' | 'rename' | 'move'; folder: FolderMetadata }
+  | { kind: 'create'; parentId: string | null }
+  | { kind: 'moveNote'; note: NoteMetadata };
+
+const NO_IDS: ReadonlySet<string> = new Set();
 
 /** User-facing explanation for a failed folder or note move. */
-export function hierarchyErrorMessage(error: unknown): string {
+function hierarchyErrorMessage(error: unknown): string {
   if (error instanceof FolderHierarchyError) {
     return error.reason === 'cycle' ? t.library.moveIntoItself : t.library.folderMissing;
   }
@@ -25,25 +31,40 @@ export function hierarchyErrorMessage(error: unknown): string {
 }
 
 /**
- * Folder menu (rename, move, delete) shared by the library and folder screens.
+ * Folder and move actions shared by the library and folder screens: the
+ * folder menu (rename, move, delete), creating a folder, and moving a note.
  * `folders` and `notes` are every live folder and note, used for the picker
  * tree and the delete confirmation counts.
+ *
+ * `onTrashed` returns true when the caller navigated away from the trashed
+ * folder; the hook then skips refreshing the screen that is leaving.
  */
 export function useFolderActions({ folders, notes, refresh, onTrashed }: {
   folders: FolderMetadata[];
   notes: NoteMetadata[];
   refresh: () => Promise<void>;
-  onTrashed?: (folder: FolderMetadata) => void;
-}): { open: (folder: FolderMetadata) => void; element: React.ReactNode } {
-  const [target, setTarget] = useState<{ folder: FolderMetadata; stage: Stage } | null>(null);
+  onTrashed?: (folder: FolderMetadata) => boolean;
+}) {
+  const [target, setTarget] = useState<Target | null>(null);
   const close = useCallback(() => setTarget(null), []);
-  const open = useCallback((folder: FolderMetadata) => setTarget({ folder, stage: 'menu' }), []);
+  const open = useCallback((folder: FolderMetadata) => setTarget({ kind: 'menu', folder }), []);
+  const startCreateFolder = useCallback((parentId: string | null) => setTarget({ kind: 'create', parentId }), []);
+  const startMoveNote = useCallback((note: NoteMetadata) => setTarget({ kind: 'moveNote', note }), []);
+
+  const moveNoteTo = useCallback(async (note: NoteMetadata, folderId: string | null) => {
+    try {
+      await moveNote(note.id, folderId);
+      await refresh();
+    } catch (error) {
+      if (__DEV__) console.warn('[FolderActions] move note failed', error);
+      Alert.alert(t.library.couldNotMove, hierarchyErrorMessage(error));
+    }
+  }, [refresh]);
 
   const trash = useCallback(async (folder: FolderMetadata, mode: FolderDeleteMode) => {
     try {
       await deleteFolder(folder.id, mode);
-      onTrashed?.(folder);
-      await refresh();
+      if (!onTrashed?.(folder)) await refresh();
     } catch (error) {
       if (__DEV__) console.warn('[FolderActions] delete folder failed', error);
       Alert.alert(t.library.couldNotDeleteFolder, t.common.pleaseTryAgain);
@@ -74,19 +95,20 @@ export function useFolderActions({ folders, notes, refresh, onTrashed }: {
     );
   }, [folders, notes, trash]);
 
-  const folder = target?.folder;
+  const folder = target && 'folder' in target ? target.folder : undefined;
+  const movingFolder = target?.kind === 'move' ? target.folder : undefined;
   const disabledIds = useMemo(
-    () => folder ? new Set([folder.id, ...descendantFolderIds(folders, folder.id)]) : new Set<string>(),
-    [folder, folders],
+    () => movingFolder ? subtreeFolderIds(folders, movingFolder.id) : NO_IDS,
+    [movingFolder, folders],
   );
 
   const element = <>
     <ItemActionsMenu
-      visible={target?.stage === 'menu'}
+      visible={target?.kind === 'menu'}
       title={folder?.name}
-      actions={folder && target?.stage === 'menu' ? [
-        { key: 'rename', label: t.common.rename, onPress: () => setTarget({ folder, stage: 'rename' }) },
-        { key: 'move', label: t.library.moveToFolder, onPress: () => setTarget({ folder, stage: 'move' }) },
+      actions={folder && target?.kind === 'menu' ? [
+        { key: 'rename', label: t.common.rename, onPress: () => setTarget({ kind: 'rename', folder }) },
+        { key: 'move', label: t.library.moveToFolder, onPress: () => setTarget({ kind: 'move', folder }) },
         { key: 'keepContents', label: t.library.deleteKeepContentsLabel, destructive: true, afterDismiss: true,
           onPress: () => confirmKeepContents(folder) },
         { key: 'trashContents', label: t.library.deleteFolderAndContentsLabel, destructive: true, afterDismiss: true,
@@ -95,7 +117,7 @@ export function useFolderActions({ folders, notes, refresh, onTrashed }: {
       onClose={close}
     />
     <RenameDialog
-      visible={target?.stage === 'rename'}
+      visible={target?.kind === 'rename'}
       title={t.library.renameFolderTitle}
       initialValue={folder?.name ?? ''}
       placeholder={t.library.folderNamePlaceholder}
@@ -113,18 +135,42 @@ export function useFolderActions({ folders, notes, refresh, onTrashed }: {
         close();
       }}
     />
+    <RenameDialog
+      visible={target?.kind === 'create'}
+      title={t.library.newFolderTitle}
+      initialValue=""
+      placeholder={t.library.folderNamePlaceholder}
+      confirmLabel={t.common.create}
+      onCancel={close}
+      onConfirm={async (value) => {
+        if (target?.kind === 'create' && value.trim()) {
+          try {
+            await createFolder(value, target.parentId);
+            await refresh();
+          } catch (error) {
+            if (__DEV__) console.warn('[FolderActions] create folder failed', error);
+            Alert.alert(t.library.couldNotCreateFolder, hierarchyErrorMessage(error));
+          }
+        }
+        close();
+      }}
+    />
     <FolderPickerSheet
-      visible={target?.stage === 'move'}
+      visible={target?.kind === 'move' || target?.kind === 'moveNote'}
       folders={folders}
-      currentFolderId={folder?.parentId ?? null}
+      currentFolderId={target?.kind === 'moveNote' ? target.note.folderId : folder?.parentId ?? null}
       disabledIds={disabledIds}
-      onPick={async (parentId) => {
-        if (!folder) return;
+      onPick={async (destination) => {
+        if (target?.kind === 'moveNote') {
+          await moveNoteTo(target.note, destination);
+          return;
+        }
+        if (target?.kind !== 'move') return;
         try {
-          await moveFolder(folder.id, parentId);
+          await moveFolder(target.folder.id, destination);
           await refresh();
         } catch (error) {
-          if (__DEV__) console.warn('[FolderActions] move failed', error);
+          if (__DEV__) console.warn('[FolderActions] move folder failed', error);
           Alert.alert(t.library.couldNotMove, hierarchyErrorMessage(error));
         }
       }}
@@ -132,5 +178,5 @@ export function useFolderActions({ folders, notes, refresh, onTrashed }: {
     />
   </>;
 
-  return { open, element };
+  return { open, startCreateFolder, startMoveNote, moveNoteTo, element };
 }

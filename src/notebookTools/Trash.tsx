@@ -3,20 +3,18 @@ import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { folderContentsText } from '../utils/folderText';
 import type { TrashEntry } from '../services/folderTree';
 
-export type TrashItem = TrashEntry;
-
-function contentsLine(item: TrashItem): string | null {
+function contentsLine(item: TrashEntry): string | null {
   if (!item.folder) return null;
   return folderContentsText(item.noteCount ?? 0, item.folderCount ?? 0);
 }
 export function Trash({ items, close, change, dark }: {
-  items: TrashItem[]; close: () => void; dark: boolean;
-  change: (item: TrashItem, purge: boolean) => Promise<void>;
+  items: TrashEntry[]; close: () => void; dark: boolean;
+  change: (item: TrashEntry, purge: boolean) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const ink = dark ? '#FAFAFA' : '#191922';
   const accent = dark ? '#83BAFF' : '#2158BD';
-  async function run(item: TrashItem, purge: boolean) {
+  async function run(item: TrashEntry, purge: boolean) {
     setBusy(true);
     try { await change(item, purge); }
     catch { Alert.alert('Could not update Trash', 'Please try again.'); }

@@ -23,9 +23,9 @@ export const ja: Strings = {
     emptyFolderTitle: '空のフォルダ',
     emptyFolderSubtitle: (folderName: string) =>
       `プラスボタンをタップして、${folderName}にノートを追加しましょう。`,
-    thisFolder: 'このフォルダ',
     newNote: '新規ノート',
     newFolder: '新規フォルダ',
+    importDocument: 'PDF・写真・テキスト・Markdownを読み込む',
     createTitle: '作成',
     newFolderTitle: '新規フォルダ',
     folderNamePlaceholder: 'フォルダ名',

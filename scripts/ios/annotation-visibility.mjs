@@ -3,11 +3,13 @@
 // The PDF page is drawn by PageBackgrounds (MobileInkBackgroundView), a
 // separate native view underneath the transparent Metal ink view, which on
 // iOS also draws inserted images and text boxes. Hiding only the ink view and
-// the host overlay therefore reveals the untouched PDF page. Input is blocked
-// at the document container (pointerEvents="none"; the viewport's pan and
-// zoom gestures live on an ancestor and keep working), and every remaining
-// editing path - finger drawing, content taps, pull-to-add-page, Pencil
-// double-tap, overlay touch exclusion - is disabled while hidden. Nothing
+// the host overlay therefore reveals the untouched PDF page. All touch and
+// Pencil input to the ink view and the overlay is blocked once, at the
+// document container that holds both (pointerEvents="none"); the viewport's
+// pan and zoom gestures live on an ancestor and keep working. The remaining
+// edits cover paths outside that container: viewport finger drawing and
+// content taps, pull-to-add-page, overlay touch exclusion, and Pencil
+// double-tap (delivered by UIPencilInteraction, not touches). Nothing
 // about the document data changes, so autosave and export are unaffected.
 import fs from 'node:fs';
 
@@ -44,14 +46,10 @@ patch('src/infinite-ink-canvas/ContinuousDocumentCanvas.tsx', [
     'blockedTouchRects={props.annotationsHidden ? undefined : blockedTouchRects} singleFingerPanBlocked={!props.annotationsHidden && selectionRects.length > 0}'],
   ['<View testID="continuous-document-input" pointerEvents={inputReady &&',
     '<View testID="continuous-document-input" pointerEvents={!props.annotationsHidden && inputReady &&'],
-  [`<View testID="continuous-document-overlay" pointerEvents={overlayInteractive ? 'box-none' : 'none'}
-            style={[StyleSheet.absoluteFillObject, { zIndex: overlayInteractive ? 2 : 0 }]}>`,
-    `<View testID="continuous-document-overlay" pointerEvents={overlayInteractive && !props.annotationsHidden ? 'box-none' : 'none'}
-            style={[StyleSheet.absoluteFillObject, { zIndex: overlayInteractive ? 2 : 0 }, props.annotationsHidden && { opacity: 0 }]}>`],
+  ['style={[StyleSheet.absoluteFillObject, { zIndex: overlayInteractive ? 2 : 0 }]}>{props.overlay}',
+    'style={[StyleSheet.absoluteFillObject, { zIndex: overlayInteractive ? 2 : 0 }, props.annotationsHidden && { opacity: 0 }]}>{props.overlay}'],
   ['style={{ ...StyleSheet.absoluteFillObject, zIndex: 1 }} continuousDocument backgroundType="pdf"',
     'style={{ ...StyleSheet.absoluteFillObject, zIndex: 1, opacity: props.annotationsHidden ? 0 : 1 }} continuousDocument backgroundType="pdf"'],
-  ["drawingPolicy={props.fingerDrawingEnabled ? 'anyinput' : 'pencilonly'}",
-    "drawingPolicy={props.fingerDrawingEnabled && !props.annotationsHidden ? 'anyinput' : 'pencilonly'}"],
   ['onPencilDoubleTap={event => callbacks.current.onPencilDoubleTap?.(event)}',
     'onPencilDoubleTap={event => { if (!props.annotationsHidden) callbacks.current.onPencilDoubleTap?.(event); }}'],
 ]);

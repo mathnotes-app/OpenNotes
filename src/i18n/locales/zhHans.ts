@@ -23,9 +23,9 @@ export const zhHans: Strings = {
     emptyFolderTitle: '空文件夹',
     emptyFolderSubtitle: (folderName: string) =>
       `点按加号按钮，向${folderName}添加笔记。`,
-    thisFolder: '此文件夹',
     newNote: '新建笔记',
     newFolder: '新建文件夹',
+    importDocument: '导入 PDF、照片、文本或 Markdown',
     createTitle: '创建',
     newFolderTitle: '新建文件夹',
     folderNamePlaceholder: '文件夹名称',

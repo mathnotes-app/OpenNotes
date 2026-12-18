@@ -7,17 +7,18 @@ import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import type { FolderMetadata } from '../../types/note';
 import { folderContentsText } from '../../utils/folderText';
+import type { FolderContents } from '../../services/folderTree';
 
 export interface FolderCardProps {
   folder: FolderMetadata;
-  noteCount: number;
-  folderCount: number;
+  /** Direct contents; undefined when the folder is empty. */
+  contents: FolderContents | undefined;
   onPress: () => void;
   onLongPress: () => void;
   onMenuPress: () => void;
 }
 
-export function FolderCard({ folder, noteCount, folderCount, onPress, onLongPress, onMenuPress }: FolderCardProps) {
+export function FolderCard({ folder, contents, onPress, onLongPress, onMenuPress }: FolderCardProps) {
   const theme = useTheme();
   const tileWidth = useLibraryTileWidth();
   return (
@@ -77,7 +78,7 @@ export function FolderCard({ folder, noteCount, folderCount, onPress, onLongPres
         style={[typography.caption, styles.meta, { color: theme.colors.textTertiary }]}
         numberOfLines={1}
       >
-        {folderContentsText(noteCount, folderCount)}
+        {folderContentsText(contents?.notes ?? 0, contents?.folders ?? 0)}
       </Text>
     </Pressable>
   );

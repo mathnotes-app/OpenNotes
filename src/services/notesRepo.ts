@@ -7,8 +7,9 @@ import { noteId as makeNoteId } from '../utils/id';
 import { t } from '../i18n';
 import { createPromiseQueue } from '../utils/promiseQueue';
 import { catalogStore } from './catalogEnv';
-import { pruneTombstones } from './catalogStore';
+import { pruneTombstones, type Catalog } from './catalogStore';
 import { withNoteMoved } from './folderTree';
+import { laterTimestamp } from '../utils/timestamps';
 import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBodyStorage';
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
@@ -73,7 +74,7 @@ export async function updateMetadata(
       ...patch,
       id: current.id,
       createdAt: current.createdAt,
-      updatedAt: new Date(Math.max(Date.parse(current.updatedAt) + 1 || 0, Date.now())).toISOString(),
+      updatedAt: laterTimestamp(current.updatedAt, Date.now()),
     };
     return {
       ...catalog,
@@ -198,18 +199,26 @@ async function deleteNoteFiles(id: string): Promise<void> {
 }
 
 export async function deleteNote(id: string): Promise<void> {
-  // Remove the catalog entry first so the note disappears from the library
+  await deleteNotes([id]);
+}
+
+/**
+ * Permanently deletes notes in one catalog write. `alsoApply` runs in the same
+ * mutation, so related catalog changes (removing the folders they were purged
+ * with) land atomically with the deletions.
+ */
+export async function deleteNotes(ids: string[], alsoApply?: (catalog: Catalog) => Catalog | null): Promise<void> {
+  // Remove the catalog entries first so the notes disappear from the library
   // even if a file delete fails; the body delete prevents the recovery scan
-  // from resurrecting it. The tombstone is what allows backup sync to delete
-  // the mirrored copy - files merely missing locally are never propagated.
+  // from resurrecting them. Tombstones are what allow backup sync to delete
+  // the mirrored copies - files merely missing locally are never propagated.
   const now = new Date().toISOString();
-  await catalogStore.mutate((catalog) => ({
-    ...catalog,
-    notes: catalog.notes.filter((n) => n.id !== id),
-    deletedNoteIds: {
-      ...pruneTombstones(catalog.deletedNoteIds, now),
-      [id]: now,
-    },
-  }));
-  await noteIO.enqueue(() => deleteNoteFiles(id));
+  const removed = new Set(ids);
+  await catalogStore.mutate((catalog) => {
+    const deletedNoteIds = pruneTombstones(catalog.deletedNoteIds, now);
+    for (const id of ids) deletedNoteIds[id] = now;
+    const next = { ...catalog, notes: catalog.notes.filter((n) => !removed.has(n.id)), deletedNoteIds };
+    return alsoApply?.(next) ?? next;
+  });
+  for (const id of ids) await noteIO.enqueue(() => deleteNoteFiles(id));
 }

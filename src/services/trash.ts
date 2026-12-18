@@ -1,5 +1,5 @@
 import { catalogStore } from './catalogEnv';
-import { deleteNote, noteIO } from './notesRepo';
+import { deleteNote, deleteNotes, noteIO } from './notesRepo';
 import { listTrashEntries, trashBundle, withFoldersPurged, withTrashRestored, type TrashEntry } from './folderTree';
 
 export function trashNote(id: string) {
@@ -29,8 +29,7 @@ export async function changeTrash(item: Pick<TrashEntry, 'id' | 'folder'>, purge
   }
   const { folderIds, noteIds } = trashBundle(catalog, item.id);
   if (folderIds.size === 0) return;
-  // Notes first: each delete removes its files and records a tombstone. The
-  // folders go last, so an interrupted purge leaves a restorable folder.
-  for (const id of noteIds) await deleteNote(id);
-  await catalogStore.mutate(c => withFoldersPurged(c, folderIds));
+  // One catalog write removes the notes (with tombstones) and their folders
+  // together; note files are deleted after it, as for a single note.
+  await deleteNotes([...noteIds], c => withFoldersPurged(c, folderIds));
 }

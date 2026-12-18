@@ -6,6 +6,7 @@ import ts from 'typescript';
 import * as paperSpacing from '../src/utils/paperSpacing.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
 import * as folderTree from '../src/services/folderTree.ts';
+import * as timestamps from '../src/utils/timestamps.ts';
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/notesRepo.ts', import.meta.url), 'utf8'),
@@ -46,6 +47,7 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
       if (name === '../utils/paperSpacing') return paperSpacing;
       if (name === './catalogStore') return {};
       if (name === './folderTree') return folderTree;
+      if (name === '../utils/timestamps') return timestamps;
       if (name === '../notebookTools/voiceStorage' || name === '../notebookTools/annotationVisibility' || name === './pdfStorage' || name === './imageInsertStorage') return {};
       throw new Error('Unexpected import: ' + name);
     },

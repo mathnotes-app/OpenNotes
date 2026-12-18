@@ -8,6 +8,7 @@
 // and purge as one unit.
 import type { FolderMetadata, NoteMetadata } from '../types/note';
 import type { Catalog } from './catalogStore.ts';
+import { laterTimestamp } from '../utils/timestamps.ts';
 
 export type FolderDeleteMode = 'keep-contents' | 'trash-contents';
 
@@ -40,6 +41,10 @@ function isLive(item: { trashedAt?: string }): boolean {
   return !item.trashedAt;
 }
 
+function liveFolderExists(catalog: Catalog, id: string | null): boolean {
+  return id !== null && catalog.folders.some((f) => f.id === id && isLive(f));
+}
+
 function childrenByParent(folders: FolderMetadata[]): Map<string | null, FolderMetadata[]> {
   const map = new Map<string | null, FolderMetadata[]>();
   for (const folder of folders) {
@@ -66,6 +71,11 @@ export function descendantFolderIds(folders: FolderMetadata[], id: string): Set<
   return found;
 }
 
+/** `id` plus every folder below it. */
+export function subtreeFolderIds(folders: FolderMetadata[], id: string): Set<string> {
+  return new Set([id, ...descendantFolderIds(folders, id)]);
+}
+
 /** Folders from the root down to `id` (inclusive). Stops at a missing parent or a cycle. */
 export function folderPath(folders: FolderMetadata[], id: string): FolderMetadata[] {
   const byId = new Map(folders.map((f) => [f.id, f]));
@@ -78,14 +88,6 @@ export function folderPath(folders: FolderMetadata[], id: string): FolderMetadat
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return path;
-}
-
-/** Whether `id` may be moved under `targetParentId` (null = root) among live folders. */
-export function canMoveFolder(folders: FolderMetadata[], id: string, targetParentId: string | null): boolean {
-  if (targetParentId === null) return true;
-  if (targetParentId === id) return false;
-  if (!folders.some((f) => f.id === targetParentId && isLive(f))) return false;
-  return !descendantFolderIds(folders, id).has(targetParentId);
 }
 
 /**
@@ -132,17 +134,15 @@ export function directContentCounts(folders: FolderMetadata[], notes: NoteMetada
 
 /** Every live note and folder below `id`, at any depth. */
 export function recursiveContentCounts(folders: FolderMetadata[], notes: NoteMetadata[], id: string): FolderContents {
-  const live = folders.filter(isLive);
-  const below = descendantFolderIds(live, id);
-  const scope = new Set([id, ...below]);
+  const scope = subtreeFolderIds(folders.filter(isLive), id);
   return {
-    folders: below.size,
+    folders: scope.size - 1,
     notes: notes.filter((n) => isLive(n) && n.folderId !== null && scope.has(n.folderId)).length,
   };
 }
 
 export function withFolderCreated(catalog: Catalog, folder: FolderMetadata): Catalog {
-  if (folder.parentId !== null && !catalog.folders.some((f) => f.id === folder.parentId && isLive(f))) {
+  if (folder.parentId !== null && !liveFolderExists(catalog, folder.parentId)) {
     throw new FolderHierarchyError('missing-target');
   }
   return { ...catalog, folders: [folder, ...catalog.folders.filter((f) => f.id !== folder.id)] };
@@ -153,10 +153,8 @@ export function withFolderMoved(catalog: Catalog, id: string, parentId: string |
   const folder = catalog.folders.find((f) => f.id === id && isLive(f));
   if (!folder) throw new FolderHierarchyError('missing-folder');
   if (folder.parentId === parentId) return null;
-  if (parentId !== null && !catalog.folders.some((f) => f.id === parentId && isLive(f))) {
-    throw new FolderHierarchyError('missing-target');
-  }
-  if (!canMoveFolder(catalog.folders, id, parentId)) throw new FolderHierarchyError('cycle');
+  if (parentId !== null && !liveFolderExists(catalog, parentId)) throw new FolderHierarchyError('missing-target');
+  if (parentId !== null && subtreeFolderIds(catalog.folders, id).has(parentId)) throw new FolderHierarchyError('cycle');
   const moved: FolderMetadata = { ...folder, parentId, updatedAt: now };
   return { ...catalog, folders: [moved, ...catalog.folders.filter((f) => f.id !== id)] };
 }
@@ -166,11 +164,8 @@ export function withNoteMoved(catalog: Catalog, id: string, folderId: string | n
   const note = catalog.notes.find((n) => n.id === id && isLive(n));
   if (!note) return null;
   if (note.folderId === folderId) return null;
-  if (folderId !== null && !catalog.folders.some((f) => f.id === folderId && isLive(f))) {
-    throw new FolderHierarchyError('missing-target');
-  }
-  const later = new Date(Math.max(Date.parse(note.updatedAt) + 1 || 0, Date.parse(now))).toISOString();
-  const moved: NoteMetadata = { ...note, folderId, updatedAt: later };
+  if (folderId !== null && !liveFolderExists(catalog, folderId)) throw new FolderHierarchyError('missing-target');
+  const moved: NoteMetadata = { ...note, folderId, updatedAt: laterTimestamp(note.updatedAt, Date.parse(now)) };
   return { ...catalog, notes: [moved, ...catalog.notes.filter((n) => n.id !== id)] };
 }
 
@@ -193,8 +188,7 @@ export function withFolderTrashed(catalog: Catalog, id: string, mode: FolderDele
       notes: catalog.notes.map((n) => n.folderId === id && isLive(n) ? { ...n, folderId: folder.parentId } : n),
     };
   }
-  const live = catalog.folders.filter(isLive);
-  const subtree = new Set([id, ...descendantFolderIds(live, id)]);
+  const subtree = subtreeFolderIds(catalog.folders.filter(isLive), id);
   return {
     ...catalog,
     folders: catalog.folders.map((f) => subtree.has(f.id) && isLive(f) ? { ...f, trashedAt } : f),
@@ -204,22 +198,10 @@ export function withFolderTrashed(catalog: Catalog, id: string, mode: FolderDele
 
 /** The folders and notes trashed together with folder `id` (folder ids include `id`). */
 export function trashBundle(catalog: Catalog, id: string): { folderIds: Set<string>; noteIds: Set<string> } {
-  const folderIds = new Set<string>();
   const noteIds = new Set<string>();
-  const root = catalog.folders.find((f) => f.id === id && f.trashedAt);
-  if (!root) return { folderIds, noteIds };
-  const stamp = root.trashedAt;
-  const children = childrenByParent(catalog.folders);
-  const stack = [root];
-  folderIds.add(root.id);
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    for (const child of children.get(current.id) ?? []) {
-      if (child.trashedAt !== stamp || folderIds.has(child.id)) continue;
-      folderIds.add(child.id);
-      stack.push(child);
-    }
-  }
+  const stamp = catalog.folders.find((f) => f.id === id && f.trashedAt)?.trashedAt;
+  if (!stamp) return { folderIds: new Set(), noteIds };
+  const folderIds = subtreeFolderIds(catalog.folders.filter((f) => f.trashedAt === stamp), id);
   for (const note of catalog.notes) {
     if (note.trashedAt === stamp && note.folderId !== null && folderIds.has(note.folderId)) noteIds.add(note.id);
   }
@@ -246,10 +228,6 @@ export function listTrashEntries(catalog: Catalog): TrashEntry[] {
 function untrashed<T extends { trashedAt?: string }>(item: T): T {
   const { trashedAt: _removed, ...rest } = item;
   return rest as T;
-}
-
-function liveFolderExists(catalog: Catalog, id: string | null): boolean {
-  return id !== null && catalog.folders.some((f) => f.id === id && isLive(f));
 }
 
 /**

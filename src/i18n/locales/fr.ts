@@ -23,9 +23,9 @@ export const fr: Strings = {
     emptyFolderTitle: 'Dossier vide',
     emptyFolderSubtitle: (folderName: string) =>
       `Touchez le bouton plus pour ajouter une note à ${folderName}.`,
-    thisFolder: 'ce dossier',
     newNote: 'Nouvelle note',
     newFolder: 'Nouveau dossier',
+    importDocument: 'Importer un PDF, une photo, du texte ou du Markdown',
     createTitle: 'Créer',
     newFolderTitle: 'Nouveau dossier',
     folderNamePlaceholder: 'Nom du dossier',

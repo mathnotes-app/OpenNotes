@@ -3,16 +3,9 @@ import { folderId as makeFolderId } from '../utils/id';
 import { catalogStore } from './catalogEnv';
 import { withFolderCreated, withFolderMoved, withFolderTrashed, type FolderDeleteMode } from './folderTree';
 
-export type { FolderDeleteMode } from './folderTree';
-
 export async function listFolders(): Promise<FolderMetadata[]> {
   const catalog = await catalogStore.getCatalog();
   return catalog.folders.filter(f => !f.trashedAt);
-}
-
-export async function getFolder(id: string): Promise<FolderMetadata | null> {
-  const catalog = await catalogStore.getCatalog();
-  return catalog.folders.find((f) => f.id === id && !f.trashedAt) ?? null;
 }
 
 /** Creates a folder at the root or inside a live parent. Throws FolderHierarchyError if the parent is gone. */

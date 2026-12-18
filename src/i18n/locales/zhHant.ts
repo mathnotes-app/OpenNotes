@@ -23,9 +23,9 @@ export const zhHant: Strings = {
     emptyFolderTitle: '空資料夾',
     emptyFolderSubtitle: (folderName: string) =>
       `點一下加號按鈕，將筆記加入${folderName}。`,
-    thisFolder: '此資料夾',
     newNote: '新增筆記',
     newFolder: '新增資料夾',
+    importDocument: '匯入 PDF、照片、文字或 Markdown',
     createTitle: '建立',
     newFolderTitle: '新增資料夾',
     folderNamePlaceholder: '資料夾名稱',

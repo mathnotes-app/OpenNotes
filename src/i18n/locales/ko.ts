@@ -23,9 +23,9 @@ export const ko: Strings = {
     emptyFolderTitle: '빈 폴더',
     emptyFolderSubtitle: (folderName: string) =>
       `더하기 버튼을 눌러 ${folderName}에 노트를 추가해 보세요.`,
-    thisFolder: '이 폴더',
     newNote: '새 노트',
     newFolder: '새 폴더',
+    importDocument: 'PDF, 사진, 텍스트 또는 Markdown 가져오기',
     createTitle: '만들기',
     newFolderTitle: '새 폴더',
     folderNamePlaceholder: '폴더 이름',

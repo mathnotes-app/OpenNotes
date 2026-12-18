@@ -23,9 +23,9 @@ export const de: Strings = {
     emptyFolderTitle: 'Leerer Ordner',
     emptyFolderSubtitle: (folderName: string) =>
       `Tippe auf das Plus, um eine Notiz zu ${folderName} hinzuzufügen.`,
-    thisFolder: 'diesem Ordner',
     newNote: 'Neue Notiz',
     newFolder: 'Neuer Ordner',
+    importDocument: 'PDF, Foto, Text oder Markdown importieren',
     createTitle: 'Erstellen',
     newFolderTitle: 'Neuer Ordner',
     folderNamePlaceholder: 'Ordnername',

@@ -23,9 +23,9 @@ export const nl: Strings = {
     emptyFolderTitle: 'Lege map',
     emptyFolderSubtitle: (folderName: string) =>
       `Tik op de plusknop om een notitie toe te voegen aan ${folderName}.`,
-    thisFolder: 'deze map',
     newNote: 'Nieuwe notitie',
     newFolder: 'Nieuwe map',
+    importDocument: 'Importeer pdf, foto, tekst of Markdown',
     createTitle: 'Maak aan',
     newFolderTitle: 'Nieuwe map',
     folderNamePlaceholder: 'Mapnaam',

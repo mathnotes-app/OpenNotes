@@ -23,9 +23,9 @@ export const pt: Strings = {
     emptyFolderTitle: 'Pasta vazia',
     emptyFolderSubtitle: (folderName: string) =>
       `Toque no botão de mais para adicionar uma nota a ${folderName}.`,
-    thisFolder: 'esta pasta',
     newNote: 'Nova nota',
     newFolder: 'Nova pasta',
+    importDocument: 'Importar PDF, fotografia, texto ou Markdown',
     createTitle: 'Criar',
     newFolderTitle: 'Nova pasta',
     folderNamePlaceholder: 'Nome da pasta',

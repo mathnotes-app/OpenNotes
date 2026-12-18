@@ -23,9 +23,9 @@ export const en = {
     emptyFolderTitle: 'Empty folder',
     emptyFolderSubtitle: (folderName: string) =>
       `Tap the plus button to add a note to ${folderName}.`,
-    thisFolder: 'this folder',
     newNote: 'New Note',
     newFolder: 'New Folder',
+    importDocument: 'Import PDF, photo, text or Markdown',
     createTitle: 'Create',
     newFolderTitle: 'New folder',
     folderNamePlaceholder: 'Folder name',

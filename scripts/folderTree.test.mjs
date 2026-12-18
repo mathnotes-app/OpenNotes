@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as folderTree from '../src/services/folderTree.ts';
 import { createCatalogStore, parseCatalog } from '../src/services/catalogStore.ts';
 import {
   BACKUP_CATALOG_NAME,
@@ -9,7 +13,6 @@ import {
   syncBackup,
 } from '../src/services/backupEngine.ts';
 import {
-  canMoveFolder,
   descendantFolderIds,
   directContentCounts,
   FolderHierarchyError,
@@ -115,8 +118,6 @@ test('creating a folder inside a live parent works; inside a trashed parent is r
 
 test('a folder cannot move into itself or any descendant', () => {
   const c = nested();
-  assert.equal(canMoveFolder(c.folders, 'school', 'school'), false);
-  assert.equal(canMoveFolder(c.folders, 'school', 'algebra'), false);
   for (const target of ['school', 'math', 'algebra', 'art']) {
     assert.throws(() => withFolderMoved(c, 'school', target, NOW), (e) => e instanceof FolderHierarchyError && e.reason === 'cycle');
   }
@@ -323,4 +324,29 @@ test('a merged backup folder whose parent is absent locally is re-rooted by the 
   const loaded = await createCatalogStore(memoryCatalogEnv(JSON.stringify(merged))).getCatalog();
   assert.equal(byId(loaded.folders, 'child').parentId, null);
   assert.equal(byId(loaded.notes, 'n').folderId, 'child');
+});
+
+test('permanently deleting a trashed folder removes its notes and folders in one catalog write', async () => {
+  const source = ts.transpileModule(readFileSync(new URL('../src/services/trash.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  let current = withFolderTrashed(nested(), 'math', 'trash-contents', NOW);
+  const writes = [];
+  const exports = {};
+  vm.runInNewContext(source, { exports, require: (name) => ({
+    './catalogEnv': { catalogStore: { getCatalog: async () => current } },
+    './folderTree': folderTree,
+    './notesRepo': {
+      deleteNote: async () => assert.fail('a bundle purge must not delete notes one by one'),
+      // Mirrors notesRepo.deleteNotes: one mutation drops the notes, then applies the extra change.
+      deleteNotes: async (ids, alsoApply) => {
+        writes.push([...ids].sort());
+        const next = { ...current, notes: current.notes.filter((n) => !ids.includes(n.id)) };
+        current = alsoApply(next) ?? next;
+      },
+    },
+  })[name] });
+  await exports.changeTrash({ id: 'math', folder: true }, true);
+  assert.deepEqual(writes, [['n-algebra', 'n-math']]);
+  assert.deepEqual(current.folders.map((f) => f.id).sort(), ['art', 'school', 'work']);
+  assert.deepEqual(listTrashEntries(current), []);
 });

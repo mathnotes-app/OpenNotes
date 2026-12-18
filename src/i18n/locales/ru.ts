@@ -31,9 +31,9 @@ export const ru: Strings = {
     emptyFolderTitle: 'Пустая папка',
     emptyFolderSubtitle: (folderName: string) =>
       `Нажмите кнопку с плюсом, чтобы добавить заметку в ${folderName}.`,
-    thisFolder: 'эту папку',
     newNote: 'Новая заметка',
     newFolder: 'Новая папка',
+    importDocument: 'Импортировать PDF, фото, текст или Markdown',
     createTitle: 'Создать',
     newFolderTitle: 'Новая папка',
     folderNamePlaceholder: 'Название папки',

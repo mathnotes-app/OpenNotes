@@ -1,4 +1,5 @@
-import { Trash, type TrashItem } from '../src/notebookTools/Trash';
+import { Trash } from '../src/notebookTools/Trash';
+import type { TrashEntry } from '../src/services/folderTree';
 import { listTrash, changeTrash } from '../src/services/trash';
 import { Covers } from '../src/notebookTools/Covers';
 import { Sheet } from '../src/components/ui/Sheet';
@@ -23,7 +24,6 @@ import { ItemActionsMenu } from '../src/components/library/ItemActionsMenu';
 import { iCloudDriveActions } from '../src/components/library/iCloudDriveActions';
 import { useDriveLibraryRefresh } from '../src/hooks/useICloudDrive';
 import { RenameDialog } from '../src/components/library/RenameDialog';
-import { FolderPickerSheet } from '../src/components/library/FolderPickerSheet';
 import { CreateNoteBackgroundSheet } from '../src/components/library/CreateNoteBackgroundSheet';
 import { OnboardingExperience } from '../src/components/onboarding/OnboardingExperience';
 import { CommunityInviteSheet } from '../src/components/library/CommunityInviteSheet';
@@ -43,13 +43,13 @@ import {
   createNote,
 
   listAllMetadata,
-  moveNote,
   renameNote,
 } from '../src/services/notesRepo';
 import { createPdfNoteFromPicker } from '../src/services/pdfImportService';
-import { createFolder, listFolders } from '../src/services/foldersRepo';
+import { listFolders } from '../src/services/foldersRepo';
+import { byUpdatedDesc } from '../src/utils/timestamps';
 import { directContentCounts } from '../src/services/folderTree';
-import { hierarchyErrorMessage, useFolderActions } from '../src/components/library/useFolderActions';
+import { useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
 
@@ -61,15 +61,14 @@ type Action =
   | { kind: 'createNoteBackground' }
   | { kind: 'presets'; note: NoteMetadata }
   | { kind: 'noteMenu'; note: NoteMetadata }
-  | { kind: 'renameNote'; note: NoteMetadata }
-  | { kind: 'createFolder' }
-  | { kind: 'moveNote'; note: NoteMetadata };
+  | { kind: 'renameNote'; note: NoteMetadata };
+
 
 export default function LibraryScreen() {
   const theme = useTheme();
   const { libraryLayout } = usePreferences();
   const router = useRouter();
-  const [trash, setTrash] = useState<TrashItem[] | null>(null);
+  const [trash, setTrash] = useState<TrashEntry[] | null>(null);
   const [notes, setNotes] = useState<NoteMetadata[]>([]);
   const [folders, setFolders] = useState<FolderMetadata[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,7 +122,7 @@ export default function LibraryScreen() {
     () =>
       notes
         .filter((n) => n.folderId === null)
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+        .sort(byUpdatedDesc),
     [notes],
   );
   const sortedNotes = useMemo(() => [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [notes]);
@@ -133,7 +132,7 @@ export default function LibraryScreen() {
   }, [folders, loading, selection]);
   const contentCounts = useMemo(() => directContentCounts(folders, notes), [folders, notes]);
   const sortedFolders = useMemo(
-    () => [...folders].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+    () => [...folders].sort(byUpdatedDesc),
     [folders],
   );
   const rootFolders = useMemo(() => sortedFolders.filter((f) => f.parentId === null), [sortedFolders]);
@@ -183,10 +182,6 @@ export default function LibraryScreen() {
       creatingNoteRef.current = false;
     }
   }, [openNote, selectedFolderId]);
-
-  const handleCreateFolder = useCallback(() => {
-    setAction({ kind: 'createFolder' });
-  }, []);
 
   const confirmDeleteNote = useCallback((note: NoteMetadata) => {
     Alert.alert(
@@ -267,8 +262,7 @@ export default function LibraryScreen() {
                   <FolderCard
                     key={folder.id}
                     folder={folder}
-                    noteCount={contentCounts.get(folder.id)?.notes ?? 0}
-                    folderCount={contentCounts.get(folder.id)?.folders ?? 0}
+                    contents={contentCounts.get(folder.id)}
                     onPress={() => openFolder(folder.id)}
                     onLongPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -344,13 +338,13 @@ export default function LibraryScreen() {
             onPress: () => setAction({ kind: 'createNoteBackground' }),
           },
           {
-            key: 'import', label: 'Import PDF, photo, text or Markdown', afterDismiss: true,
+            key: 'import', label: t.library.importDocument, afterDismiss: true,
             onPress: () => void handleCreateNote('pdf', '', 'standard'),
           },
           {
             key: 'folder',
             label: t.library.newFolder,
-            onPress: handleCreateFolder,
+            onPress: () => folderActions.startCreateFolder(selectedFolderId),
           },
         ]}
         onClose={() => setAction(null)}
@@ -387,7 +381,7 @@ export default function LibraryScreen() {
                 {
                   key: 'move',
                   label: t.library.moveToFolder,
-                  onPress: () => setAction({ kind: 'moveNote', note: action.note }),
+                  onPress: () => folderActions.startMoveNote(action.note),
                 },
                 {
                   key: 'delete', afterDismiss: true,
@@ -418,47 +412,8 @@ export default function LibraryScreen() {
       />
 
 
-      <RenameDialog
-        visible={action?.kind === 'createFolder'}
-        title={t.library.newFolderTitle}
-        initialValue=""
-        placeholder={t.library.folderNamePlaceholder}
-        confirmLabel={t.common.create}
-        onCancel={() => setAction(null)}
-        onConfirm={async (value) => {
-          if (!value.trim()) {
-            setAction(null);
-            return;
-          }
-          try {
-            await createFolder(value, selectedFolderId);
-            await refresh();
-          } catch (error) {
-            if (__DEV__) console.warn('[LibraryScreen] create folder failed', error);
-            Alert.alert(t.library.couldNotCreateFolder, hierarchyErrorMessage(error));
-          }
-          setAction(null);
-        }}
-      />
-
       {folderActions.element}
 
-      <FolderPickerSheet
-        visible={action?.kind === 'moveNote'}
-        folders={sortedFolders}
-        currentFolderId={action?.kind === 'moveNote' ? action.note.folderId : null}
-        onPick={async (folderId) => {
-          if (action?.kind !== 'moveNote') return;
-          try {
-            await moveNote(action.note.id, folderId);
-            await refresh();
-          } catch (error) {
-            if (__DEV__) console.warn('[LibraryScreen] move note failed', error);
-            Alert.alert(t.library.couldNotMove, hierarchyErrorMessage(error));
-          }
-        }}
-        onClose={() => setAction(null)}
-      />
     </SafeAreaView>
   );
 }
