@@ -7,12 +7,18 @@ import { t } from '../../i18n';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import type { FolderMetadata } from '../../types/note';
+import { flattenFolderTree } from '../../services/folderTree';
+
+const INDENT = 18;
+const MAX_INDENT_DEPTH = 8;
 
 export interface FolderPickerSheetProps {
   visible: boolean;
+  /** Every live folder; shown as a tree. */
   folders: FolderMetadata[];
   currentFolderId: string | null;
-  allowMoveToRoot?: boolean;
+  /** Folders that cannot be chosen (a moved folder and its descendants). */
+  disabledIds?: ReadonlySet<string>;
   onPick: (folderId: string | null) => void;
   onClose: () => void;
 }
@@ -21,11 +27,15 @@ export function FolderPickerSheet({
   visible,
   folders,
   currentFolderId,
-  allowMoveToRoot = true,
+  disabledIds,
   onPick,
   onClose,
 }: FolderPickerSheetProps) {
   const theme = useTheme();
+  const rows = React.useMemo(
+    () => flattenFolderTree([...folders].sort((a, b) => a.name.localeCompare(b.name))),
+    [folders],
+  );
   return (
     <Sheet visible={visible} onClose={onClose}>
       <Text
@@ -34,29 +44,31 @@ export function FolderPickerSheet({
           { color: theme.colors.text, marginBottom: spacing.md },
         ]}
       >
-        Move to
+        {t.library.moveTitle}
       </Text>
       <ScrollView
         style={{ maxHeight: 380 }}
         contentContainerStyle={{ paddingBottom: spacing.sm }}
       >
-        {allowMoveToRoot ? (
-          <Row
-            label={t.library.root}
-            iconName="folder-open"
-            active={currentFolderId === null}
-            onPress={() => {
-              onPick(null);
-              onClose();
-            }}
-            theme={theme}
-          />
-        ) : null}
-        {folders.map((folder) => (
+        <Row
+          testID="folder-picker-root"
+          label={t.library.root}
+          iconName="folder-open"
+          active={currentFolderId === null}
+          onPress={() => {
+            onPick(null);
+            onClose();
+          }}
+          theme={theme}
+        />
+        {rows.map(({ folder, depth }) => (
           <Row
             key={folder.id}
+            testID={`folder-picker-${folder.name}`}
             label={folder.name}
             iconName="folder"
+            depth={depth}
+            disabled={disabledIds?.has(folder.id) ?? false}
             active={currentFolderId === folder.id}
             onPress={() => {
               onPick(folder.id);
@@ -65,40 +77,43 @@ export function FolderPickerSheet({
             theme={theme}
           />
         ))}
-        {folders.length === 0 && !allowMoveToRoot ? (
-          <Text
-            style={[
-              typography.callout,
-              { color: theme.colors.textSecondary, padding: spacing.md },
-            ]}
-          >
-            No folders yet. Create one from the library.
-          </Text>
-        ) : null}
       </ScrollView>
     </Sheet>
   );
 }
 
 function Row({
+  testID,
   label,
   iconName,
   active,
+  depth = 0,
+  disabled = false,
   onPress,
   theme,
 }: {
+  testID: string;
   label: string;
   iconName: keyof typeof MaterialIcons.glyphMap;
   active: boolean;
+  depth?: number;
+  disabled?: boolean;
   onPress: () => void;
   theme: ReturnType<typeof useTheme>;
 }) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, selected: active }}
       style={({ pressed }) => [
         styles.row,
         {
+          marginLeft: Math.min(depth, MAX_INDENT_DEPTH) * INDENT,
+          opacity: disabled ? 0.4 : 1,
           backgroundColor: active
             ? theme.colors.accentMuted
             : pressed

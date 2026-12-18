@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { folderContentsText } from '../utils/folderText';
+import type { TrashEntry } from '../services/folderTree';
 
-export type TrashItem = { id: string; title: string; folder: boolean };
+function contentsLine(item: TrashEntry): string | null {
+  if (!item.folder) return null;
+  return folderContentsText(item.noteCount ?? 0, item.folderCount ?? 0);
+}
 export function Trash({ items, close, change, dark }: {
-  items: TrashItem[]; close: () => void; dark: boolean;
-  change: (item: TrashItem, purge: boolean) => Promise<void>;
+  items: TrashEntry[]; close: () => void; dark: boolean;
+  change: (item: TrashEntry, purge: boolean) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const ink = dark ? '#FAFAFA' : '#191922';
   const accent = dark ? '#83BAFF' : '#2158BD';
-  async function run(item: TrashItem, purge: boolean) {
+  async function run(item: TrashEntry, purge: boolean) {
     setBusy(true);
     try { await change(item, purge); }
     catch { Alert.alert('Could not update Trash', 'Please try again.'); }
@@ -27,9 +32,10 @@ export function Trash({ items, close, change, dark }: {
           {!items.length && <Text style={{ color: ink, paddingVertical: 20 }}>Trash is empty.</Text>}
           {items.map(item => <View key={String(item.folder) + item.id} style={{ paddingVertical: 14, borderTopWidth: 1, borderColor: '#8884' }}>
             <Text numberOfLines={2} style={{ color: ink, fontWeight: '500' }}>{item.folder ? 'Folder · ' : ''}{item.title}</Text>
+            {contentsLine(item) ? <Text style={{ color: ink, opacity: 0.6, marginTop: 3 }}>{contentsLine(item)}</Text> : null}
             <View style={{ flexDirection: 'row', gap: 26, marginTop: 12 }}>
-              <Pressable disabled={busy} onPress={() => void run(item, false)} hitSlop={6}><Text style={{ color: accent }}>Restore</Text></Pressable>
-              <Pressable disabled={busy} hitSlop={6} onPress={() => Alert.alert('Delete permanently?',
+              <Pressable testID={`trash-restore-${item.title}`} disabled={busy} onPress={() => void run(item, false)} hitSlop={6}><Text style={{ color: accent }}>Restore</Text></Pressable>
+              <Pressable testID={`trash-delete-${item.title}`} disabled={busy} hitSlop={6} onPress={() => Alert.alert('Delete permanently?',
                 item.folder ? 'The folder and its remaining contents cannot be recovered.' : item.title, [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Delete', style: 'destructive', onPress: () => void run(item, true) },

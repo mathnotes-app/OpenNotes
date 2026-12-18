@@ -6,20 +6,26 @@ import { t } from '../../i18n';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import type { FolderMetadata } from '../../types/note';
+import { folderContentsText } from '../../utils/folderText';
+import type { FolderContents } from '../../services/folderTree';
 
 export interface FolderCardProps {
   folder: FolderMetadata;
-  noteCount: number;
+  /** Direct contents; undefined when the folder is empty. */
+  contents: FolderContents | undefined;
   onPress: () => void;
   onLongPress: () => void;
   onMenuPress: () => void;
 }
 
-export function FolderCard({ folder, noteCount, onPress, onLongPress, onMenuPress }: FolderCardProps) {
+export function FolderCard({ folder, contents, onPress, onLongPress, onMenuPress }: FolderCardProps) {
   const theme = useTheme();
   const tileWidth = useLibraryTileWidth();
   return (
     <Pressable
+      testID={`folder-${folder.name}`}
+      accessibilityRole="button"
+      accessibilityLabel={folder.name}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
@@ -42,6 +48,9 @@ export function FolderCard({ folder, noteCount, onPress, onLongPress, onMenuPres
           <View style={[styles.folderFront, { backgroundColor: theme.colors.accent }]} />
         </View>
         <Pressable
+          testID={`folder-menu-${folder.name}`}
+          accessibilityRole="button"
+          accessibilityLabel={t.preferences.folderActions}
           onPress={(event) => {
             event.stopPropagation();
             onMenuPress();
@@ -69,7 +78,7 @@ export function FolderCard({ folder, noteCount, onPress, onLongPress, onMenuPres
         style={[typography.caption, styles.meta, { color: theme.colors.textTertiary }]}
         numberOfLines={1}
       >
-        {noteCount === 0 ? t.library.folderEmpty : t.library.noteCount(noteCount)}
+        {folderContentsText(contents?.notes ?? 0, contents?.folders ?? 0)}
       </Text>
     </Pressable>
   );

@@ -1,33 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
 import { catalogStore } from '../services/catalogEnv';
 import {
   checkBackupRestoreAvailable,
-  getBackupUploadStatus,
-  isBackupAvailable,
-  isBackupEnabled,
   performBackupRestore,
   resumeBackupRestoreIfIncomplete,
   scheduleBackupSync,
-  setBackupEnabled,
 } from '../services/backupService';
 import { formatRelative } from '../utils/relativeTime';
 import { t } from '../i18n';
-
-export interface UseBackupResult {
-  /** False on platforms without a backup implementation (Android, for now). */
-  backupSupported: boolean;
-  backupEnabled: boolean | null;
-  backupSubtitle: string;
-  toggleBackup: (enabled: boolean) => void;
-  /**
-   * Sets the preference directly, without the confirmation dialog. For flows
-   * where the user is already answering an explicit question (onboarding).
-   */
-  setBackupPreference: (enabled: boolean) => void;
-}
-
-const BACKUP_SUPPORTED = Platform.OS === 'ios';
+import { BACKUP_SUPPORTED, useBackupToggle, type BackupToggle } from './useBackupToggle';
 
 /**
  * Backup state for the library screen: the enable switch, a status line, and
@@ -41,32 +23,8 @@ const BACKUP_SUPPORTED = Platform.OS === 'ios';
 export function useBackup(
   refreshLibrary: () => Promise<void>,
   canAutoSync = true,
-): UseBackupResult {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [available, setAvailable] = useState<boolean | null>(null);
-  const [pendingUploads, setPendingUploads] = useState(0);
+): BackupToggle {
   const restorePromptShownRef = useRef(false);
-
-  useEffect(() => {
-    if (!BACKUP_SUPPORTED) return;
-    let cancelled = false;
-    void (async () => {
-      const [isEnabled, isAvailable] = await Promise.all([
-        isBackupEnabled(),
-        isBackupAvailable(),
-      ]);
-      if (cancelled) return;
-      setEnabled(isEnabled);
-      setAvailable(isAvailable);
-      if (isEnabled && isAvailable) {
-        const status = await getBackupUploadStatus();
-        if (!cancelled && status) setPendingUploads(status.pending);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const offerRestore = useCallback(async () => {
     if (restorePromptShownRef.current) return;
@@ -133,44 +91,5 @@ export function useBackup(
     void offerRestore();
   }, [canAutoSync, offerRestore]);
 
-  const setBackupPreference = useCallback((next: boolean) => {
-    setEnabled(next);
-    void setBackupEnabled(next);
-  }, []);
-
-  const toggleBackup = useCallback((next: boolean) => {
-    if (next) {
-      setBackupPreference(true);
-      return;
-    }
-    Alert.alert(
-      t.backup.turnOffTitle,
-      t.backup.turnOffMessage,
-      [
-        { text: t.backup.keepOn, style: 'cancel' },
-        {
-          text: t.backup.turnOffConfirm,
-          style: 'destructive',
-          onPress: () => setBackupPreference(false),
-        },
-      ],
-    );
-  }, [setBackupPreference]);
-
-  const backupSubtitle =
-    enabled === false
-      ? t.backup.statusOff
-      : available === false
-        ? t.backup.statusUnavailable
-        : pendingUploads > 0
-          ? t.backup.statusUploading(pendingUploads)
-          : t.backup.statusAutomatic;
-
-  return {
-    backupSupported: BACKUP_SUPPORTED,
-    backupEnabled: enabled,
-    backupSubtitle,
-    toggleBackup,
-    setBackupPreference,
-  };
+  return useBackupToggle();
 }

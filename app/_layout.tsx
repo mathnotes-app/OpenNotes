@@ -56,7 +56,9 @@ function RootContent() {
             }}
           >
             <Stack.Screen name="index" />
-            <Stack.Screen name="folder/[id]" />
+            {/* Keyed by folder id so breadcrumb and back navigation can pop to
+                a specific ancestor in a stack of nested folder screens. */}
+            <Stack.Screen name="folder/[id]" getId={({ params }) => (params as { id?: string } | undefined)?.id} />
             <Stack.Screen
               name="note/[id]"
               options={{

@@ -1,30 +1,24 @@
 import type { FolderMetadata } from '../types/note';
 import { folderId as makeFolderId } from '../utils/id';
 import { catalogStore } from './catalogEnv';
-import { listAllMetadata } from './notesRepo';
+import { withFolderCreated, withFolderMoved, withFolderTrashed, type FolderDeleteMode } from './folderTree';
 
 export async function listFolders(): Promise<FolderMetadata[]> {
   const catalog = await catalogStore.getCatalog();
   return catalog.folders.filter(f => !f.trashedAt);
 }
 
-export async function getFolder(id: string): Promise<FolderMetadata | null> {
-  const catalog = await catalogStore.getCatalog();
-  return catalog.folders.find((f) => f.id === id && !f.trashedAt) ?? null;
-}
-
-export async function createFolder(name: string): Promise<FolderMetadata> {
+/** Creates a folder at the root or inside a live parent. Throws FolderHierarchyError if the parent is gone. */
+export async function createFolder(name: string, parentId: string | null = null): Promise<FolderMetadata> {
   const now = new Date().toISOString();
   const meta: FolderMetadata = {
     id: makeFolderId(),
     name: name.trim() || 'New Folder',
+    parentId,
     createdAt: now,
     updatedAt: now,
   };
-  await catalogStore.mutate((catalog) => ({
-    ...catalog,
-    folders: [meta, ...catalog.folders.filter((f) => f.id !== meta.id)],
-  }));
+  await catalogStore.mutate((catalog) => withFolderCreated(catalog, meta));
   return meta;
 }
 
@@ -47,19 +41,17 @@ export async function renameFolder(id: string, name: string): Promise<FolderMeta
   return next.folders.find((f) => f.id === id && !f.trashedAt) ?? null;
 }
 
-export type FolderDeleteMode = 'orphan-notes' | 'delete-notes';
-
-export async function deleteFolder(id: string, mode: FolderDeleteMode): Promise<void> {
-  const trashedAt = new Date().toISOString();
-  await catalogStore.mutate(c => ({
-    ...c,
-    folders: c.folders.map(f => f.id === id ? { ...f, trashedAt } : f),
-    notes: c.notes.map(n => n.folderId !== id || n.trashedAt ? n :
-      mode === 'delete-notes' ? { ...n, trashedAt } : { ...n, folderId: null }),
-  }));
+/**
+ * Moves a folder (with everything inside it) under another folder or to the
+ * root. Throws FolderHierarchyError for a move into itself or a descendant,
+ * or when either folder no longer exists.
+ */
+export async function moveFolder(id: string, parentId: string | null): Promise<void> {
+  await catalogStore.mutate((catalog) => withFolderMoved(catalog, id, parentId, new Date().toISOString()));
 }
 
-export async function noteCountInFolder(id: string): Promise<number> {
-  const all = await listAllMetadata();
-  return all.filter((n) => n.folderId === id).length;
+/** Moves a folder to the recoverable Trash; see withFolderTrashed for what happens to its contents. */
+export async function deleteFolder(id: string, mode: FolderDeleteMode): Promise<void> {
+  const trashedAt = new Date().toISOString();
+  await catalogStore.mutate((catalog) => withFolderTrashed(catalog, id, mode, trashedAt));
 }

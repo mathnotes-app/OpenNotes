@@ -2,9 +2,9 @@
 // choose to share it. App Store crash logs drop the JS error message, so
 // without this a release crash can only be seen as "a JS exception".
 // Nothing is ever sent automatically.
-import Constants from 'expo-constants';
 import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
+import { appVersionLabel } from './appVersion';
 import {
   buildCrashReport,
   parseCrashReport,
@@ -31,12 +31,8 @@ function reportFile(): File {
 
 function currentEnvironment() {
   const constants = Platform.constants as { interfaceIdiom?: string } | undefined;
-  const version = Constants.expoConfig?.version ?? 'unknown';
-  const build = Platform.OS === 'ios'
-    ? Constants.expoConfig?.ios?.buildNumber
-    : Constants.expoConfig?.android?.versionCode?.toString();
   return {
-    appVersion: build ? `${version} (${build})` : version,
+    appVersion: appVersionLabel(),
     platform: Platform.OS,
     osVersion: String(Platform.Version),
     deviceIdiom: constants?.interfaceIdiom ?? 'unknown',

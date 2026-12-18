@@ -1,8 +1,8 @@
-import { Trash, type TrashItem } from '../src/notebookTools/Trash';
+import { Trash } from '../src/notebookTools/Trash';
+import type { TrashEntry } from '../src/services/folderTree';
 import { listTrash, changeTrash } from '../src/services/trash';
 import { Covers } from '../src/notebookTools/Covers';
 import { Sheet } from '../src/components/ui/Sheet';
-import { trashNote } from '../src/services/trash';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,7 +23,6 @@ import { ItemActionsMenu } from '../src/components/library/ItemActionsMenu';
 import { iCloudDriveActions } from '../src/components/library/iCloudDriveActions';
 import { useDriveLibraryRefresh } from '../src/hooks/useICloudDrive';
 import { RenameDialog } from '../src/components/library/RenameDialog';
-import { FolderPickerSheet } from '../src/components/library/FolderPickerSheet';
 import { CreateNoteBackgroundSheet } from '../src/components/library/CreateNoteBackgroundSheet';
 import { OnboardingExperience } from '../src/components/onboarding/OnboardingExperience';
 import { CommunityInviteSheet } from '../src/components/library/CommunityInviteSheet';
@@ -41,21 +40,19 @@ import { useGithubStarPrompt } from '../src/hooks/useGithubStarPrompt';
 import { useNoteCover } from '../src/hooks/useNoteCover';
 import { useTheme } from '../src/hooks/useTheme';
 import { usePreferences } from '../src/hooks/Preferences';
+import { useTrashNote } from '../src/hooks/useTrashNote';
 import { spacing } from '../src/theme/spacing';
 import {
   createNote,
 
   listAllMetadata,
-  moveNote,
   renameNote,
 } from '../src/services/notesRepo';
 import { createPdfNoteFromPicker } from '../src/services/pdfImportService';
-import {
-  createFolder,
-  deleteFolder,
-  listFolders,
-  renameFolder,
-} from '../src/services/foldersRepo';
+import { listFolders } from '../src/services/foldersRepo';
+import { byUpdatedDesc } from '../src/utils/timestamps';
+import { directContentCounts } from '../src/services/folderTree';
+import { useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
 
@@ -67,17 +64,14 @@ type Action =
   | { kind: 'createNoteBackground' }
   | { kind: 'presets'; note: NoteMetadata }
   | { kind: 'noteMenu'; note: NoteMetadata }
-  | { kind: 'folderMenu'; folder: FolderMetadata }
-  | { kind: 'renameNote'; note: NoteMetadata }
-  | { kind: 'renameFolder'; folder: FolderMetadata }
-  | { kind: 'createFolder' }
-  | { kind: 'moveNote'; note: NoteMetadata };
+  | { kind: 'renameNote'; note: NoteMetadata };
+
 
 export default function LibraryScreen() {
   const theme = useTheme();
   const { libraryLayout } = usePreferences();
   const router = useRouter();
-  const [trash, setTrash] = useState<TrashItem[] | null>(null);
+  const [trash, setTrash] = useState<TrashEntry[] | null>(null);
   const [notes, setNotes] = useState<NoteMetadata[]>([]);
   const [folders, setFolders] = useState<FolderMetadata[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,7 +130,7 @@ export default function LibraryScreen() {
     () =>
       notes
         .filter((n) => n.folderId === null)
-        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+        .sort(byUpdatedDesc),
     [notes],
   );
   const sortedNotes = useMemo(() => [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [notes]);
@@ -144,17 +138,14 @@ export default function LibraryScreen() {
     if (selection.kind === 'folder' && !loading && !folders.some(folder => folder.id === selection.id))
       setSelection({ kind: 'all' });
   }, [folders, loading, selection]);
-  const noteCountByFolder = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const n of notes) {
-      if (n.folderId) map.set(n.folderId, (map.get(n.folderId) ?? 0) + 1);
-    }
-    return map;
-  }, [notes]);
+  const contentCounts = useMemo(() => directContentCounts(folders, notes), [folders, notes]);
   const sortedFolders = useMemo(
-    () => [...folders].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+    () => [...folders].sort(byUpdatedDesc),
     [folders],
   );
+  const rootFolders = useMemo(() => sortedFolders.filter((f) => f.parentId === null), [sortedFolders]);
+  const folderActions = useFolderActions({ folders, notes, refresh });
+  const selectedFolderId = libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null;
 
   const openNote = useCallback(
     (id: string) => {
@@ -179,7 +170,7 @@ export default function LibraryScreen() {
     try {
       if (backgroundType !== 'pdf') {
         const meta = await createNote({
-          folderId: libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null,
+          folderId: selectedFolderId,
           backgroundType,
           lineSpacing,
           title: title.trim() || undefined,
@@ -188,7 +179,7 @@ export default function LibraryScreen() {
         return;
       }
 
-      const meta = await createPdfNoteFromPicker({ folderId: libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null, title });
+      const meta = await createPdfNoteFromPicker({ folderId: selectedFolderId, title });
       if (meta) {
         openNote(meta.id);
       }
@@ -198,80 +189,10 @@ export default function LibraryScreen() {
     } finally {
       creatingNoteRef.current = false;
     }
-  }, [openNote, libraryLayout, selection]);
+  }, [openNote, selectedFolderId]);
 
-  const handleCreateFolder = useCallback(() => {
-    setAction({ kind: 'createFolder' });
-  }, []);
+  const confirmDeleteNote = useTrashNote(refresh, 'LibraryScreen');
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      "You can restore this notebook from Trash.",
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await trashNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
-
-  const confirmDeleteFolderKeepNotes = useCallback((folder: FolderMetadata) => {
-    Alert.alert(
-      t.library.deleteFolderTitle,
-      t.library.deleteFolderMessage(folder.name),
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.library.deleteFolderLabel,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteFolder(folder.id, 'orphan-notes');
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete folder failed', error);
-              Alert.alert(t.library.couldNotDeleteFolder, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
-
-  const confirmDeleteFolderAndNotes = useCallback((folder: FolderMetadata, noteCount: number) => {
-    Alert.alert(
-      t.library.deleteFolderAndNotesTitle,
-      folder.name + " and " + t.library.noteCount(noteCount) + " will move to Trash.",
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.library.deleteAllLabel,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteFolder(folder.id, 'delete-notes');
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete folder notes failed', error);
-              Alert.alert(t.library.couldNotDeleteFolder, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.colors.background }]}>
@@ -312,8 +233,8 @@ export default function LibraryScreen() {
       ) : libraryLayout === 'columns' ? (
         <LibraryColumns folders={sortedFolders} notes={sortedNotes} selection={selection} onSelect={setSelection}
           onOpenNote={note => openNote(note.id)} onNoteMenu={note => setAction({ kind: 'noteMenu', note })}
-          onFolderMenu={folder => setAction({ kind: 'folderMenu', folder })} />
-      ) : sortedFolders.length === 0 && rootNotes.length === 0 ? (
+          onFolderMenu={folderActions.open} />
+      ) : rootFolders.length === 0 && rootNotes.length === 0 ? (
         <EmptyState
           title={t.library.emptyTitle}
           subtitle={t.library.emptySubtitle}
@@ -324,20 +245,20 @@ export default function LibraryScreen() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
         >
-          {sortedFolders.length > 0 ? (
+          {rootFolders.length > 0 ? (
             <LibrarySection title={t.library.foldersSection}>
               <View style={styles.list}>
-                {sortedFolders.map((folder) => (
+                {rootFolders.map((folder) => (
                   <FolderCard
                     key={folder.id}
                     folder={folder}
-                    noteCount={noteCountByFolder.get(folder.id) ?? 0}
+                    contents={contentCounts.get(folder.id)}
                     onPress={() => openFolder(folder.id)}
                     onLongPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      setAction({ kind: 'folderMenu', folder });
+                      folderActions.open(folder);
                     }}
-                    onMenuPress={() => setAction({ kind: 'folderMenu', folder })}
+                    onMenuPress={() => folderActions.open(folder)}
                   />
                 ))}
               </View>
@@ -345,7 +266,7 @@ export default function LibraryScreen() {
           ) : null}
 
           {rootNotes.length > 0 ? (
-            <LibrarySection title={sortedFolders.length > 0 ? t.library.notesSection : ''}>
+            <LibrarySection title={rootFolders.length > 0 ? t.library.notesSection : ''}>
               <View style={styles.list}>
                 {rootNotes.map((note) => (
                   <NoteCard
@@ -407,13 +328,13 @@ export default function LibraryScreen() {
             onPress: () => setAction({ kind: 'createNoteBackground' }),
           },
           {
-            key: 'import', label: 'Import PDF, photo, text or Markdown', afterDismiss: true,
+            key: 'import', label: t.library.importDocument, afterDismiss: true,
             onPress: () => void handleCreateNote('pdf', '', 'standard'),
           },
           {
             key: 'folder',
             label: t.library.newFolder,
-            onPress: handleCreateFolder,
+            onPress: () => folderActions.startCreateFolder(selectedFolderId),
           },
         ]}
         onClose={() => setAction(null)}
@@ -450,7 +371,7 @@ export default function LibraryScreen() {
                 {
                   key: 'move',
                   label: t.library.moveToFolder,
-                  onPress: () => setAction({ kind: 'moveNote', note: action.note }),
+                  onPress: () => folderActions.startMoveNote(action.note),
                 },
                 {
                   key: 'delete', afterDismiss: true,
@@ -464,39 +385,6 @@ export default function LibraryScreen() {
         onClose={() => setAction(null)}
       />
 
-      <ItemActionsMenu
-        visible={action?.kind === 'folderMenu'}
-        title={action?.kind === 'folderMenu' ? action.folder.name : undefined}
-        actions={
-          action?.kind === 'folderMenu'
-            ? [
-                {
-                  key: 'rename',
-                  label: t.common.rename,
-                  onPress: () =>
-                    setAction({ kind: 'renameFolder', folder: action.folder }),
-                },
-                {
-                  key: 'orphan',
-                  label: t.library.deleteKeepNotesLabel,
-                  destructive: true,
-                  onPress: () => confirmDeleteFolderKeepNotes(action.folder),
-                },
-                {
-                  key: 'deleteNotes',
-                  label: t.library.deleteFolderAndNotesLabel,
-                  destructive: true,
-                  onPress: () =>
-                    confirmDeleteFolderAndNotes(
-                      action.folder,
-                      noteCountByFolder.get(action.folder.id) ?? 0,
-                    ),
-                },
-              ]
-            : []
-        }
-        onClose={() => setAction(null)}
-      />
 
       <RenameDialog
         visible={action?.kind === 'renameNote'}
@@ -513,52 +401,9 @@ export default function LibraryScreen() {
         }}
       />
 
-      <RenameDialog
-        visible={action?.kind === 'renameFolder'}
-        title={t.library.renameFolderTitle}
-        initialValue={action?.kind === 'renameFolder' ? action.folder.name : ''}
-        placeholder={t.library.folderNamePlaceholder}
-        onCancel={() => setAction(null)}
-        onConfirm={async (value) => {
-          if (action?.kind === 'renameFolder') {
-            await renameFolder(action.folder.id, value);
-            await refresh();
-          }
-          setAction(null);
-        }}
-      />
 
-      <RenameDialog
-        visible={action?.kind === 'createFolder'}
-        title={t.library.newFolderTitle}
-        initialValue=""
-        placeholder={t.library.folderNamePlaceholder}
-        confirmLabel={t.common.create}
-        onCancel={() => setAction(null)}
-        onConfirm={async (value) => {
-          if (!value.trim()) {
-            setAction(null);
-            return;
-          }
-          await createFolder(value);
-          await refresh();
-          setAction(null);
-        }}
-      />
+      {folderActions.element}
 
-      <FolderPickerSheet
-        visible={action?.kind === 'moveNote'}
-        folders={sortedFolders}
-        currentFolderId={action?.kind === 'moveNote' ? action.note.folderId : null}
-        allowMoveToRoot
-        onPick={async (folderId) => {
-          if (action?.kind === 'moveNote') {
-            await moveNote(action.note.id, folderId);
-            await refresh();
-          }
-        }}
-        onClose={() => setAction(null)}
-      />
     </SafeAreaView>
   );
 }
