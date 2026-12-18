@@ -16,6 +16,12 @@ const ORIENTATIONS = ['portrait', 'portrait-upside-down', 'landscape', 'landscap
  * Jumps to a page by number, by scrubbing, or to the first or last page.
  * `onScrub` previews pages while dragging without closing the popover.
  * Mounted only while open, so each opening starts with an empty entry.
+ *
+ * The page field is uncontrolled: a controlled `value` lets a stale JS commit
+ * overwrite digits typed while the JS thread is busy (a large note loading),
+ * so the field would show one page while the user typed another. `draft`
+ * mirrors the native text for validation only and is never written back.
+ * Validation uses the live `pageCount`, so pages added while open count.
  */
 export function GoToPagePopover({ anchor, currentPage, pageCount, onJump, onScrub, onClose }: {
   anchor: PopoverAnchor; currentPage: number; pageCount: number;
@@ -29,7 +35,10 @@ export function GoToPagePopover({ anchor, currentPage, pageCount, onJump, onScru
   const cardWidth = Math.min(CARD_WIDTH, screenWidth - spacing.lg * 2);
   const left = Math.max(spacing.lg, Math.min(screenWidth - cardWidth - spacing.lg, anchor.x + anchor.width / 2 - cardWidth / 2));
   const jump = (pageIndex: number) => { onClose(); onJump(pageIndex); };
-  const submit = () => { if (target !== null) jump(target); };
+  const submitText = (text: string) => {
+    const page = parsePageNumber(text, pageCount);
+    if (page !== null) jump(page);
+  };
   const atFirst = currentPage <= 0;
   const atLast = currentPage >= pageCount - 1;
 
@@ -42,14 +51,14 @@ export function GoToPagePopover({ anchor, currentPage, pageCount, onJump, onScru
     }]}>
       <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>{t.pageNav.goToPage}</Text>
       <View style={styles.entryRow}>
-        <TextInput testID="go-to-page-input" accessibilityLabel={t.pageNav.pageNumber} value={draft}
-          onChangeText={value => setDraft(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" returnKeyType="go"
+        <TextInput testID="go-to-page-input" accessibilityLabel={t.pageNav.pageNumber}
+          onChangeText={setDraft} keyboardType="number-pad" returnKeyType="go" submitBehavior="submit"
           placeholder={`${currentPage + 1}`} placeholderTextColor={theme.colors.textTertiary}
-          maxLength={String(pageCount).length} onSubmitEditing={submit} autoFocus={false}
+          maxLength={String(pageCount).length} onSubmitEditing={event => submitText(event.nativeEvent.text)} autoFocus={false}
           style={[styles.input, { color: theme.colors.text, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface }]} />
         <Text style={[styles.of, { color: theme.colors.textSecondary }]}>{t.pageNav.ofCount(pageCount)}</Text>
         <Pressable testID="go-to-page-submit" accessibilityRole="button" accessibilityLabel={t.pageNav.go}
-          accessibilityState={{ disabled: target === null }} disabled={target === null} onPress={submit}
+          accessibilityState={{ disabled: target === null }} disabled={target === null} onPress={() => submitText(draft)}
           style={({ pressed }) => [styles.go, { backgroundColor: theme.colors.accent, opacity: target === null ? 0.4 : pressed ? 0.7 : 1 }]}>
           <Text style={styles.goText}>{t.pageNav.go}</Text>
         </Pressable>

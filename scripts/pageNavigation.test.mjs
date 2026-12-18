@@ -9,9 +9,15 @@ test('typed page numbers map to zero-based indexes within the note', () => {
 });
 
 test('out-of-range and malformed page numbers are rejected', () => {
-  for (const value of ['', '0', '13', '-2', '3.5', 'abc', '1e3', '99999999999999999999']) {
+  for (const value of ['', ' ', '0', '00', '13', '500', '-2', '+5', '3.5', 'abc', '5a', '1e3', '0x5', '\u0665', '99999999999999999999']) {
     assert.equal(parsePageNumber(value, 12), null, value);
   }
+});
+
+test('the page limit follows the live page count, including pages added later', () => {
+  assert.equal(parsePageNumber('101', 100), null);
+  assert.equal(parsePageNumber('101', 101), 100);
+  assert.equal(parsePageNumber('1', 0), null);
 });
 
 test('scrubbing maps the track to the first through last page', () => {
