@@ -6,6 +6,10 @@ import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n';
 import { spacing } from '../../theme/spacing';
 import type { FolderMetadata, NoteMetadata } from '../../types/note';
+import { flattenFolderTree } from '../../services/folderTree';
+
+const INDENT = 14;
+const MAX_INDENT_DEPTH = 6;
 
 export type LibrarySelection = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder'; id: string };
 
@@ -23,10 +27,15 @@ export function LibraryColumns({ folders, notes, selection, onSelect, onOpenNote
     (selection.kind === 'unfiled' ? !note.folderId : selection.kind === 'folder' && note.folderId === selection.id));
   const title = selection.kind === 'all' ? t.preferences.allNotes : selection.kind === 'unfiled'
     ? t.preferences.unfiled : folders.find(folder => folder.id === selection.id)?.name ?? t.preferences.allNotes;
-  const row = (label: string, selected: boolean, press: () => void, folder?: FolderMetadata) => (
+  const tree = React.useMemo(() => flattenFolderTree(folders), [folders]);
+  const row = (label: string, selected: boolean, press: () => void, folder?: FolderMetadata, depth = 0) => (
     <Pressable onPress={press} onLongPress={folder ? () => onFolderMenu(folder) : undefined}
-      accessibilityRole="button" accessibilityState={{ selected }}
-      style={[styles.folder, { backgroundColor: selected ? theme.colors.accentMuted : 'transparent' }]}>
+      accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label}
+      testID={folder ? `sidebar-folder-${folder.name}` : undefined}
+      style={[styles.folder, {
+        backgroundColor: selected ? theme.colors.accentMuted : 'transparent',
+        paddingLeft: spacing.md + Math.min(depth, MAX_INDENT_DEPTH) * INDENT,
+      }]}>
       <Ionicons name={folder ? 'folder-outline' : 'documents-outline'} size={19}
         color={selected ? theme.colors.accent : theme.colors.textSecondary} />
       <Text numberOfLines={1} style={[styles.folderLabel, { color: selected ? theme.colors.accent : theme.colors.text }]}>{label}</Text>
@@ -38,14 +47,14 @@ export function LibraryColumns({ folders, notes, selection, onSelect, onOpenNote
   );
   return <View style={styles.columns}>
     <View style={[styles.sidebar, { borderRightColor: theme.colors.divider }]}>
-      <FlatList data={folders} keyExtractor={folder => folder.id}
+      <FlatList data={tree} keyExtractor={item => item.folder.id}
         ListHeaderComponent={<>
           <Text style={[styles.section, { color: theme.colors.textSecondary }]}>{t.library.foldersSection}</Text>
           {row(t.preferences.allNotes, selection.kind === 'all', () => onSelect({ kind: 'all' }))}
           {row(t.preferences.unfiled, selection.kind === 'unfiled', () => onSelect({ kind: 'unfiled' }))}
         </>}
-        renderItem={({ item }) => row(item.name, selection.kind === 'folder' && selection.id === item.id,
-          () => onSelect({ kind: 'folder', id: item.id }), item)} />
+        renderItem={({ item }) => row(item.folder.name, selection.kind === 'folder' && selection.id === item.folder.id,
+          () => onSelect({ kind: 'folder', id: item.folder.id }), item.folder, item.depth)} />
     </View>
     <View style={styles.notes}>
       <Text style={[styles.section, { color: theme.colors.textSecondary }]} numberOfLines={1}>{title}</Text>

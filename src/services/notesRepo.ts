@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { createPromiseQueue } from '../utils/promiseQueue';
 import { catalogStore } from './catalogEnv';
 import { pruneTombstones } from './catalogStore';
+import { withNoteMoved } from './folderTree';
 import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBodyStorage';
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
@@ -167,8 +168,10 @@ async function saveNoteBodyLocked(
   return { ok: true, metadata: meta };
 }
 
+/** Moves a note into a live folder or the root. Throws FolderHierarchyError if the folder is gone. */
 export async function moveNote(id: string, folderId: string | null): Promise<NoteMetadata | null> {
-  return updateMetadata(id, { folderId });
+  const next = await catalogStore.mutate((catalog) => withNoteMoved(catalog, id, folderId, new Date().toISOString()));
+  return next.notes.find((n) => n.id === id && !n.trashedAt) ?? null;
 }
 
 export async function renameNote(id: string, title: string): Promise<NoteMetadata | null> {

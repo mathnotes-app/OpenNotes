@@ -47,12 +47,9 @@ import {
   renameNote,
 } from '../src/services/notesRepo';
 import { createPdfNoteFromPicker } from '../src/services/pdfImportService';
-import {
-  createFolder,
-  deleteFolder,
-  listFolders,
-  renameFolder,
-} from '../src/services/foldersRepo';
+import { createFolder, listFolders } from '../src/services/foldersRepo';
+import { directContentCounts } from '../src/services/folderTree';
+import { hierarchyErrorMessage, useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
 
@@ -64,9 +61,7 @@ type Action =
   | { kind: 'createNoteBackground' }
   | { kind: 'presets'; note: NoteMetadata }
   | { kind: 'noteMenu'; note: NoteMetadata }
-  | { kind: 'folderMenu'; folder: FolderMetadata }
   | { kind: 'renameNote'; note: NoteMetadata }
-  | { kind: 'renameFolder'; folder: FolderMetadata }
   | { kind: 'createFolder' }
   | { kind: 'moveNote'; note: NoteMetadata };
 
@@ -136,17 +131,14 @@ export default function LibraryScreen() {
     if (selection.kind === 'folder' && !loading && !folders.some(folder => folder.id === selection.id))
       setSelection({ kind: 'all' });
   }, [folders, loading, selection]);
-  const noteCountByFolder = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const n of notes) {
-      if (n.folderId) map.set(n.folderId, (map.get(n.folderId) ?? 0) + 1);
-    }
-    return map;
-  }, [notes]);
+  const contentCounts = useMemo(() => directContentCounts(folders, notes), [folders, notes]);
   const sortedFolders = useMemo(
     () => [...folders].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
     [folders],
   );
+  const rootFolders = useMemo(() => sortedFolders.filter((f) => f.parentId === null), [sortedFolders]);
+  const folderActions = useFolderActions({ folders, notes, refresh });
+  const selectedFolderId = libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null;
 
   const openNote = useCallback(
     (id: string) => {
@@ -171,7 +163,7 @@ export default function LibraryScreen() {
     try {
       if (backgroundType !== 'pdf') {
         const meta = await createNote({
-          folderId: libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null,
+          folderId: selectedFolderId,
           backgroundType,
           lineSpacing,
           title: title.trim() || undefined,
@@ -180,7 +172,7 @@ export default function LibraryScreen() {
         return;
       }
 
-      const meta = await createPdfNoteFromPicker({ folderId: libraryLayout === 'columns' && selection.kind === 'folder' ? selection.id : null, title });
+      const meta = await createPdfNoteFromPicker({ folderId: selectedFolderId, title });
       if (meta) {
         openNote(meta.id);
       }
@@ -190,7 +182,7 @@ export default function LibraryScreen() {
     } finally {
       creatingNoteRef.current = false;
     }
-  }, [openNote, libraryLayout, selection]);
+  }, [openNote, selectedFolderId]);
 
   const handleCreateFolder = useCallback(() => {
     setAction({ kind: 'createFolder' });
@@ -219,51 +211,6 @@ export default function LibraryScreen() {
     );
   }, [refresh]);
 
-  const confirmDeleteFolderKeepNotes = useCallback((folder: FolderMetadata) => {
-    Alert.alert(
-      t.library.deleteFolderTitle,
-      t.library.deleteFolderMessage(folder.name),
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.library.deleteFolderLabel,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteFolder(folder.id, 'orphan-notes');
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete folder failed', error);
-              Alert.alert(t.library.couldNotDeleteFolder, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
-
-  const confirmDeleteFolderAndNotes = useCallback((folder: FolderMetadata, noteCount: number) => {
-    Alert.alert(
-      t.library.deleteFolderAndNotesTitle,
-      folder.name + " and " + t.library.noteCount(noteCount) + " will move to Trash.",
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.library.deleteAllLabel,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteFolder(folder.id, 'delete-notes');
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete folder notes failed', error);
-              Alert.alert(t.library.couldNotDeleteFolder, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.colors.background }]}>
@@ -301,8 +248,8 @@ export default function LibraryScreen() {
       ) : libraryLayout === 'columns' ? (
         <LibraryColumns folders={sortedFolders} notes={sortedNotes} selection={selection} onSelect={setSelection}
           onOpenNote={note => openNote(note.id)} onNoteMenu={note => setAction({ kind: 'noteMenu', note })}
-          onFolderMenu={folder => setAction({ kind: 'folderMenu', folder })} />
-      ) : sortedFolders.length === 0 && rootNotes.length === 0 ? (
+          onFolderMenu={folderActions.open} />
+      ) : rootFolders.length === 0 && rootNotes.length === 0 ? (
         <EmptyState
           title={t.library.emptyTitle}
           subtitle={t.library.emptySubtitle}
@@ -313,20 +260,21 @@ export default function LibraryScreen() {
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
         >
-          {sortedFolders.length > 0 ? (
+          {rootFolders.length > 0 ? (
             <LibrarySection title={t.library.foldersSection}>
               <View style={styles.list}>
-                {sortedFolders.map((folder) => (
+                {rootFolders.map((folder) => (
                   <FolderCard
                     key={folder.id}
                     folder={folder}
-                    noteCount={noteCountByFolder.get(folder.id) ?? 0}
+                    noteCount={contentCounts.get(folder.id)?.notes ?? 0}
+                    folderCount={contentCounts.get(folder.id)?.folders ?? 0}
                     onPress={() => openFolder(folder.id)}
                     onLongPress={() => {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      setAction({ kind: 'folderMenu', folder });
+                      folderActions.open(folder);
                     }}
-                    onMenuPress={() => setAction({ kind: 'folderMenu', folder })}
+                    onMenuPress={() => folderActions.open(folder)}
                   />
                 ))}
               </View>
@@ -334,7 +282,7 @@ export default function LibraryScreen() {
           ) : null}
 
           {rootNotes.length > 0 ? (
-            <LibrarySection title={sortedFolders.length > 0 ? t.library.notesSection : ''}>
+            <LibrarySection title={rootFolders.length > 0 ? t.library.notesSection : ''}>
               <View style={styles.list}>
                 {rootNotes.map((note) => (
                   <NoteCard
@@ -453,39 +401,6 @@ export default function LibraryScreen() {
         onClose={() => setAction(null)}
       />
 
-      <ItemActionsMenu
-        visible={action?.kind === 'folderMenu'}
-        title={action?.kind === 'folderMenu' ? action.folder.name : undefined}
-        actions={
-          action?.kind === 'folderMenu'
-            ? [
-                {
-                  key: 'rename',
-                  label: t.common.rename,
-                  onPress: () =>
-                    setAction({ kind: 'renameFolder', folder: action.folder }),
-                },
-                {
-                  key: 'orphan',
-                  label: t.library.deleteKeepNotesLabel,
-                  destructive: true,
-                  onPress: () => confirmDeleteFolderKeepNotes(action.folder),
-                },
-                {
-                  key: 'deleteNotes',
-                  label: t.library.deleteFolderAndNotesLabel,
-                  destructive: true,
-                  onPress: () =>
-                    confirmDeleteFolderAndNotes(
-                      action.folder,
-                      noteCountByFolder.get(action.folder.id) ?? 0,
-                    ),
-                },
-              ]
-            : []
-        }
-        onClose={() => setAction(null)}
-      />
 
       <RenameDialog
         visible={action?.kind === 'renameNote'}
@@ -502,20 +417,6 @@ export default function LibraryScreen() {
         }}
       />
 
-      <RenameDialog
-        visible={action?.kind === 'renameFolder'}
-        title={t.library.renameFolderTitle}
-        initialValue={action?.kind === 'renameFolder' ? action.folder.name : ''}
-        placeholder={t.library.folderNamePlaceholder}
-        onCancel={() => setAction(null)}
-        onConfirm={async (value) => {
-          if (action?.kind === 'renameFolder') {
-            await renameFolder(action.folder.id, value);
-            await refresh();
-          }
-          setAction(null);
-        }}
-      />
 
       <RenameDialog
         visible={action?.kind === 'createFolder'}
@@ -529,21 +430,31 @@ export default function LibraryScreen() {
             setAction(null);
             return;
           }
-          await createFolder(value);
-          await refresh();
+          try {
+            await createFolder(value, selectedFolderId);
+            await refresh();
+          } catch (error) {
+            if (__DEV__) console.warn('[LibraryScreen] create folder failed', error);
+            Alert.alert(t.library.couldNotCreateFolder, hierarchyErrorMessage(error));
+          }
           setAction(null);
         }}
       />
+
+      {folderActions.element}
 
       <FolderPickerSheet
         visible={action?.kind === 'moveNote'}
         folders={sortedFolders}
         currentFolderId={action?.kind === 'moveNote' ? action.note.folderId : null}
-        allowMoveToRoot
         onPick={async (folderId) => {
-          if (action?.kind === 'moveNote') {
+          if (action?.kind !== 'moveNote') return;
+          try {
             await moveNote(action.note.id, folderId);
             await refresh();
+          } catch (error) {
+            if (__DEV__) console.warn('[LibraryScreen] move note failed', error);
+            Alert.alert(t.library.couldNotMove, hierarchyErrorMessage(error));
           }
         }}
         onClose={() => setAction(null)}
