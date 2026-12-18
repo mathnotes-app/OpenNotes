@@ -167,6 +167,14 @@ export const ru: Strings = {
     returnToPenDetail: "Возвращаться к ручке после каждого стирания.",
     size: "Размер",
   },
+  writing: {
+    smoothing: "Сглаживание почерка",
+    smoothingDetail: "Выравнивает дрожащие линии при письме. Чем выше уровень, тем сильнее сглаживание.",
+    smoothingLevels: { off: "Выкл.", low: "Слабое", medium: "Среднее", high: "Сильное" },
+    pageLayout: "Расположение страниц",
+    pageLayoutDetail: "Прокручивайте страницы или листайте их вбок по одной.",
+    pageDirections: { vertical: "Прокрутка", horizontal: "Листание" },
+  },
   mathNotes: {
     title: "Откройте MathNotes",
     description: "Преобразуйте рукописные уравнения в LaTeX. Есть платные тарифы по желанию.",

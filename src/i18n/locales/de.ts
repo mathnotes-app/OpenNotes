@@ -156,6 +156,14 @@ export const de: Strings = {
     returnToPenDetail: "Nach jedem Radierstrich zum Stift zurückkehren.",
     size: "Größe",
   },
+  writing: {
+    smoothing: "Handschrift glätten",
+    smoothingDetail: "Beruhigt zittrige Linien beim Schreiben. Höhere Stufen glätten stärker.",
+    smoothingLevels: { off: "Aus", low: "Niedrig", medium: "Mittel", high: "Hoch" },
+    pageLayout: "Seitenlayout",
+    pageLayoutDetail: "Durch die Seiten scrollen oder seitlich Seite für Seite wischen.",
+    pageDirections: { vertical: "Scrollen", horizontal: "Wischen" },
+  },
   mathNotes: {
     title: "MathNotes entdecken",
     description: "Wandle handgeschriebene Gleichungen in LaTeX um. Optionale kostenpflichtige Tarife.",

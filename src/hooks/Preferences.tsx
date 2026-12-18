@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAYOUT_VERSION, resolveLibraryLayout, type LibraryLayout } from '../utils/libraryLayoutPreference';
 import { isDefaultPaper, type DefaultPaper } from '../utils/defaultPaper';
+import type { InkPageDirection, InkSmoothingLevel } from '@mathnotes/mobile-ink';
+import { DEFAULT_PAGE_DIRECTION, DEFAULT_SMOOTHING, parsePageDirection, parseSmoothingLevel } from '../utils/inkPreferences';
 
 export type Appearance = 'system' | 'light' | 'dark';
 export type { LibraryLayout } from '../utils/libraryLayoutPreference';
@@ -14,6 +16,8 @@ type Preferences = {
   keepScreenAwake: boolean;
   confirmTrash: boolean;
   defaultPaper: DefaultPaper;
+  smoothing: InkSmoothingLevel;
+  pageDirection: InkPageDirection;
 };
 type PreferencesContextValue = Preferences & {
   setAppearance: (value: Appearance) => void;
@@ -23,12 +27,15 @@ type PreferencesContextValue = Preferences & {
   setKeepScreenAwake: (value: boolean) => void;
   setConfirmTrash: (value: boolean) => void;
   setDefaultPaper: (value: DefaultPaper) => void;
+  setSmoothing: (value: InkSmoothingLevel) => void;
+  setPageDirection: (value: InkPageDirection) => void;
 };
 
 const KEY = '@opennotes:preferences';
 const defaults: Preferences = {
   appearance: 'system', returnToPen: false, libraryLayout: 'columns', holdToShape: true,
   keepScreenAwake: false, confirmTrash: true, defaultPaper: 'ask',
+  smoothing: DEFAULT_SMOOTHING, pageDirection: DEFAULT_PAGE_DIRECTION,
 };
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 // Stored values are only applied when they pass their key's check, so a
@@ -40,11 +47,13 @@ const validators: { [K in Exclude<keyof Preferences, 'libraryLayout'>]: (value: 
   keepScreenAwake: isBoolean,
   confirmTrash: isBoolean,
   defaultPaper: isDefaultPaper,
+  smoothing: (value): value is InkSmoothingLevel => parseSmoothingLevel(value) !== null,
+  pageDirection: (value): value is InkPageDirection => parsePageDirection(value) !== null,
 };
 const noop = () => {};
 const Context = createContext<PreferencesContextValue>({
   ...defaults, setAppearance: noop, setReturnToPen: noop, setLibraryLayout: noop, setHoldToShape: noop,
-  setKeepScreenAwake: noop, setConfirmTrash: noop, setDefaultPaper: noop,
+  setKeepScreenAwake: noop, setConfirmTrash: noop, setDefaultPaper: noop, setSmoothing: noop, setPageDirection: noop,
 });
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -106,6 +115,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setKeepScreenAwake: next => update('keepScreenAwake', next),
     setConfirmTrash: next => update('confirmTrash', next),
     setDefaultPaper: next => update('defaultPaper', next),
+    setSmoothing: next => update('smoothing', next),
+    setPageDirection: next => update('pageDirection', next),
   }), [preferences, update]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

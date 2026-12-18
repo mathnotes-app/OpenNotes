@@ -156,6 +156,14 @@ export const ja: Strings = {
     returnToPenDetail: "消す操作のたびにペンに戻します。",
     size: "サイズ",
   },
+  writing: {
+    smoothing: "手書きの補正",
+    smoothingDetail: "書くときに線のぶれを抑えます。レベルが高いほど滑らかになります。",
+    smoothingLevels: { off: "オフ", low: "低", medium: "中", high: "高" },
+    pageLayout: "ページの表示",
+    pageLayoutDetail: "ページを縦にスクロールするか、横にスワイプして1ページずつめくります。",
+    pageDirections: { vertical: "スクロール", horizontal: "スワイプ" },
+  },
   mathNotes: {
     title: "MathNotes を見る",
     description: "手書きの数式をLaTeXに変換。オプションの有料プランあり。",

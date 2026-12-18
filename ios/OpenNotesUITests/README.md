@@ -3,7 +3,9 @@
 These XCTest tests drive the Release app in an iPad simulator. They do not need
 Device Hub or a browser. `NotebookInteractionUITests` checks tools, the page
 panel, dense-page zoom at 2× and 5×, long scrolling, and navigation between large and small notes. Its performance cases
-record app CPU, memory, and available hitch metrics. XCTest gesture synthesis
+record app CPU, memory, and available hitch metrics. `PageSwipeUITests` switches
+Settings to swipe paging, turns pages, writes and erases on page 2 across a
+relaunch, and checks finger double-tap zoom in and back to fit. XCTest gesture synthesis
 and idle waits are included; elapsed test time is not tap response latency.
 
 `NativeCanvasAudit.useRunLoopQuiescence()` changes only the test runner's
