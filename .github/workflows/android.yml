@@ -138,6 +138,7 @@ jobs:
             input: stylus
     env:
       MAESTRO_VERSION: 1.41.0
+      MAESTRO_CLI_NO_ANALYTICS: 1
       MAESTRO_SHA256: 0b87a2eed8c1594fe572c5f29d6d64af389f4b7231ddde714179bbcb05f0fe0c
     steps:
       - name: Checkout

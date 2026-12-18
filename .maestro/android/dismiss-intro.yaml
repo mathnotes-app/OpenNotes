@@ -7,6 +7,11 @@ appId: com.builderpro.opennotes
     optional: true
 - runFlow:
     when:
+      visible: .*isn't responding.*
+    commands:
+      - tapOn: Wait
+- runFlow:
+    when:
       visible: Skip introduction
     commands:
       - tapOn: Skip introduction
