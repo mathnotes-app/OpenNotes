@@ -1105,6 +1105,16 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       containerWidth: store.getSnapshot()?.containerWidth ?? viewportWidth}),
     [pagesForOverlay, selection, store, viewportWidth]);
 
+  // Hiding annotations is view-only: nothing is saved, and selections or tool
+  // popovers that would act on hidden content are dismissed.
+  // Called before the early returns below so the hook order never changes.
+  const annotationsHidden = useAnnotationsHidden(id, !!metadata?.pdfUri);
+  useEffect(() => {
+    if (!annotationsHidden) return;
+    setSelection(null);
+    setToolPopover(null);
+  }, [annotationsHidden]);
+
   if (!id) {
     return (
       <View style={[styles.flex, { backgroundColor: theme.colors.background }]} />
@@ -1158,15 +1168,6 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       </View>
     );
   }
-
-  // Hiding annotations is view-only: nothing is saved, and selections or tool
-  // popovers that would act on hidden content are dismissed.
-  const annotationsHidden = useAnnotationsHidden(id, !!metadata?.pdfUri);
-  useEffect(() => {
-    if (!annotationsHidden) return;
-    setSelection(null);
-    setToolPopover(null);
-  }, [annotationsHidden]);
 
   if (loading) {
     return (
