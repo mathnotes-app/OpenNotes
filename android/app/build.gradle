@@ -91,27 +91,28 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
  */
 def loadUploadSigning() {
     def env = System.getenv()
+    def values
+    def source
+    File baseDir = null
     if (env['OPENNOTES_UPLOAD_STORE_FILE']) {
-        def required = ['OPENNOTES_UPLOAD_STORE_PASSWORD', 'OPENNOTES_UPLOAD_KEY_ALIAS', 'OPENNOTES_UPLOAD_KEY_PASSWORD']
-        def missing = required.findAll { !env[it] }
-        if (!missing.isEmpty()) throw new GradleException("Upload signing is incomplete; missing ${missing.join(', ')}")
-        def store = new File(env['OPENNOTES_UPLOAD_STORE_FILE'])
-        if (!store.isFile()) throw new GradleException("Upload keystore not found at ${store}")
-        return [storeFile: store, storePassword: env['OPENNOTES_UPLOAD_STORE_PASSWORD'],
-                keyAlias: env['OPENNOTES_UPLOAD_KEY_ALIAS'], keyPassword: env['OPENNOTES_UPLOAD_KEY_PASSWORD']]
+        source = 'OPENNOTES_UPLOAD_* environment variables'
+        values = [storeFile: env['OPENNOTES_UPLOAD_STORE_FILE'], storePassword: env['OPENNOTES_UPLOAD_STORE_PASSWORD'],
+                  keyAlias: env['OPENNOTES_UPLOAD_KEY_ALIAS'], keyPassword: env['OPENNOTES_UPLOAD_KEY_PASSWORD']]
+    } else {
+        def propertiesFile = new File(env['OPENNOTES_KEYSTORE_PROPERTIES'] ?: "${System.getProperty('user.home')}/.opennotes-android/keystore.properties")
+        if (!propertiesFile.isFile()) return null
+        def props = new Properties()
+        propertiesFile.withInputStream { props.load(it) }
+        source = propertiesFile.toString()
+        baseDir = propertiesFile.parentFile
+        values = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].collectEntries { [(it): props.getProperty(it)] }
     }
-    def propertiesPath = env['OPENNOTES_KEYSTORE_PROPERTIES'] ?: "${System.getProperty('user.home')}/.opennotes-android/keystore.properties"
-    def propertiesFile = new File(propertiesPath)
-    if (!propertiesFile.isFile()) return null
-    def props = new Properties()
-    propertiesFile.withInputStream { props.load(it) }
-    def missing = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !props.getProperty(it) }
-    if (!missing.isEmpty()) throw new GradleException("${propertiesFile} is missing ${missing.join(', ')}")
-    def store = new File(props.getProperty('storeFile'))
-    if (!store.isAbsolute()) store = new File(propertiesFile.parentFile, props.getProperty('storeFile'))
+    def missing = values.findAll { !it.value }.keySet()
+    if (!missing.isEmpty()) throw new GradleException("Upload signing from ${source} is missing ${missing.join(', ')}")
+    def store = new File(values.storeFile)
+    if (!store.isAbsolute() && baseDir != null) store = new File(baseDir, values.storeFile)
     if (!store.isFile()) throw new GradleException("Upload keystore not found at ${store}")
-    return [storeFile: store, storePassword: props.getProperty('storePassword'),
-            keyAlias: props.getProperty('keyAlias'), keyPassword: props.getProperty('keyPassword')]
+    return values + [storeFile: store]
 }
 def uploadSigning = loadUploadSigning()
 def allowDebugReleaseSigning = (findProperty('opennotesAllowDebugSigning') ?: 'false').toBoolean()

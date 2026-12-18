@@ -17,7 +17,6 @@ import {
   BackHandler,
   Keyboard,
   Linking,
-  NativeModules,
   KeyboardAvoidingView,
   Platform,
   PixelRatio,
@@ -69,6 +68,7 @@ import {
   setNoteLineSpacing,
 } from '../../src/services/notesRepo';
 import { createEmptyNotebookData } from '../../src/services/noteBodyStorage';
+import { androidHasStylus } from '../../src/services/inputDevicesModule';
 import {
   pickFromCamera,
   pickFromLibrary,
@@ -147,9 +147,6 @@ function mergePreviewIntoPage(
     previewDataSignature: preview.previewDataSignature,
   };
 }
-
-const androidHasStylus = Platform.OS === 'android' &&
-  (NativeModules.InputDevicesModule as { hasStylus?: boolean } | undefined)?.hasStylus === true;
 
 function defaultFingerDrawingForViewport(width: number, height: number): boolean {
   // Many Android tablets ship without a pen; stylus-only by default there

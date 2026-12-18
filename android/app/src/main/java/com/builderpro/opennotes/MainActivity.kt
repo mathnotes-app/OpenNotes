@@ -41,9 +41,6 @@ class MainActivity : ReactActivity() {
       @Suppress("DEPRECATION")
       intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
     } ?: return
-    // Only provider-backed documents: a file:// stream would make OpenNotes read
-    // a path with its own privileges on behalf of the sending app.
-    if (stream.scheme != "content") return
     intent.setDataAndType(stream, intent.type ?: "application/pdf")
   }
 

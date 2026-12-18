@@ -15,6 +15,8 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  ANDROID_API: 36
+  BUILD_TOOLS: 36.0.0
   NDK_VERSION: 27.1.12297006
 
 jobs:
@@ -50,7 +52,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION" "cmake;3.22.1" > /dev/null
+            "platforms;android-$ANDROID_API" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" "cmake;3.22.1" > /dev/null
 
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
@@ -70,7 +72,6 @@ jobs:
             # The debug keystore is never committed; create the standard one.
             keytool -genkeypair -v -keystore android/app/debug.keystore -storepass android -keypass android \
               -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null
-            echo "gradle_flags=-PopennotesAllowDebugSigning=true" >> "$GITHUB_OUTPUT"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -82,28 +83,41 @@ jobs:
             echo "OPENNOTES_UPLOAD_KEY_ALIAS=$UPLOAD_KEY_ALIAS"
             echo "OPENNOTES_UPLOAD_KEY_PASSWORD=$UPLOAD_KEYSTORE_PASSWORD"
           } >> "$GITHUB_ENV"
-          echo "gradle_flags=" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Build release AAB and APK
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease ${{ steps.signing.outputs.gradle_flags }}
+        run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease ${{ steps.signing.outputs.signed != 'true' && '-PopennotesAllowDebugSigning=true' || '' }}
 
       - name: Verify release packages
         run: |
           python3 scripts/android/verify-release.py \
             --apk android/app/build/outputs/apk/release/app-release.apk \
             --aab android/app/build/outputs/bundle/release/app-release.aab \
-            --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" \
-            --target-sdk 36
+            --aapt2 "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" \
+            --target-sdk "$ANDROID_API"
 
-      - name: Upload release artifacts
+      - name: Record signing state
+        run: |
+          if [ "${{ steps.signing.outputs.signed }}" = true ]; then
+            echo "Release packages are signed with the upload key." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Release packages are DEBUG-signed (no upload key secret). Re-sign the AAB before uploading; see fastlane/android/README.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: opennotes-android-release${{ steps.signing.outputs.signed == 'true' && '-signed' || '-debug-signed' }}
-          path: |
-            android/app/build/outputs/bundle/release/app-release.aab
-            android/app/build/outputs/apk/release/app-release.apk
+          name: opennotes-android-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: opennotes-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -150,8 +164,7 @@ jobs:
       - name: Download release APK
         uses: actions/download-artifact@v4
         with:
-          pattern: opennotes-android-release*
-          merge-multiple: true
+          name: opennotes-android-apk
           path: release
 
       - name: Run smoke test
@@ -165,7 +178,7 @@ jobs:
           disk-size: 6G
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: bash scripts/android/smoke-test.sh release/apk/release/app-release.apk ${{ matrix.input }} smoke-output/${{ matrix.device }}
+          script: bash scripts/android/smoke-test.sh release/app-release.apk ${{ matrix.input }} smoke-output/${{ matrix.device }}
 
       - name: Upload smoke results
         if: always()

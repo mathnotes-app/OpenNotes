@@ -16,24 +16,21 @@ MIN_INK_PIXELS=1500
 mkdir -p "$OUT"
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
-flow() { maestro test --format junit --output "$OUT/maestro-$1.xml" "$FLOWS/$1.yaml"; }
+flow() { maestro test --format junit --output "$OUT/maestro-$1.xml" "${@:2}" "$FLOWS/$1.yaml"; }
 fail() { echo "SMOKE FAILURE: $*" >&2; exit 1; }
+# Ink pixels a screenshot gained over the blank note.
+ink() { python3 "$ROOT/scripts/android/ink-pixels.py" "$OUT/blank.png" "$OUT/$1.png"; }
 
 finish() {
   adb logcat -d > "$OUT/logcat.txt" || true
-  if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" && grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PACKAGE"; then
-    echo "SMOKE FAILURE: the app crashed (see logcat.txt)" >&2
-    exit 1
+  if grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PACKAGE"; then
+    fail "the app crashed (see logcat.txt)"
   fi
 }
 trap finish EXIT
 
 draw_strokes() {
-  # Size of the current (rotated) display, read from the blank screenshot.
-  local size
-  size=$(python3 -c 'import sys; from PIL import Image; print("%d %d" % Image.open(sys.argv[1]).size)' "$OUT/blank.png")
-  # shellcheck disable=SC2086
-  adb shell "$(python3 "$ROOT/scripts/android/gesture.py" "$1" $size)"
+  adb shell "$(python3 "$ROOT/scripts/android/gesture.py" "$1" "$OUT/blank.png")"
 }
 
 adb logcat -c
@@ -48,19 +45,16 @@ sleep 2
 
 # 2. Draw. Stylus runs stylus-only mode, so a finger cannot have drawn it.
 if [ "$INPUT" = stylus ]; then
-  flow disable-finger-drawing
-  sleep 1
-  shot blank
-  draw_strokes stylus
+  flow set-finger-drawing -e "FROM=Disable finger drawing" -e "TO=Enable finger drawing"
 else
-  flow enable-finger-drawing
-  sleep 1
-  shot blank
-  draw_strokes touchscreen
+  flow set-finger-drawing -e "FROM=Enable finger drawing" -e "TO=Disable finger drawing"
 fi
+sleep 1
+shot blank
+draw_strokes "$INPUT"
 sleep 2
 shot drawn
-DRAWN=$(python3 "$ROOT/scripts/android/ink-pixels.py" "$OUT/blank.png" "$OUT/drawn.png")
+DRAWN=$(ink drawn)
 echo "Ink pixels after drawing: $DRAWN"
 [ "$DRAWN" -ge "$MIN_INK_PIXELS" ] || fail "strokes did not render ($DRAWN ink pixels)"
 
@@ -68,7 +62,7 @@ echo "Ink pixels after drawing: $DRAWN"
 flow leave-and-relaunch
 sleep 4
 shot reopened
-REOPENED=$(python3 "$ROOT/scripts/android/ink-pixels.py" "$OUT/blank.png" "$OUT/reopened.png")
+REOPENED=$(ink reopened)
 echo "Ink pixels after relaunch: $REOPENED"
 [ $((REOPENED * 10)) -ge $((DRAWN * 6)) ] || fail "ink did not persist ($REOPENED of $DRAWN pixels)"
 
@@ -79,7 +73,7 @@ flow export-pdf
 flow import-pdf
 sleep 3
 shot imported-pdf
-PDF_INK=$(python3 "$ROOT/scripts/android/ink-pixels.py" "$OUT/blank.png" "$OUT/imported-pdf.png")
+PDF_INK=$(ink imported-pdf)
 echo "Dark pixels on the imported PDF page: $PDF_INK"
 [ "$PDF_INK" -ge "$MIN_INK_PIXELS" ] || fail "imported PDF page did not render ($PDF_INK dark pixels)"
 

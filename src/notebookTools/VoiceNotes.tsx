@@ -3,6 +3,7 @@ import { Alert, AppState, Linking, Pressable, Text, View } from 'react-native';
 import { Audio } from 'expo-av';
 import * as FS from 'expo-file-system/legacy';
 import { voiceDirectory } from './voiceStorage';
+import { t } from '../i18n';
 
 const clock = (ms: number) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 
@@ -59,8 +60,8 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
       if (name === 'record') {
         if (!(await Audio.requestPermissionsAsync()).granted) {
           Alert.alert('Microphone access needed', 'Allow microphone access in Settings to record voice notes.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: () => void Linking.openSettings().catch(report) },
+            { text: t.common.cancel, style: 'cancel' },
+            { text: t.editor.cameraSettings, onPress: () => void Linking.openSettings().catch(report) },
           ]);
           return;
         }

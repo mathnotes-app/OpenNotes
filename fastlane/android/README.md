@@ -41,8 +41,9 @@ gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD   # value of storePassword
 gh secret set ANDROID_UPLOAD_KEY_ALIAS --body opennotes-upload
 ```
 
-(The PKCS12 store uses the same password for the store and the key.) The signed
-build is the `opennotes-android-release-signed` artifact of the workflow run.
+(The PKCS12 store uses the same password for the store and the key.) The
+bundle is the `opennotes-android-aab` artifact of the workflow run; the run
+summary says whether it was signed with the upload key.
 
 ## Signing a CI build locally without the Android SDK
 

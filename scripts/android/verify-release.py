@@ -23,30 +23,25 @@ FORBIDDEN_PERMISSIONS = {
 }
 REQUIRED_PERMISSIONS = {"android.permission.RECORD_AUDIO", "android.permission.CAMERA"}
 PAGE_SIZE = 16 * 1024
+ELF_HEADER_BYTES = 64 * 1024
 
 
 def load_alignments(data: bytes) -> list[int]:
     """Returns p_align of every PT_LOAD segment of an ELF shared object."""
     if data[:4] != b"\x7fELF":
         raise ValueError("not an ELF file")
-    is64 = data[4] == 2
     endian = "<" if data[5] == 1 else ">"
-    if is64:
-        phoff, = struct.unpack_from(endian + "Q", data, 0x20)
-        phentsize, phnum = struct.unpack_from(endian + "HH", data, 0x36)
-    else:
-        phoff, = struct.unpack_from(endian + "I", data, 0x1C)
-        phentsize, phnum = struct.unpack_from(endian + "HH", data, 0x2A)
+    # ELF64 vs ELF32: word format, e_phoff, e_phentsize and p_align offsets.
+    word, phoff_at, phentsize_at, align_at = ("Q", 0x20, 0x36, 0x30) if data[4] == 2 else ("I", 0x1C, 0x2A, 0x1C)
+    phoff, = struct.unpack_from(endian + word, data, phoff_at)
+    phentsize, phnum = struct.unpack_from(endian + "HH", data, phentsize_at)
     aligns = []
     for index in range(phnum):
         offset = phoff + index * phentsize
         p_type, = struct.unpack_from(endian + "I", data, offset)
         if p_type != 1:
             continue
-        if is64:
-            p_align, = struct.unpack_from(endian + "Q", data, offset + 0x30)
-        else:
-            p_align, = struct.unpack_from(endian + "I", data, offset + 0x1C)
+        p_align, = struct.unpack_from(endian + word, data, offset + align_at)
         aligns.append(p_align)
     return aligns
 
@@ -64,7 +59,9 @@ def check_native_libs(archive_path: str, prefix: str) -> tuple[set[str], list[st
             # 32-bit ABIs never run with 16 KB pages; Play only checks 64-bit.
             if abi not in {"arm64-v8a", "x86_64"}:
                 continue
-            aligns = load_alignments(archive.read(name))
+            # The ELF and program headers sit at the start of the file.
+            with archive.open(name) as library:
+                aligns = load_alignments(library.read(ELF_HEADER_BYTES))
             if not aligns or min(aligns) < PAGE_SIZE:
                 errors.append(f"{name}: LOAD alignment {min(aligns, default=0)} < {PAGE_SIZE}")
     return abis, errors
