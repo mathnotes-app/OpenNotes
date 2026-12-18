@@ -1,6 +1,8 @@
 import { ExportProgressPanel } from '../../src/components/editor/ExportProgressPanel';
 import { ExportProgress } from '../../src/services/exportProgress';
 import { useNotebookOptions } from '../../src/notebookTools/preferences';
+import { useAnnotationsHidden } from '../../src/notebookTools/annotationVisibility';
+import { AnnotationsHiddenBanner } from '../../src/components/editor/AnnotationsHiddenBanner';
 import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-ink';
 import {selectedOverlayTouchRects} from '../../src/utils/overlayTouchRects';
 import {useOverlayHistory} from '../../src/components/editor/history/useOverlayHistory';
@@ -1157,6 +1159,15 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     );
   }
 
+  // Hiding annotations is view-only: nothing is saved, and selections or tool
+  // popovers that would act on hidden content are dismissed.
+  const annotationsHidden = useAnnotationsHidden(id, !!metadata?.pdfUri);
+  useEffect(() => {
+    if (!annotationsHidden) return;
+    setSelection(null);
+    setToolPopover(null);
+  }, [annotationsHidden]);
+
   if (loading) {
     return (
       <View
@@ -1171,6 +1182,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
       <EditorHeader
         noteId={id}
+        isPdf={!!metadata?.pdfUri}
         title={metadata?.title ?? t.common.untitled}
         status={autosaveStatus}
         currentPage={currentPageIndex}
@@ -1192,6 +1204,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       >
         <InfiniteInkCanvas
           {...{ onPullPage: pull ? addSheet : undefined }}
+          annotationsHidden={annotationsHidden}
           displayAppearance={resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light')}
           ref={canvasRef}
           style={styles.flex}
@@ -1243,8 +1256,13 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           }
           onTransformChange={handleTransform}
         />
+        {annotationsHidden && <AnnotationsHiddenBanner noteId={id} />}
       </KeyboardAvoidingView>
 
+      {/* Kept mounted (it remembers where it is docked) but inert while
+          annotations are hidden, since every tool would edit hidden content. */}
+      <View pointerEvents={annotationsHidden ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, annotationsHidden && styles.hidden]}
+        accessibilityElementsHidden={annotationsHidden} importantForAccessibility={annotationsHidden ? 'no-hide-descendants' : 'auto'}>
       <FloatingToolbar
         historyEnabled={nativeContentReady}
         activeTool={toolState.toolType as ToolDescriptor['type']}
@@ -1262,6 +1280,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
+      </View>
 
       <PageSidebar
         visible={isPageSidebarOpen}
@@ -1372,6 +1391,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   canvasArea: { flex: 1, overflow: 'hidden', position: 'relative' },
+  hidden: { opacity: 0 },
   errorButton: {
     marginTop: spacing.lg,
     paddingVertical: spacing.md,

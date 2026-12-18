@@ -1,4 +1,5 @@
 import { removeVoiceNotes } from '../notebookTools/voiceStorage';
+import { forgetAnnotationVisibility } from '../notebookTools/annotationVisibility';
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
 import type { BackgroundType, LineSpacing, NoteMetadata } from '../types/note';
 import { paperBackgroundType } from '../utils/paperSpacing';
@@ -193,7 +194,7 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
 }
 
 async function deleteNoteFiles(id: string): Promise<void> {
-  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id)]);
+  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id)]);
 }
 
 export async function deleteNote(id: string): Promise<void> {

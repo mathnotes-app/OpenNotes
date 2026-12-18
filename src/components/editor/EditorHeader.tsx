@@ -13,6 +13,8 @@ export const EDITOR_HEADER_BAR_HEIGHT = 48;
 
 export interface EditorHeaderProps {
   noteId: string;
+  /** Shows the annotation visibility control in the notebook menu. */
+  isPdf?: boolean;
   title: string;
   status: AutosaveStatus;
   currentPage: number;
@@ -29,7 +31,7 @@ export interface EditorHeaderProps {
 }
 
 export function EditorHeader({
-  noteId, title,
+  noteId, isPdf = false, title,
   status,
   currentPage,
   pageCount,
@@ -93,7 +95,7 @@ export function EditorHeader({
         </Pressable>
 
         <View style={styles.rightActions}>
-          <NotebookTools key={noteId} scope={noteId} dark={theme.isDark} color={theme.colors.accent} />
+          <NotebookTools key={noteId} scope={noteId} isPdf={isPdf} dark={theme.isDark} color={theme.colors.accent} />
           {onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={onSplit} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="copy-outline" size={22} color={theme.colors.accent} />
