@@ -148,6 +148,14 @@ export const it: Strings = {
     returnToPenDetail: "Torna alla penna dopo ogni tratto di gomma.",
     size: "Dimensione",
   },
+  writing: {
+    smoothing: "Levigatura della scrittura",
+    smoothingDetail: "Stabilizza i tratti tremolanti mentre scrivi. I livelli più alti levigano di più.",
+    smoothingLevels: { off: "No", low: "Basso", medium: "Medio", high: "Alto" },
+    pageLayout: "Layout delle pagine",
+    pageLayoutDetail: "Scorri le pagine o scorri lateralmente una pagina alla volta.",
+    pageDirections: { vertical: "Scorri", horizontal: "Sfoglia" },
+  },
   mathNotes: {
     title: "Scopri MathNotes",
     description: "Converti le equazioni scritte a mano in LaTeX. Piani a pagamento facoltativi.",

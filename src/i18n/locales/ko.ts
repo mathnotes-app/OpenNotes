@@ -148,6 +148,14 @@ export const ko: Strings = {
     returnToPenDetail: "지우개를 사용할 때마다 펜으로 돌아갑니다.",
     size: "크기",
   },
+  writing: {
+    smoothing: "필기 보정",
+    smoothingDetail: "필기할 때 흔들리는 선을 안정시킵니다. 단계가 높을수록 더 매끄러워집니다.",
+    smoothingLevels: { off: "끔", low: "낮음", medium: "중간", high: "높음" },
+    pageLayout: "페이지 레이아웃",
+    pageLayoutDetail: "페이지를 스크롤하거나 옆으로 스와이프해 한 페이지씩 넘깁니다.",
+    pageDirections: { vertical: "스크롤", horizontal: "스와이프" },
+  },
   mathNotes: {
     title: "MathNotes 살펴보기",
     description: "손글씨 수식을 LaTeX로 변환하세요. 선택형 유료 요금제가 있습니다.",

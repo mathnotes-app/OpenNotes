@@ -8,6 +8,7 @@ import { radius, spacing } from '../../theme/spacing';
 import type { LineSpacing } from '../../types/note';
 import { customLineSpacing, lineCount } from '../../utils/paperSpacing';
 import { LineSpacingSlider } from './LineSpacingSlider';
+import { WritingPreferences } from './WritingPreferences';
 
 export function PreferencesSheet({ visible, onClose, noteLineSpacing, onNoteLineSpacingChange, lineSpacingBusy }: {
   visible: boolean; onClose: () => void; noteLineSpacing?: LineSpacing;
@@ -82,6 +83,7 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing, onNoteLine
         <Switch testID="hold-to-shape" accessibilityLabel={t.preferences.holdToShape}
           value={holdToShape} onValueChange={setHoldToShape} />
       </View>
+      <WritingPreferences />
     </ScrollView>
   </Sheet>;
 }

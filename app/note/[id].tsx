@@ -268,7 +268,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   } | null>(null);
 
   const { toolState, setToolState, selectTool, selectToolIfActive, toolColors } = useToolState();
-  const { returnToPen, holdToShape } = usePreferences();
+  const { returnToPen, holdToShape, smoothing, pageDirection } = usePreferences();
   const { store } = useViewportTransformStore();
 
   const safeStatusChange = useCallback((next: AutosaveStatus) => {
@@ -1191,7 +1191,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         style={styles.canvasArea}
       >
         <InfiniteInkCanvas
-          {...{ onPullPage: pull ? addSheet : undefined }}
+          onPullPage={pull ? addSheet : undefined}
+          fitPageToWidth
+          pageDirection={pageDirection}
+          doubleTapZoomEnabled
+          smoothingLevel={smoothing}
           displayAppearance={resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light')}
           ref={canvasRef}
           style={styles.flex}

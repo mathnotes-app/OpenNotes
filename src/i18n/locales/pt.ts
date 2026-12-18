@@ -148,6 +148,14 @@ export const pt: Strings = {
     returnToPenDetail: "Voltar à caneta após cada traço de borracha.",
     size: "Tamanho",
   },
+  writing: {
+    smoothing: "Suavização da escrita",
+    smoothingDetail: "Estabiliza traços trêmulos enquanto você escreve. Níveis mais altos suavizam mais.",
+    smoothingLevels: { off: "Não", low: "Baixa", medium: "Média", high: "Alta" },
+    pageLayout: "Layout das páginas",
+    pageLayoutDetail: "Role pelas páginas ou deslize para o lado uma página por vez.",
+    pageDirections: { vertical: "Rolar", horizontal: "Deslizar" },
+  },
   mathNotes: {
     title: "Conheça o MathNotes",
     description: "Converta equações escritas à mão em LaTeX. Planos pagos opcionais.",

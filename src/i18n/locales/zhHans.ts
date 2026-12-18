@@ -147,6 +147,14 @@ export const zhHans: Strings = {
     returnToPenDetail: "每次擦除后切回笔。",
     size: "大小",
   },
+  writing: {
+    smoothing: "笔迹平滑",
+    smoothingDetail: "书写时让抖动的线条更平稳。级别越高越平滑。",
+    smoothingLevels: { off: "关", low: "低", medium: "中", high: "高" },
+    pageLayout: "页面布局",
+    pageLayoutDetail: "滚动浏览页面，或左右滑动逐页翻阅。",
+    pageDirections: { vertical: "滚动", horizontal: "滑动" },
+  },
   mathNotes: {
     title: "了解 MathNotes",
     description: "将手写公式转换为 LaTeX。可选付费方案。",
