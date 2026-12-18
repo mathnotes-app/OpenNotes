@@ -42,10 +42,18 @@ final class AnnotationVisibilityUITests: NotebookUITestCase {
     XCTAssertEqual(waitFor({ contrastingInkPixels(app.screenshot().image) > 500 }, timeout: 20), .completed,
       "The imported PDF page must be visible")
 
-    // Draw one stroke with the pen.
+    // Draw one stroke with the pen. Tapping the pen while it is already the
+    // active tool opens its options popover, which would swallow the stroke.
     let enable = element(app, "Enable finger drawing")
+    let disable = element(app, "Disable finger drawing")
+    XCTAssertEqual(waitFor({ enable.exists || disable.exists }), .completed, "The finger drawing toggle must load")
     if enable.exists { enable.tap() }
-    tap(app, "tool-pen")
+    XCTAssertTrue(disable.waitForExistence(timeout: 8), "Finger drawing must be on to draw with the simulator")
+    let pen = element(app, "tool-pen")
+    XCTAssertTrue(pen.waitForExistence(timeout: 10))
+    if !pen.isSelected { pen.tap() }
+    XCTAssertTrue(pen.isSelected, "The pen must be the active tool")
+    XCTAssertFalse(element(app, "tool-width-slider").exists, "No tool popover may cover the page")
     let clean = app.screenshot().image
     let inkRegion = CGRect(x: viewport.frame.minX + viewport.frame.width * 0.3,
                            y: viewport.frame.minY + viewport.frame.height * 0.50,

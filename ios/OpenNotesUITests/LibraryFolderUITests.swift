@@ -19,6 +19,22 @@ final class LibraryFolderUITests: NotebookUITestCase {
     return app
   }
 
+  /// Columns (the iPad default) lists folders as a sidebar tree; grid opens
+  /// each folder as its own screen with a breadcrumb.
+  private func isColumnsLayout(_ app: XCUIApplication) -> Bool {
+    element(app, "Unfiled").exists
+  }
+
+  private func useLayout(_ app: XCUIApplication, _ layout: String) {
+    tap(app, "Settings")
+    tap(app, "library-layout-\(layout)")
+    tap(app, "Done")
+    XCTAssertTrue(element(app, "library-create").waitForExistence(timeout: 10))
+    let columns = element(app, "Unfiled")
+    XCTAssertTrue(layout == "columns" ? columns.waitForExistence(timeout: 8) : columns.waitForNonExistence(timeout: 8),
+      "The library must switch to the \(layout) layout")
+  }
+
   private func createFolder(_ app: XCUIApplication, named name: String) {
     tap(app, "library-create")
     tap(app, "New Folder")
@@ -54,6 +70,8 @@ final class LibraryFolderUITests: NotebookUITestCase {
     let parent = "Parent \(suffix)"
     let child = "Child \(suffix)"
     let app = launchLibrary()
+    let startedInColumns = isColumnsLayout(app)
+    if startedInColumns { useLayout(app, "grid") }
 
     // Create Parent at the root and Child inside it.
     createFolder(app, named: parent)
@@ -93,6 +111,26 @@ final class LibraryFolderUITests: NotebookUITestCase {
     waitForTitle(app, child)
     XCTAssertTrue(element(app, "note-audit-pdf-detail").waitForExistence(timeout: 10),
       "A note moved into a nested folder must stay there after relaunch")
+
+    // The columns layout shows the same tree in its sidebar, nested under Parent.
+    tap(app, "breadcrumb-root")
+    XCTAssertTrue(element(app, "folder-\(parent)").waitForExistence(timeout: 10))
+    useLayout(app, "columns")
+    let sidebarParent = element(app, "sidebar-folder-\(parent)")
+    let sidebarChild = element(app, "sidebar-folder-\(child)")
+    XCTAssertTrue(sidebarParent.waitForExistence(timeout: 10))
+    XCTAssertTrue(sidebarChild.waitForExistence(timeout: 10), "The sidebar must list nested folders")
+    XCTAssertGreaterThan(sidebarChild.frame.minY, sidebarParent.frame.minY, "A subfolder is listed under its parent")
+    sidebarChild.tap()
+    XCTAssertTrue(element(app, "note-audit-pdf-detail").waitForExistence(timeout: 10),
+      "Selecting the nested folder in the sidebar lists its notes")
+    sidebarParent.tap()
+    XCTAssertTrue(element(app, "note-audit-pdf-detail").waitForNonExistence(timeout: 10),
+      "The parent lists only its own notes")
+    attach(app, "Nested folders in the sidebar")
+    useLayout(app, "grid")
+    tap(app, "folder-\(parent)")
+    waitForTitle(app, parent)
 
     // A folder cannot move into itself or its own subfolder.
     tap(app, "breadcrumb-root")
@@ -151,5 +189,6 @@ final class LibraryFolderUITests: NotebookUITestCase {
     confirmAlert(app, "Delete")
     XCTAssertTrue(element(app, "trash-restore-\(parent)").waitForNonExistence(timeout: 8))
     tap(app, "Done")
+    if startedInColumns { useLayout(app, "columns") }
   }
 }
