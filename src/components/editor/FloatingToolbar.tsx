@@ -2,7 +2,6 @@ import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -615,9 +614,7 @@ function SmallIconButton({
 }
 
 function triggerSnapHaptic() {
-  if (Platform.OS === 'ios') {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 }
 
 const styles = StyleSheet.create({

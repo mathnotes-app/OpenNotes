@@ -17,6 +17,7 @@ import {
   BackHandler,
   Keyboard,
   Linking,
+  NativeModules,
   KeyboardAvoidingView,
   Platform,
   PixelRatio,
@@ -147,7 +148,13 @@ function mergePreviewIntoPage(
   };
 }
 
+const androidHasStylus = Platform.OS === 'android' &&
+  (NativeModules.InputDevicesModule as { hasStylus?: boolean } | undefined)?.hasStylus === true;
+
 function defaultFingerDrawingForViewport(width: number, height: number): boolean {
+  // Many Android tablets ship without a pen; stylus-only by default there
+  // would leave the canvas unable to draw.
+  if (Platform.OS === 'android' && !androidHasStylus) return true;
   return Math.min(width, height) < 768;
 }
 

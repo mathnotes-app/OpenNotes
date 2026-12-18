@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, Text, View } from 'react-native';
 import { Audio } from 'expo-av';
 import * as FS from 'expo-file-system/legacy';
 import { voiceDirectory } from './voiceStorage';
@@ -58,7 +58,10 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
       setElapsed(0);
       if (name === 'record') {
         if (!(await Audio.requestPermissionsAsync()).granted) {
-          Alert.alert('Microphone access needed', 'Allow microphone access in Settings to record voice notes.');
+          Alert.alert('Microphone access needed', 'Allow microphone access in Settings to record voice notes.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => void Linking.openSettings().catch(report) },
+          ]);
           return;
         }
         if (!mounted.current) return;
