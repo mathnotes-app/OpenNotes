@@ -226,6 +226,19 @@ test('repair re-roots dangling parents, cycles, and live items stranded in a tra
   assert.equal(repairFolderHierarchy(nested()).changed, false);
 });
 
+test('a hostile catalog with a very deep chain and a long cycle loads fast and renders without overflowing', () => {
+  const chain = Array.from({ length: 50000 }, (_, i) => folder(`c${i}`, i ? `c${i - 1}` : null));
+  const loop = Array.from({ length: 10000 }, (_, i) => folder(`l${i}`, `l${(i + 1) % 10000}`));
+  const started = Date.now();
+  const { catalog: fixed } = repairFolderHierarchy(catalog([...chain, ...loop]));
+  assert.ok(Date.now() - started < 2000, 'repair must stay linear');
+  assert.equal(fixed.folders.filter((f) => f.id.startsWith('l') && f.parentId === null).length, 1, 'one break per cycle');
+  const rows = flattenFolderTree(fixed.folders);
+  assert.equal(rows.length, 60000);
+  assert.equal(rows.find((r) => r.folder.id === 'c49999').depth, 49999);
+  assert.equal(folderPath(fixed.folders, 'c49999').length, 50000);
+});
+
 function memoryCatalogEnv(raw) {
   const kv = new Map();
   const env = {

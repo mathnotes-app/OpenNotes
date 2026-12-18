@@ -100,17 +100,24 @@ export function flattenFolderTree(folders: FolderMetadata[]): FolderTreeRow[] {
   const children = childrenByParent(folders);
   const rows: FolderTreeRow[] = [];
   const visited = new Set<string>();
-  const visit = (folder: FolderMetadata, depth: number) => {
-    if (visited.has(folder.id)) return;
-    visited.add(folder.id);
-    rows.push({ folder, depth });
-    for (const child of children.get(folder.id) ?? []) visit(child, depth + 1);
+  // Iterative depth-first walk: catalogs are untrusted input (restored
+  // backups, damaged files), and recursion would overflow on a deep chain.
+  const visit = (root: FolderMetadata) => {
+    const stack: FolderTreeRow[] = [{ folder: root, depth: 0 }];
+    while (stack.length > 0) {
+      const row = stack.pop()!;
+      if (visited.has(row.folder.id)) continue;
+      visited.add(row.folder.id);
+      rows.push(row);
+      const kids = children.get(row.folder.id) ?? [];
+      for (let i = kids.length - 1; i >= 0; i--) stack.push({ folder: kids[i], depth: row.depth + 1 });
+    }
   };
   for (const folder of folders) {
-    if (folder.parentId === null || !ids.has(folder.parentId)) visit(folder, 0);
+    if (folder.parentId === null || !ids.has(folder.parentId)) visit(folder);
   }
   // Anything left is part of a parent cycle; surface it rather than hide it.
-  for (const folder of folders) visit(folder, 0);
+  for (const folder of folders) visit(folder);
   return rows;
 }
 
@@ -287,19 +294,24 @@ export function repairFolderHierarchy(catalog: Catalog): { catalog: Catalog; cha
     const parent = byId.get(folder.parentId);
     if (!parent || folder.parentId === folder.id || (isLive(folder) && !isLive(parent))) rootIds.add(folder.id);
   }
-  // Break cycles: walk up from each folder; a revisit means a loop, and the
-  // folder where the loop closes is moved to the root.
+  // Break cycles in linear time: walk up from each folder until reaching a
+  // folder already known to end at the root. A folder revisited on the
+  // current walk closes a loop and is moved to the root.
+  const settled = new Set<string>(rootIds);
   for (const folder of catalog.folders) {
-    const seen = new Set<string>();
+    const path: string[] = [];
+    const onPath = new Set<string>();
     let current: FolderMetadata | undefined = folder;
-    while (current && current.parentId !== null && !rootIds.has(current.id)) {
-      if (seen.has(current.id)) {
+    while (current && current.parentId !== null && !settled.has(current.id)) {
+      if (onPath.has(current.id)) {
         rootIds.add(current.id);
         break;
       }
-      seen.add(current.id);
+      onPath.add(current.id);
+      path.push(current.id);
       current = byId.get(current.parentId);
     }
+    for (const id of path) settled.add(id);
   }
   const trashedFolderIds = new Set(catalog.folders.filter((f) => !isLive(f)).map((f) => f.id));
   const strandedNotes = catalog.notes.some((n) => isLive(n) && n.folderId !== null && trashedFolderIds.has(n.folderId));
