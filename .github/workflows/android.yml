@@ -46,7 +46,7 @@ jobs:
           java-version: 17
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Install Android SDK packages
         run: |
@@ -138,6 +138,7 @@ jobs:
             input: stylus
     env:
       MAESTRO_VERSION: 1.41.0
+      MAESTRO_SHA256: 0b87a2eed8c1594fe572c5f29d6d64af389f4b7231ddde714179bbcb05f0fe0c
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -157,9 +158,11 @@ jobs:
       - name: Install Maestro and Pillow
         run: |
           curl -fsSL "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip" -o "$RUNNER_TEMP/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum --check --strict
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME"
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
-          python3 -m pip install --user pillow==11.0.0
+          echo "pillow==11.0.0 --hash=sha256:00177a63030d612148e659b55ba99527803288cea7c75fb05766ab7981a8c1b7" > "$RUNNER_TEMP/requirements.txt"
+          python3 -m pip install --user --break-system-packages --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/requirements.txt"
 
       - name: Download release APK
         uses: actions/download-artifact@v4
@@ -168,7 +171,7 @@ jobs:
           path: release
 
       - name: Run smoke test
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           target: google_apis
