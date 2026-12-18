@@ -67,6 +67,9 @@ jobs:
         run: |
           if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
             echo "No upload key secret; building a debug-signed release for smoke tests."
+            # The debug keystore is never committed; create the standard one.
+            keytool -genkeypair -v -keystore android/app/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null
             echo "gradle_flags=-PopennotesAllowDebugSigning=true" >> "$GITHUB_OUTPUT"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
