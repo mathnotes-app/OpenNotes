@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createLifecycleState,
+  isIsoDate,
   normalizeLifecycleState,
   recordUniqueNoteSave,
   shouldOfferCommunity,
@@ -75,7 +76,14 @@ export async function resolveCommunityPrompt(
 /** First-seen time from stored lifecycle state; null before anything was saved. */
 export async function readRecordedFirstSeenAt(): Promise<string | null> {
   return withStateLock(async () => {
-    if (!(await AsyncStorage.getItem(LIFECYCLE_KEY))) return null;
-    return (await readStateUnlocked()).firstSeenAt;
+    const raw = await AsyncStorage.getItem(LIFECYCLE_KEY);
+    if (!raw) return null;
+    try {
+      const firstSeenAt = (JSON.parse(raw) as Partial<LifecycleState> | null)?.firstSeenAt;
+      return isIsoDate(firstSeenAt) ? firstSeenAt : null;
+    } catch (error) {
+      if (__DEV__) console.warn('[lifecycleService] invalid stored state', error);
+      return null;
+    }
   });
 }

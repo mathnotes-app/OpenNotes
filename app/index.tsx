@@ -120,13 +120,13 @@ export default function LibraryScreen() {
     toggleBackup,
     setBackupPreference,
   } = useBackup(refresh, onboarding.ready && !onboarding.visible);
-  const libraryReady = !loading && onboarding.ready && !onboarding.visible;
+  const onboardingSettled = onboarding.ready && !onboarding.visible;
+  const libraryReady = !loading && onboardingSettled;
   const mathNotes = useMathNotesInvitation(notes.length, libraryReady);
   // One promotional card at a time; an eligible MathNotes invitation wins.
   const githubStar = useGithubStarPrompt({ suppressed: mathNotes.eligible });
   const { dismissCommunity, joinCommunity, rateOpenNotes } = useLibrarySupport({
-    canShowAutomaticPrompt:
-      onboarding.ready && !onboarding.visible && action === null,
+    canShowAutomaticPrompt: onboardingSettled && action === null,
     onClose: closeSupport,
     onShowCommunity: showCommunity,
     onAutomaticPromptsSettled: githubStar.evaluate,

@@ -101,12 +101,13 @@ export function normalizePromptActivity(value: unknown): PromptActivity {
 /** Records an app open. Idempotent within one calendar day. */
 export function recordOpenDay(state: GithubStarState, now: Date): GithubStarState {
   const today = localDayKey(now);
-  const firstOpenedAt = state.firstOpenedAt ?? now.toISOString();
-  if (state.openDays.includes(today) && state.firstOpenedAt) return state;
-  const openDays = state.openDays.includes(today)
-    ? state.openDays
-    : [...state.openDays, today].sort().slice(-STAR_MIN_OPEN_DAYS);
-  return { ...state, firstOpenedAt, openDays };
+  const seenToday = state.openDays.includes(today);
+  if (seenToday && state.firstOpenedAt) return state;
+  return {
+    ...state,
+    firstOpenedAt: state.firstOpenedAt ?? now.toISOString(),
+    openDays: seenToday ? state.openDays : [...state.openDays, today].sort().slice(-STAR_MIN_OPEN_DAYS),
+  };
 }
 
 /** "Not now": the first one snoozes for 60 days, any later one is permanent. */
@@ -150,7 +151,7 @@ export function githubStarBlocker(input: GithubStarEligibilityInput): GithubStar
   if (now.getTime() - Date.parse(input.firstLaunchAt) < STAR_MIN_DAYS_SINCE_FIRST_LAUNCH * DAY_MS) {
     return 'tooNew';
   }
-  if (new Set(state.openDays).size < STAR_MIN_OPEN_DAYS) return 'tooFewOpenDays';
+  if (state.openDays.length < STAR_MIN_OPEN_DAYS) return 'tooFewOpenDays';
   if (input.noteSaves < STAR_MIN_NOTE_SAVES) return 'tooFewSaves';
   const today = localDayKey(now);
   const otherPrompts = [

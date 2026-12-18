@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { OPEN_NOTES_LINKS, openExternalLink } from '../services/externalLinks';
 import {
   dismissGithubStarPrompt,
-  isGithubStarPromptEligible,
   markGithubStarDone,
+  openGithubToStar,
   recordGithubStarAppOpen,
+  recordOpenAndCheckGithubStarPrompt,
 } from '../services/githubStarService';
 
 /**
@@ -17,7 +17,6 @@ import {
 export function useGithubStarPrompt({ suppressed }: { suppressed: boolean }) {
   const [visible, setVisible] = useState(false);
   const suppressedRef = useRef(suppressed);
-  const actionInFlightRef = useRef(false);
   const evaluationRef = useRef(0);
   suppressedRef.current = suppressed;
 
@@ -38,13 +37,14 @@ export function useGithubStarPrompt({ suppressed }: { suppressed: boolean }) {
   /** Re-checks every rule; call after the other automatic prompts have run. */
   const evaluate = useCallback(async () => {
     const evaluation = ++evaluationRef.current;
+    // Skip the storage reads entirely while another card owns the slot.
     if (suppressedRef.current) {
       setVisible(false);
       return;
     }
     let eligible = false;
     try {
-      eligible = await isGithubStarPromptEligible();
+      eligible = await recordOpenAndCheckGithubStarPrompt();
     } catch (error) {
       // Fail closed: an unreadable state must never turn the card into a nag.
       if (__DEV__) console.warn('[useGithubStarPrompt] eligibility check failed', error);
@@ -62,18 +62,10 @@ export function useGithubStarPrompt({ suppressed }: { suppressed: boolean }) {
     }
   }, []);
 
+  // On a failed open the card stays so it can be retried.
   const starOnGithub = useCallback(async () => {
-    if (actionInFlightRef.current) return;
-    actionInFlightRef.current = true;
-    try {
-      // openExternalLink alerts on failure; the card stays so it can be retried.
-      if (await openExternalLink(OPEN_NOTES_LINKS.github, 'GithubStarCard')) {
-        await resolve(markGithubStarDone);
-      }
-    } finally {
-      actionInFlightRef.current = false;
-    }
-  }, [resolve]);
+    if (await openGithubToStar('GithubStarCard')) setVisible(false);
+  }, []);
 
   const alreadyStarred = useCallback(() => resolve(markGithubStarDone), [resolve]);
   const notNow = useCallback(() => resolve(dismissGithubStarPrompt), [resolve]);

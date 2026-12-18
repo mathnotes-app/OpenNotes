@@ -69,7 +69,7 @@ export function shouldOfferCommunity(state: LifecycleState): boolean {
   );
 }
 
-function isIsoDate(value: unknown): value is string {
+export function isIsoDate(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 

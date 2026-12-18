@@ -36,6 +36,7 @@ export function useMathNotesInvitation(noteCount: number, canShow: boolean) {
 
   const dismiss = useCallback(async () => {
     setDismissed(true);
+    // Dismissal counts on its own day too (the card may have been shown before midnight).
     void recordPromptActivity('mathNotesInvitation');
     try {
       await AsyncStorage.setItem(DISMISSED_KEY, 'true');

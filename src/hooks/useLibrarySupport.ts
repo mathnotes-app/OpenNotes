@@ -63,6 +63,7 @@ export function useLibrarySupport({
 
   const dismissCommunity = useCallback(async () => {
     onClose();
+    // Dismissal counts on its own day too (the sheet may have been shown before midnight).
     void recordPromptActivity('communityInvite');
     try {
       await resolveCommunityPrompt('dismissed');
