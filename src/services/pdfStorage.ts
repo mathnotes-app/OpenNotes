@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import type { NotebookPage, SerializedNotebookData } from '@mathnotes/mobile-ink';
 import { PDFUtilsModule } from './pdfUtilsModule';
+import { isForeignContentUri } from '../utils/contentUri';
 
 const PDFS_SUBDIR = 'pdfs/';
 const FAST_READ_CHUNK_SIZE = 128 * 1024;
@@ -62,11 +63,16 @@ export async function importPdfFromUri(
   sourceUri: string,
   name = 'document.pdf',
 ): Promise<PickedPdfResult> {
+  // Other Android apps hand documents over as content:// grants. A file://
+  // or bare path from them would be read with OpenNotes' own privileges.
+  if (Platform.OS === 'android' && !isForeignContentUri(sourceUri)) {
+    throw new Error('Only shared documents can be imported on Android');
+  }
   const readable = await makeReadableFileUri(sourceUri);
   try {
     return await storePdf(noteId, readable, name);
   } finally {
-    if (readable !== sourceUri && Platform.OS === 'ios') {
+    if (readable !== sourceUri) {
       await FileSystem.deleteAsync(readable, { idempotent: true });
     }
   }

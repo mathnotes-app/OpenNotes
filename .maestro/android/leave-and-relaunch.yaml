@@ -1,0 +1,17 @@
+# Leave the note the way a user does, kill the process, and reopen it.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible: Android smoke
+    timeout: 30000
+- stopApp
+- launchApp:
+    clearState: false
+- runFlow: dismiss-intro.yaml
+- tapOn: Android smoke
+- extendedWaitUntil:
+    visible:
+      id: tool-pen
+    timeout: 60000

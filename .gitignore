@@ -24,3 +24,4 @@ ios/.xcode.env.local
 !.env.example
 *.tsbuildinfo
 expo-env.d.ts
+__pycache__/

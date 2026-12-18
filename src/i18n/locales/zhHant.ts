@@ -155,6 +155,14 @@ export const zhHant: Strings = {
     returnToPenDetail: "每次擦除後切回筆。",
     size: "大小",
   },
+  writing: {
+    smoothing: "筆跡平滑",
+    smoothingDetail: "書寫時讓抖動的線條更平穩。等級越高越平滑。",
+    smoothingLevels: { off: "關", low: "低", medium: "中", high: "高" },
+    pageLayout: "頁面配置",
+    pageLayoutDetail: "捲動瀏覽頁面，或左右滑動逐頁翻閱。",
+    pageDirections: { vertical: "捲動", horizontal: "滑動" },
+  },
   mathNotes: {
     title: "了解 MathNotes",
     description: "將手寫公式轉換為 LaTeX。可選購付費方案。",
@@ -224,6 +232,7 @@ export const zhHant: Strings = {
     joinSubtitle: '想法、消息與交流',
     rateTitle: '評分 OpenNotes',
     rateSubtitle: '在 App Store 留下評論',
+    rateSubtitlePlay: '在 Google Play 留下評論',
     githubTitle: '在 GitHub 加星',
     githubSubtitle: '追蹤這個開源專案',
     missionTitle: '我們的使命',

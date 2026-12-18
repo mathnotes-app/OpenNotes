@@ -156,6 +156,14 @@ export const es: Strings = {
     returnToPenDetail: "Volver al bolígrafo después de cada trazo de borrador.",
     size: "Tamaño",
   },
+  writing: {
+    smoothing: "Suavizado de escritura",
+    smoothingDetail: "Estabiliza los trazos temblorosos al escribir. Los niveles altos suavizan más.",
+    smoothingLevels: { off: "No", low: "Bajo", medium: "Medio", high: "Alto" },
+    pageLayout: "Disposición de páginas",
+    pageLayoutDetail: "Desplázate por las páginas o desliza de lado página a página.",
+    pageDirections: { vertical: "Desplazar", horizontal: "Deslizar" },
+  },
   mathNotes: {
     title: "Descubre MathNotes",
     description: "Convierte ecuaciones manuscritas a LaTeX. Planes de pago opcionales.",
@@ -225,6 +233,7 @@ export const es: Strings = {
     joinSubtitle: 'Ideas, novedades y conversaciones',
     rateTitle: 'Valorar OpenNotes',
     rateSubtitle: 'Deja una reseña en el App Store',
+    rateSubtitlePlay: 'Deja una reseña en Google Play',
     githubTitle: 'Dar una estrella en GitHub',
     githubSubtitle: 'Sigue el proyecto de código abierto',
     missionTitle: 'Nuestra misión',

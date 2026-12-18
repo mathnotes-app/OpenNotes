@@ -156,6 +156,14 @@ export const nl: Strings = {
     returnToPenDetail: "Ga na elke wisbeweging terug naar de pen.",
     size: "Grootte",
   },
+  writing: {
+    smoothing: "Handschrift gladmaken",
+    smoothingDetail: "Maakt trillende lijnen rustiger tijdens het schrijven. Hogere niveaus maken gladder.",
+    smoothingLevels: { off: "Uit", low: "Laag", medium: "Middel", high: "Hoog" },
+    pageLayout: "Pagina-indeling",
+    pageLayoutDetail: "Scrol door de pagina's of veeg zijwaarts één pagina tegelijk.",
+    pageDirections: { vertical: "Scrollen", horizontal: "Vegen" },
+  },
   mathNotes: {
     title: "Ontdek MathNotes",
     description: "Zet handgeschreven vergelijkingen om in LaTeX. Optionele betaalde abonnementen.",
@@ -225,6 +233,7 @@ export const nl: Strings = {
     joinSubtitle: 'Ideeën, updates en gesprekken',
     rateTitle: 'Beoordeel OpenNotes',
     rateSubtitle: 'Laat een App Store-recensie achter',
+    rateSubtitlePlay: 'Laat een Google Play-recensie achter',
     githubTitle: 'Geef een ster op GitHub',
     githubSubtitle: 'Volg het opensourceproject',
     missionTitle: 'Onze missie',

@@ -1,0 +1,23 @@
+# Fresh install: create a plain notebook, then hand control back to the
+# driver script, which draws with adb (finger or stylus) and measures ink.
+appId: com.builderpro.opennotes
+---
+- launchApp:
+    clearState: true
+- runFlow: dismiss-intro.yaml
+- tapOn:
+    id: library-create
+- tapOn: New Note
+- tapOn:
+    id: new-note-title
+- inputText: Android smoke
+# Evidence that the sheet stays above the keyboard under edge-to-edge.
+- takeScreenshot: ${OUT}/keyboard-new-note-sheet
+- hideKeyboard
+- tapOn:
+    id: paper-plain-standard
+# The pen is the default tool; tapping it again would open its settings.
+- extendedWaitUntil:
+    visible:
+      id: tool-pen
+    timeout: 60000

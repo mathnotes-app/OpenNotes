@@ -156,6 +156,14 @@ export const en = {
     returnToPenDetail: "Switch back to the pen after each eraser stroke.",
     size: "Size",
   },
+  writing: {
+    smoothing: "Handwriting smoothing",
+    smoothingDetail: "Steadies shaky lines as you write. Higher levels smooth more.",
+    smoothingLevels: { off: "Off", low: "Low", medium: "Medium", high: "High" },
+    pageLayout: "Page layout",
+    pageLayoutDetail: "Scroll through pages, or swipe sideways one page at a time.",
+    pageDirections: { vertical: "Scroll", horizontal: "Swipe" },
+  },
   mathNotes: {
     title: "Explore MathNotes",
     description: "Turn handwritten equations into LaTeX. Optional paid plans.",
@@ -225,6 +233,7 @@ export const en = {
     joinSubtitle: 'Ideas, updates, and conversations',
     rateTitle: 'Rate OpenNotes',
     rateSubtitle: 'Leave an App Store review',
+    rateSubtitlePlay: 'Leave a Google Play review',
     githubTitle: 'Star on GitHub',
     githubSubtitle: 'Follow the open-source project',
     missionTitle: 'Our mission',

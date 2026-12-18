@@ -145,7 +145,7 @@ final class ToolbarUITests: NotebookUITestCase {
     tap(app, "Rename")
     let field = app.textFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 8))
-    field.typeText("Lecture yellow")
+    typeReliably(field, "Lecture yellow")
     tap(app, "Save")
     let renamed = app.buttons["Use preset Lecture yellow"]
     XCTAssertTrue(renamed.waitForExistence(timeout: 10))

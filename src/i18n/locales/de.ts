@@ -156,6 +156,14 @@ export const de: Strings = {
     returnToPenDetail: "Nach jedem Radierstrich zum Stift zurückkehren.",
     size: "Größe",
   },
+  writing: {
+    smoothing: "Handschrift glätten",
+    smoothingDetail: "Beruhigt zittrige Linien beim Schreiben. Höhere Stufen glätten stärker.",
+    smoothingLevels: { off: "Aus", low: "Niedrig", medium: "Mittel", high: "Hoch" },
+    pageLayout: "Seitenlayout",
+    pageLayoutDetail: "Durch die Seiten scrollen oder seitlich Seite für Seite wischen.",
+    pageDirections: { vertical: "Scrollen", horizontal: "Wischen" },
+  },
   mathNotes: {
     title: "MathNotes entdecken",
     description: "Wandle handgeschriebene Gleichungen in LaTeX um. Optionale kostenpflichtige Tarife.",
@@ -225,6 +233,7 @@ export const de: Strings = {
     joinSubtitle: 'Ideen, Updates und Gespräche',
     rateTitle: 'OpenNotes bewerten',
     rateSubtitle: 'Eine App-Store-Bewertung hinterlassen',
+    rateSubtitlePlay: 'Eine Bewertung bei Google Play hinterlassen',
     githubTitle: 'Auf GitHub folgen',
     githubSubtitle: 'Dem Open-Source-Projekt folgen',
     missionTitle: 'Unsere Mission',

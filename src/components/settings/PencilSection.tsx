@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
-import { SettingsSection } from './SettingsRows';
+import { RowCopy, SettingsSection } from './SettingsRows';
 import { spacing } from '../../theme/spacing';
 import { t } from '../../i18n';
 import {
@@ -62,10 +62,7 @@ export function PencilSection() {
               onPress={() => setOpen(expanded ? null : gesture)}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.colors.surfaceMuted }]}
             >
-              <View style={styles.copy}>
-                <Text style={[styles.rowTitle, { color: theme.colors.text }]}>{title}</Text>
-                {detail ? <Text style={[styles.caption, { color: theme.colors.textSecondary }]}>{detail}</Text> : null}
-              </View>
+              <RowCopy label={title} detail={detail} />
               <Text numberOfLines={2} style={[styles.value, { color: theme.colors.textSecondary }]}>
                 {label(gesture, settings[gesture])}
               </Text>
@@ -102,9 +99,6 @@ export function PencilSection() {
 const styles = StyleSheet.create({
   intro: { fontSize: 13, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  copy: { flex: 1 },
-  rowTitle: { fontSize: 16, fontWeight: '500' },
-  caption: { fontSize: 13, marginTop: 3 },
   value: { flexShrink: 1, maxWidth: '55%', fontSize: 14, textAlign: 'right' },
   option: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: spacing.xl, paddingRight: spacing.lg },
   optionLabel: { flex: 1, fontSize: 15 },

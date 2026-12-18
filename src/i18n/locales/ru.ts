@@ -167,6 +167,14 @@ export const ru: Strings = {
     returnToPenDetail: "Возвращаться к ручке после каждого стирания.",
     size: "Размер",
   },
+  writing: {
+    smoothing: "Сглаживание почерка",
+    smoothingDetail: "Выравнивает дрожащие линии при письме. Чем выше уровень, тем сильнее сглаживание.",
+    smoothingLevels: { off: "Выкл.", low: "Слабое", medium: "Среднее", high: "Сильное" },
+    pageLayout: "Расположение страниц",
+    pageLayoutDetail: "Прокручивайте страницы или листайте их вбок по одной.",
+    pageDirections: { vertical: "Прокрутка", horizontal: "Листание" },
+  },
   mathNotes: {
     title: "Откройте MathNotes",
     description: "Преобразуйте рукописные уравнения в LaTeX. Есть платные тарифы по желанию.",
@@ -236,6 +244,7 @@ export const ru: Strings = {
     joinSubtitle: 'Идеи, новости и общение',
     rateTitle: 'Оценить OpenNotes',
     rateSubtitle: 'Оставить отзыв в App Store',
+    rateSubtitlePlay: 'Оставить отзыв в Google Play',
     githubTitle: 'Поставить звезду на GitHub',
     githubSubtitle: 'Следить за открытым проектом',
     missionTitle: 'Наша миссия',

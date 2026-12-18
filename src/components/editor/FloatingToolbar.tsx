@@ -2,7 +2,6 @@ import { resolveInkDisplayAppearance, inkDisplayColor } from '@mathnotes/mobile-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -234,7 +233,7 @@ export function FloatingToolbar({
       preferredRef.current = edge;
       setPreferredEdge(edge);
       snap(true);
-      if (Platform.OS === 'ios') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
     [snap],
   );

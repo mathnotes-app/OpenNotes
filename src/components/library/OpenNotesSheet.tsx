@@ -75,7 +75,7 @@ export function OpenNotesSheet({
           <SupportRow
             icon="star-outline"
             title={t.sheet.rateTitle}
-            subtitle={t.sheet.rateSubtitle}
+            subtitle={Platform.OS === 'android' ? t.sheet.rateSubtitlePlay : t.sheet.rateSubtitle}
             onPress={onRate}
           />
           <SupportRow

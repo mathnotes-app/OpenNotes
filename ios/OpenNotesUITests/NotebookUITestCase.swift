@@ -21,6 +21,22 @@ class NotebookUITestCase: XCTestCase {
     item.tap()
   }
 
+  /// The audit skips animation-idle waits between synthesized events, so a
+  /// multi-character string can arrive while the simulator keyboard is still
+  /// settling. Wait for focus, then type one key at a time until each lands.
+  func typeReliably(_ field: XCUIElement, _ text: String) {
+    let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+    XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 8), .completed,
+      "Text field must take keyboard focus")
+    for length in 1...text.count {
+      let expected = String(text.prefix(length))
+      field.typeText(String(expected.last!))
+      let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: field)
+      XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed,
+        "\"\(expected)\" must reach the text field, found \(String(describing: field.value))")
+    }
+  }
+
   func assertPDFShareSheet(_ app: XCUIApplication) {
     // The iOS share sheet is hosted in a separate process; its action list can
     // populate after the container becomes visible on a busy simulator.
