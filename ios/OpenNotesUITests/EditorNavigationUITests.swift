@@ -1,0 +1,189 @@
+import XCTest
+
+/// Note tabs, go-to-page and the sectioned Settings sheet on iPad.
+final class EditorNavigationUITests: NotebookUITestCase {
+  private func launchLibrary() -> XCUIApplication {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    return app
+  }
+
+  private func wait(_ element: XCUIElement, _ format: String, _ args: [Any] = [], timeout: TimeInterval = 15) -> Bool {
+    let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, argumentArray: args), object: element)
+    return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+  }
+
+  private func waitUntil(timeout: TimeInterval, _ condition: @escaping () -> Bool) -> Bool {
+    let predicate = NSPredicate { _, _ in condition() }
+    return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
+  }
+
+  private func readyCanvas(_ app: XCUIApplication) -> XCUIElement {
+    let viewport = element(app, "ink-viewport")
+    XCTAssertTrue(viewport.waitForExistence(timeout: 30), "The note canvas must mount")
+    XCTAssertTrue(element(app, "tool-pen").waitForExistence(timeout: 20))
+    let finger = element(app, "Enable finger drawing")
+    if finger.exists { finger.tap() }
+    let pen = element(app, "tool-pen")
+    if !pen.isSelected { pen.tap() }
+    return viewport
+  }
+
+  private func band(_ viewport: XCUIElement, y: CGFloat) -> CGRect {
+    CGRect(x: viewport.frame.minX + viewport.frame.width * 0.3, y: viewport.frame.minY + viewport.frame.height * (y - 0.02),
+           width: viewport.frame.width * 0.4, height: viewport.frame.height * 0.04)
+  }
+
+  private func drawLine(_ viewport: XCUIElement, y: CGFloat) {
+    let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
+    let end = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y))
+    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+  }
+
+  private func pageIndicatorShows(_ app: XCUIApplication, page: Int, of count: Int) -> Bool {
+    wait(element(app, "editor-page-indicator"), "label BEGINSWITH %@", ["Page \(page) of \(count)."], timeout: 20)
+  }
+
+  func testTabsSwitchBetweenNotesAndKeepInk() {
+    let app = launchLibrary()
+    tap(app, "note-audit-tabs-first")
+    var viewport = readyCanvas(app)
+    let firstBand = band(viewport, y: 0.40)
+    let secondBand = band(viewport, y: 0.62)
+    let blank = app.screenshot().image
+    drawLine(viewport, y: 0.40)
+    XCTAssertTrue(waitUntil(timeout: 10) { changedInkPixels(blank, app.screenshot().image, rect: firstBand) > 10 },
+      "Ink must appear in the first note")
+
+    tap(app, "Library")
+    tap(app, "note-audit-tabs-second")
+    viewport = readyCanvas(app)
+    XCTAssertTrue(element(app, "note-tab-audit-tabs-first").waitForExistence(timeout: 10),
+      "Opening a second note keeps the first note's tab")
+    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: firstBand), 10,
+      "The second note must not show the first note's ink")
+    drawLine(viewport, y: 0.62)
+    XCTAssertTrue(waitUntil(timeout: 10) { changedInkPixels(blank, app.screenshot().image, rect: secondBand) > 10 },
+      "Ink must appear in the second note")
+
+    tap(app, "note-tab-audit-tabs-first")
+    XCTAssertTrue(wait(element(app, "note-tab-audit-tabs-first"), "selected == true"))
+    _ = readyCanvas(app)
+    XCTAssertTrue(waitUntil(timeout: 15) { changedInkPixels(blank, app.screenshot().image, rect: firstBand) > 10 },
+      "The first note's ink must survive switching tabs")
+    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: secondBand), 10)
+    attach(app, "First note after switching tabs")
+
+    tap(app, "note-tab-audit-tabs-second")
+    XCTAssertTrue(wait(element(app, "note-tab-audit-tabs-second"), "selected == true"))
+    _ = readyCanvas(app)
+    XCTAssertTrue(waitUntil(timeout: 15) { changedInkPixels(blank, app.screenshot().image, rect: secondBand) > 10 },
+      "The second note's ink must survive switching tabs")
+    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: firstBand), 10)
+
+    // Tabs persist across launches and can be closed.
+    app.terminate()
+    launchPrepared(app)
+    tap(app, "note-audit-tabs-first")
+    _ = readyCanvas(app)
+    XCTAssertTrue(element(app, "note-tab-audit-tabs-second").waitForExistence(timeout: 10), "Tabs must persist across launches")
+    tap(app, "note-tab-close-audit-tabs-second")
+    XCTAssertTrue(wait(element(app, "note-tab-audit-tabs-second"), "exists == false"), "A closed tab leaves the strip")
+    XCTAssertTrue(element(app, "note-tab-audit-tabs-first").isSelected)
+    tap(app, "Library")
+    XCTAssertTrue(element(app, "note-audit-tabs-first").waitForExistence(timeout: 20))
+  }
+
+  func testGoToPageNumberFirstLastAndScrub() {
+    let app = launchLibrary()
+    tap(app, "note-audit-performance-100-pages")
+    _ = readyCanvas(app)
+    XCTAssertTrue(pageIndicatorShows(app, page: 1, of: 100))
+
+    tap(app, "editor-page-indicator")
+    let input = element(app, "go-to-page-input")
+    XCTAssertTrue(input.waitForExistence(timeout: 10))
+    input.tap()
+    input.typeText("500")
+    XCTAssertFalse(element(app, "go-to-page-submit").isEnabled, "Pages past the end cannot be submitted")
+    input.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue)
+    input.typeText("57")
+    tap(app, "go-to-page-submit")
+    XCTAssertTrue(pageIndicatorShows(app, page: 57, of: 100), "Typing a page number jumps to it")
+
+    tap(app, "editor-page-indicator")
+    tap(app, "go-to-last-page")
+    XCTAssertTrue(pageIndicatorShows(app, page: 100, of: 100), "Last page jumps to the end")
+
+    tap(app, "editor-page-indicator")
+    tap(app, "go-to-first-page")
+    XCTAssertTrue(pageIndicatorShows(app, page: 1, of: 100), "First page jumps to the start")
+
+    tap(app, "editor-page-indicator")
+    let scrubber = element(app, "page-scrubber")
+    XCTAssertTrue(scrubber.waitForExistence(timeout: 10))
+    scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).press(forDuration: 0.05,
+      thenDragTo: scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    XCTAssertFalse(element(app, "page-scrubber-label").label.hasPrefix("Page 1 of"), "Scrubbing moves through pages")
+    tap(app, "go-to-page-backdrop")
+    XCTAssertTrue(wait(element(app, "go-to-page-popover"), "exists == false"))
+    let indicator = element(app, "editor-page-indicator")
+    XCTAssertTrue(waitUntil(timeout: 15) {
+      let label = indicator.label
+      return label.hasPrefix("Page ") && !label.hasPrefix("Page 1 of") && !label.hasPrefix("Page 100 of")
+    }, "Scrubbing leaves the note on a middle page, found \(indicator.label)")
+    attach(app, "After scrubbing pages")
+  }
+
+  func testSettingsSectionsRoundTrip() {
+    let app = launchLibrary()
+    tap(app, "Settings")
+    for section in ["writing", "pages", "library", "about"] {
+      XCTAssertTrue(element(app, "settings-section-\(section)").waitForExistence(timeout: 10), "Missing \(section) section")
+    }
+    XCTAssertFalse(element(app, "settings-app-version").label.isEmpty, "About shows the app version")
+    let awake = element(app, "keep-screen-awake")
+    if (awake.value as? String) != "1" { awake.tap() }
+    let confirm = element(app, "confirm-trash")
+    if (confirm.value as? String) != "0" { confirm.tap() }
+    tap(app, "default-paper-lined-narrow")
+    XCTAssertTrue(element(app, "default-paper-lined-narrow").isSelected)
+    tap(app, "Done")
+
+    app.terminate()
+    launchPrepared(app)
+    tap(app, "Settings")
+    XCTAssertEqual(element(app, "keep-screen-awake").value as? String, "1")
+    XCTAssertEqual(element(app, "confirm-trash").value as? String, "0")
+    XCTAssertTrue(element(app, "default-paper-lined-narrow").isSelected, "Default paper must survive relaunch")
+    tap(app, "Done")
+
+    // The default paper is offered first and Return creates a note with it.
+    tap(app, "library-create")
+    tap(app, "New Note")
+    let narrow = element(app, "paper-lined-narrow")
+    XCTAssertTrue(narrow.waitForExistence(timeout: 10))
+    XCTAssertTrue(narrow.label.hasSuffix("Default"), "The default paper is marked")
+    let title = app.textFields.firstMatch
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    title.tap()
+    title.typeText("Default paper note\n")
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 30))
+    tap(app, "editor-preferences")
+    XCTAssertTrue(wait(element(app, "note-line-spacing-narrow"), "selected == true"), "Return creates a note with the default paper")
+    // Settings opened in the editor reflect the same stored values.
+    XCTAssertEqual(element(app, "keep-screen-awake").value as? String, "1")
+
+    // Restore the defaults other suites rely on.
+    element(app, "keep-screen-awake").tap()
+    element(app, "confirm-trash").tap()
+    tap(app, "default-paper-ask")
+    XCTAssertEqual(element(app, "confirm-trash").value as? String, "1")
+    tap(app, "Done")
+    tap(app, "Library")
+  }
+}
