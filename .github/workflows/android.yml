@@ -114,7 +114,7 @@ jobs:
       matrix:
         include:
           - device: phone
-            profile: pixel_7
+            profile: pixel_2  # 1080x1920: Play needs a long side <= 2x the short side
             input: touchscreen
           - device: tablet
             profile: pixel_tablet
