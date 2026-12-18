@@ -66,7 +66,7 @@ export async function importPdfFromUri(
   try {
     return await storePdf(noteId, readable, name);
   } finally {
-    if (readable !== sourceUri && Platform.OS === 'ios') {
+    if (readable !== sourceUri) {
       await FileSystem.deleteAsync(readable, { idempotent: true });
     }
   }

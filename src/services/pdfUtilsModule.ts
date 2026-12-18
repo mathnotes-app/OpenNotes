@@ -7,6 +7,8 @@ export type PDFUtilsModuleType = {
   shareNotebookPdf?: (fileUri: string, title: string) => Promise<void>;
   getPageCount?: (filePath: string) => Promise<number>;
   copySecurityScopedFileToTmp?: (sourceUrl: string) => Promise<string>;
+  /** Android: the provider's display name for a content:// document. */
+  getDisplayName?: (sourceUrl: string) => Promise<string | null>;
   mergePdfFiles?: (fileUris: string[]) => Promise<string>;
   preparePdfForRendering?: (fileUri: string) => Promise<string>;
   readImageForThumbnail?: (fileUri: string) => Promise<string>;

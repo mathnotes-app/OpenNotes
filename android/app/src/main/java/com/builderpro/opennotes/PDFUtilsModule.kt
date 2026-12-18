@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.util.Base64
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableArray
@@ -86,6 +87,25 @@ class PDFUtilsModule(private val reactContext: ReactApplicationContext) :
             promise.resolve("file://${destFile.absolutePath}")
         } catch (e: Exception) {
             promise.reject("E_COPY_FAILED", e.message, e)
+        }
+    }
+
+    /** The user-visible file name a document provider reports for a content:// URI, or null. */
+    @ReactMethod
+    fun getDisplayName(sourceUrl: String, promise: Promise) {
+        if (!sourceUrl.startsWith("content://")) {
+            promise.resolve(null)
+            return
+        }
+        try {
+            val name = reactContext.contentResolver.query(
+                Uri.parse(sourceUrl), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            promise.resolve(name?.takeIf { it.isNotBlank() })
+        } catch (e: Exception) {
+            promise.reject("E_DISPLAY_NAME", e.message ?: "Could not read the document name", e)
         }
     }
 

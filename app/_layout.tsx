@@ -4,7 +4,7 @@ import { Stack, useRouter, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { CrashReportBanner } from '../src/components/CrashReportBanner';
 import * as Linking from 'expo-linking';
 import { PreferencesProvider } from '../src/hooks/Preferences';
@@ -162,6 +162,9 @@ function looksLikePdfUrl(url: string): boolean {
   }
   const lower = decoded.toLowerCase();
   if (lower.startsWith('content://')) return true;
+  // Android apps hand documents over as content:// grants. A file:// path
+  // from another app would be read with OpenNotes' own privileges.
+  if (Platform.OS === 'android') return false;
   return (
     lower.startsWith('file://') &&
     (lower.endsWith('.pdf') || lower.includes('.pdf/'))
