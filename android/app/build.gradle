@@ -81,6 +81,49 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+/**
+ * Upload-key signing for Play builds. Sources, in order:
+ *   1. OPENNOTES_UPLOAD_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD (CI secrets)
+ *   2. The properties file at OPENNOTES_KEYSTORE_PROPERTIES, or ~/.opennotes-android/keystore.properties
+ *      (keys: storeFile, storePassword, keyAlias, keyPassword; storeFile may be relative to that file)
+ * Secrets never live in the repository. Without a key, release tasks fail unless
+ * -PopennotesAllowDebugSigning=true is passed (emulator smoke tests only).
+ */
+def loadUploadSigning() {
+    def env = System.getenv()
+    if (env['OPENNOTES_UPLOAD_STORE_FILE']) {
+        def required = ['OPENNOTES_UPLOAD_STORE_PASSWORD', 'OPENNOTES_UPLOAD_KEY_ALIAS', 'OPENNOTES_UPLOAD_KEY_PASSWORD']
+        def missing = required.findAll { !env[it] }
+        if (!missing.isEmpty()) throw new GradleException("Upload signing is incomplete; missing ${missing.join(', ')}")
+        def store = new File(env['OPENNOTES_UPLOAD_STORE_FILE'])
+        if (!store.isFile()) throw new GradleException("Upload keystore not found at ${store}")
+        return [storeFile: store, storePassword: env['OPENNOTES_UPLOAD_STORE_PASSWORD'],
+                keyAlias: env['OPENNOTES_UPLOAD_KEY_ALIAS'], keyPassword: env['OPENNOTES_UPLOAD_KEY_PASSWORD']]
+    }
+    def propertiesPath = env['OPENNOTES_KEYSTORE_PROPERTIES'] ?: "${System.getProperty('user.home')}/.opennotes-android/keystore.properties"
+    def propertiesFile = new File(propertiesPath)
+    if (!propertiesFile.isFile()) return null
+    def props = new Properties()
+    propertiesFile.withInputStream { props.load(it) }
+    def missing = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].findAll { !props.getProperty(it) }
+    if (!missing.isEmpty()) throw new GradleException("${propertiesFile} is missing ${missing.join(', ')}")
+    def store = new File(props.getProperty('storeFile'))
+    if (!store.isAbsolute()) store = new File(propertiesFile.parentFile, props.getProperty('storeFile'))
+    if (!store.isFile()) throw new GradleException("Upload keystore not found at ${store}")
+    return [storeFile: store, storePassword: props.getProperty('storePassword'),
+            keyAlias: props.getProperty('keyAlias'), keyPassword: props.getProperty('keyPassword')]
+}
+def uploadSigning = loadUploadSigning()
+def allowDebugReleaseSigning = (findProperty('opennotesAllowDebugSigning') ?: 'false').toBoolean()
+
+gradle.taskGraph.whenReady { graph ->
+    def releaseTask = graph.allTasks.find { it.project == project && it.name ==~ /(package|sign)Release.*|bundleRelease|assembleRelease/ }
+    if (releaseTask != null && uploadSigning == null && !allowDebugReleaseSigning) {
+        throw new GradleException("Release builds need the upload key. Create ~/.opennotes-android/keystore.properties " +
+            "or set OPENNOTES_UPLOAD_* (see docs/android-release.md). Pass -PopennotesAllowDebugSigning=true only for local smoke tests.")
+    }
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
@@ -92,8 +135,8 @@ android {
         applicationId 'com.builderpro.opennotes'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "1.3.3"
+        versionCode 17
+        versionName "1.3.9"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -104,15 +147,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (uploadSigning != null) {
+            release {
+                storeFile uploadSigning.storeFile
+                storePassword uploadSigning.storePassword
+                keyAlias uploadSigning.keyAlias
+                keyPassword uploadSigning.keyPassword
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Store builds are signed with the upload key (see uploadSigning above).
+            // A smoke-test build without that key must opt in to debug signing.
+            signingConfig uploadSigning != null ? signingConfigs.release : (allowDebugReleaseSigning ? signingConfigs.debug : null)
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
