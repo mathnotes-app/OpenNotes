@@ -160,6 +160,7 @@ export const zhHant: Strings = {
     joinSubtitle: '想法、消息與交流',
     rateTitle: '評分 OpenNotes',
     rateSubtitle: '在 App Store 留下評論',
+    rateSubtitlePlay: '在 Google Play 留下評論',
     githubTitle: '在 GitHub 加星',
     githubSubtitle: '追蹤這個開源專案',
     missionTitle: '我們的使命',

@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { OPEN_NOTES_LINKS, openExternalLink } from '../services/externalLinks';
 import { t } from '../i18n';
@@ -84,6 +84,12 @@ export function useLibrarySupport({
     if (actionInFlightRef.current) return;
     actionInFlightRef.current = true;
     try {
+      // Play's in-app review is quota-limited and may silently show nothing,
+      // so a deliberate tap on Android goes straight to the store listing.
+      if (Platform.OS === 'android') {
+        await openExternalLink(OPEN_NOTES_LINKS.playStore, 'useLibrarySupport');
+        return;
+      }
       const requested = await requestManualReview();
       if (!requested) {
         Alert.alert(

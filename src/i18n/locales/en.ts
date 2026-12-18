@@ -161,6 +161,7 @@ export const en = {
     joinSubtitle: 'Ideas, updates, and conversations',
     rateTitle: 'Rate OpenNotes',
     rateSubtitle: 'Leave an App Store review',
+    rateSubtitlePlay: 'Leave a Google Play review',
     githubTitle: 'Star on GitHub',
     githubSubtitle: 'Follow the open-source project',
     missionTitle: 'Our mission',

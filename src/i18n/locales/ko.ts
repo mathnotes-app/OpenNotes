@@ -161,6 +161,7 @@ export const ko: Strings = {
     joinSubtitle: '아이디어, 소식, 대화',
     rateTitle: 'OpenNotes 평가하기',
     rateSubtitle: 'App Store에 리뷰 남기기',
+    rateSubtitlePlay: 'Google Play에 리뷰 남기기',
     githubTitle: 'GitHub에서 스타 누르기',
     githubSubtitle: '오픈소스 프로젝트 팔로우',
     missionTitle: '우리의 미션',
