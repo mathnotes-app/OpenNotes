@@ -51,6 +51,7 @@ export function FolderPickerSheet({
         contentContainerStyle={{ paddingBottom: spacing.sm }}
       >
         <Row
+          testID="folder-picker-root"
           label={t.library.root}
           iconName="folder-open"
           active={currentFolderId === null}
@@ -63,6 +64,7 @@ export function FolderPickerSheet({
         {rows.map(({ folder, depth }) => (
           <Row
             key={folder.id}
+            testID={`folder-picker-${folder.name}`}
             label={folder.name}
             iconName="folder"
             depth={depth}
@@ -81,6 +83,7 @@ export function FolderPickerSheet({
 }
 
 function Row({
+  testID,
   label,
   iconName,
   active,
@@ -89,6 +92,7 @@ function Row({
   onPress,
   theme,
 }: {
+  testID: string;
   label: string;
   iconName: keyof typeof MaterialIcons.glyphMap;
   active: boolean;
@@ -99,6 +103,7 @@ function Row({
 }) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"

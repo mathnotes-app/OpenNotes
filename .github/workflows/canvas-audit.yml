@@ -71,7 +71,7 @@ jobs:
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --marked
           python3 scripts/seed-pdf-detail-audit.py "$simulator_id" --book
           xcrun simctl privacy "$simulator_id" grant microphone com.builderpro.opennotes
-      - name: Test library PDF import and MathNotes invitation
+      - name: Test library PDF import, nested folders, annotation visibility and MathNotes invitation
         run: |
           xcodebuild test-without-building \
             -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
@@ -79,6 +79,8 @@ jobs:
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testMathNotesInvitationCanBeDismissedPermanently \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testPDFLibraryImportWithAnnotations \
+            -only-testing:OpenNotesUITests/LibraryFolderUITests/testNestedFoldersCreateNavigateMoveTrashAndRestore \
+            -only-testing:OpenNotesUITests/AnnotationVisibilityUITests/testHideAnnotationsOnImportedPDF \
             -collect-test-diagnostics never
       - name: Test marked PDF sharing and notebook controls
         run: |

@@ -1,0 +1,99 @@
+import XCTest
+import UIKit
+
+/// Hiding annotations on an imported PDF shows the clean page, blocks drawing,
+/// shows a way back, persists across relaunch, and never changes the ink.
+/// Requires the simulator Files handoff (scripts/ci/prepare-pdf-picker-fixture.py)
+/// and the seeded picker-fixture.pdf.
+final class AnnotationVisibilityUITests: NotebookUITestCase {
+  private func launch(pickFixture: Bool) -> XCUIApplication {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    if pickFixture { app.launchEnvironment["OPENNOTES_PICK_TEST_PDF"] = "1" }
+    launchPrepared(app)
+    let dismiss = app.buttons["Not now"]
+    if dismiss.waitForExistence(timeout: 2) { dismiss.tap() }
+    let rating = app.buttons["Not Now"]
+    if rating.waitForExistence(timeout: 2) { rating.tap() }
+    return app
+  }
+
+  private func setAnnotationsVisible(_ app: XCUIApplication, _ visible: Bool) {
+    tap(app, "Paper, pages and voice notes")
+    let toggle = element(app, "notebook-show-annotations")
+    XCTAssertTrue(toggle.waitForExistence(timeout: 8), "PDF notebooks offer the annotation toggle")
+    if (toggle.value as? String == "1") != visible { toggle.tap() }
+    XCTAssertEqual(toggle.value as? String, visible ? "1" : "0")
+    tap(app, "Done")
+  }
+
+  private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 10) -> XCTWaiter.Result {
+    let predicate = NSPredicate { _, _ in condition() }
+    return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
+  }
+
+  func testHideAnnotationsOnImportedPDF() {
+    let app = launch(pickFixture: true)
+    tap(app, "library-create")
+    tap(app, "Import PDF, photo, text or Markdown")
+    let viewport = element(app, "ink-viewport")
+    XCTAssertTrue(viewport.waitForExistence(timeout: 20))
+    XCTAssertEqual(waitFor({ contrastingInkPixels(app.screenshot().image) > 500 }, timeout: 20), .completed,
+      "The imported PDF page must be visible")
+
+    // Draw one stroke with the pen.
+    let enable = element(app, "Enable finger drawing")
+    if enable.exists { enable.tap() }
+    tap(app, "tool-pen")
+    let clean = app.screenshot().image
+    let inkRegion = CGRect(x: viewport.frame.minX + viewport.frame.width * 0.3,
+                           y: viewport.frame.minY + viewport.frame.height * 0.50,
+                           width: viewport.frame.width * 0.4, height: viewport.frame.height * 0.04)
+    viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.52)).press(forDuration: 0.05,
+      thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.52)),
+      withVelocity: .slow, thenHoldForDuration: 0.1)
+    XCTAssertEqual(waitFor({ changedInkPixels(clean, app.screenshot().image, rect: inkRegion) > 20 }), .completed,
+      "The pen stroke must appear")
+
+    // Hide: the stroke disappears, the PDF stays, and the banner explains it.
+    setAnnotationsVisible(app, false)
+    let banner = element(app, "annotations-hidden-banner")
+    XCTAssertTrue(banner.waitForExistence(timeout: 8), "Hidden annotations must show an indicator")
+    XCTAssertEqual(waitFor({ changedInkPixels(clean, app.screenshot().image, rect: inkRegion) < 10 }), .completed,
+      "Hidden annotations must leave the clean page")
+    XCTAssertGreaterThan(contrastingInkPixels(app.screenshot().image), 500, "The PDF page must stay visible")
+    XCTAssertFalse(element(app, "tool-pen").isHittable, "Tools are unavailable while annotations are hidden")
+    attach(app, "Annotations hidden")
+
+    // Drawing is off while hidden: a stroke elsewhere leaves no ink behind.
+    let blockedRegion = inkRegion.offsetBy(dx: 0, dy: viewport.frame.height * 0.12)
+    viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.64)).press(forDuration: 0.05,
+      thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.64)),
+      withVelocity: .slow, thenHoldForDuration: 0.1)
+
+    // The setting persists for this notebook across a relaunch.
+    tap(app, "editor-back")
+    XCTAssertTrue(element(app, "library-create").waitForExistence(timeout: 15))
+    let imported = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'note-note-'")).firstMatch
+    XCTAssertTrue(imported.waitForExistence(timeout: 10))
+    let importedID = imported.identifier
+    app.terminate()
+    let relaunched = launch(pickFixture: false)
+    tap(relaunched, importedID)
+    XCTAssertTrue(element(relaunched, "ink-viewport").waitForExistence(timeout: 20))
+    XCTAssertTrue(element(relaunched, "annotations-hidden-banner").waitForExistence(timeout: 10),
+      "Hidden annotations must stay hidden after relaunch")
+
+    // Show again from the banner: the first stroke is back, the blocked one never existed.
+    tap(relaunched, "annotations-hidden-banner")
+    XCTAssertTrue(element(relaunched, "annotations-hidden-banner").waitForNonExistence(timeout: 8))
+    XCTAssertEqual(waitFor({ changedInkPixels(clean, relaunched.screenshot().image, rect: inkRegion) > 20 }), .completed,
+      "Showing annotations must restore the saved stroke")
+    XCTAssertLessThan(changedInkPixels(clean, relaunched.screenshot().image, rect: blockedRegion), 10,
+      "Drawing while annotations were hidden must not have created ink")
+    XCTAssertTrue(element(relaunched, "tool-pen").isHittable, "Tools return with the annotations")
+    attach(relaunched, "Annotations shown again")
+  }
+}

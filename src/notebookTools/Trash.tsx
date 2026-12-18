@@ -36,8 +36,8 @@ export function Trash({ items, close, change, dark }: {
             <Text numberOfLines={2} style={{ color: ink, fontWeight: '500' }}>{item.folder ? 'Folder · ' : ''}{item.title}</Text>
             {contentsLine(item) ? <Text style={{ color: ink, opacity: 0.6, marginTop: 3 }}>{contentsLine(item)}</Text> : null}
             <View style={{ flexDirection: 'row', gap: 26, marginTop: 12 }}>
-              <Pressable disabled={busy} onPress={() => void run(item, false)} hitSlop={6}><Text style={{ color: accent }}>Restore</Text></Pressable>
-              <Pressable disabled={busy} hitSlop={6} onPress={() => Alert.alert('Delete permanently?',
+              <Pressable testID={`trash-restore-${item.title}`} disabled={busy} onPress={() => void run(item, false)} hitSlop={6}><Text style={{ color: accent }}>Restore</Text></Pressable>
+              <Pressable testID={`trash-delete-${item.title}`} disabled={busy} hitSlop={6} onPress={() => Alert.alert('Delete permanently?',
                 item.folder ? 'The folder and its remaining contents cannot be recovered.' : item.title, [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Delete', style: 'destructive', onPress: () => void run(item, true) },

@@ -50,6 +50,11 @@ export async function stageLocalNotebook(stage: string, note: NoteMetadata, orig
   for (const [from, name] of sources) await FS.copyAsync({ from, to: stage + name });
   if (note.pdfUri) await FS.copyAsync({ from: pdfUriForNote(note.id), to: stage + 'source.pdf' });
   if (portable) await FS.writeAsStringAsync(stage + 'body.json', JSON.stringify(portable));
+  // Library folders are deliberately not part of a Drive notebook. Each
+  // .opennotes package is an individually shared, flat document in the app's
+  // iCloud Drive folder (which Files lets people reorganize freely), and folder
+  // ids are local to one device's catalog. On import, a notebook that replaces
+  // a linked copy keeps its local folder; a new one arrives at the root.
   const manifest: DriveManifest = {
     version: 1,
     revision: noteId(),
