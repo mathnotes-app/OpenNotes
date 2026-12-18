@@ -33,6 +33,42 @@ final class AnnotationVisibilityUITests: NotebookUITestCase {
     return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
   }
 
+  /// Waits until `rect` stops changing between screenshots, so a baseline is
+  /// never captured while the PDF page is still rendering at full resolution.
+  private func settledScreenshot(_ app: XCUIApplication, rect: CGRect, timeout: TimeInterval = 20) -> UIImage {
+    var previous = app.screenshot().image
+    var stableSamples = 0
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      Thread.sleep(forTimeInterval: 0.5)
+      let next = app.screenshot().image
+      stableSamples = changedInkPixels(previous, next, rect: rect) == 0 ? stableSamples + 1 : 0
+      previous = next
+      if stableSamples >= 3 { return next }
+    }
+    XCTFail("The page kept changing; no stable screenshot to compare against")
+    return previous
+  }
+
+  private func attachImage(_ image: UIImage, _ name: String) {
+    let attachment = XCTAttachment(image: image)
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+
+  /// Waits for `condition` on fresh screenshots; on failure attaches the
+  /// baseline and the last screenshot so the pixel difference can be inspected.
+  private func assertScreen(_ app: XCUIApplication, baseline: UIImage, _ message: String,
+    _ condition: @escaping (UIImage) -> Bool, file: StaticString = #filePath, line: UInt = #line) {
+    let result = waitFor({ condition(app.screenshot().image) })
+    if result != .completed {
+      attachImage(baseline, "Baseline for: \(message)")
+      attachImage(app.screenshot().image, "Screen for: \(message)")
+    }
+    XCTAssertEqual(result, .completed, message, file: file, line: line)
+  }
+
   func testHideAnnotationsOnImportedPDF() {
     let app = launch(pickFixture: true)
     tap(app, "library-create")
@@ -54,28 +90,28 @@ final class AnnotationVisibilityUITests: NotebookUITestCase {
     if !pen.isSelected { pen.tap() }
     XCTAssertTrue(pen.isSelected, "The pen must be the active tool")
     XCTAssertFalse(element(app, "tool-width-slider").exists, "No tool popover may cover the page")
-    let clean = app.screenshot().image
     let inkRegion = CGRect(x: viewport.frame.minX + viewport.frame.width * 0.3,
                            y: viewport.frame.minY + viewport.frame.height * 0.50,
                            width: viewport.frame.width * 0.4, height: viewport.frame.height * 0.04)
+    let blockedRegion = inkRegion.offsetBy(dx: 0, dy: viewport.frame.height * 0.12)
+    let clean = settledScreenshot(app, rect: inkRegion.union(blockedRegion))
     viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.52)).press(forDuration: 0.05,
       thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.52)),
       withVelocity: .slow, thenHoldForDuration: 0.1)
-    XCTAssertEqual(waitFor({ changedInkPixels(clean, app.screenshot().image, rect: inkRegion) > 20 }), .completed,
-      "The pen stroke must appear")
+    assertScreen(app, baseline: clean, "The pen stroke must appear") { changedInkPixels(clean, $0, rect: inkRegion) > 20 }
 
     // Hide: the stroke disappears, the PDF stays, and the banner explains it.
     setAnnotationsVisible(app, false)
     let banner = element(app, "annotations-hidden-banner")
     XCTAssertTrue(banner.waitForExistence(timeout: 8), "Hidden annotations must show an indicator")
-    XCTAssertEqual(waitFor({ changedInkPixels(clean, app.screenshot().image, rect: inkRegion) < 10 }), .completed,
-      "Hidden annotations must leave the clean page")
+    assertScreen(app, baseline: clean, "Hidden annotations must leave the clean page") {
+      changedInkPixels(clean, $0, rect: inkRegion) < 10
+    }
     XCTAssertGreaterThan(contrastingInkPixels(app.screenshot().image), 500, "The PDF page must stay visible")
     XCTAssertFalse(element(app, "tool-pen").isHittable, "Tools are unavailable while annotations are hidden")
     attach(app, "Annotations hidden")
 
     // Drawing is off while hidden: a stroke elsewhere leaves no ink behind.
-    let blockedRegion = inkRegion.offsetBy(dx: 0, dy: viewport.frame.height * 0.12)
     viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.64)).press(forDuration: 0.05,
       thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.64)),
       withVelocity: .slow, thenHoldForDuration: 0.1)
@@ -97,9 +133,15 @@ final class AnnotationVisibilityUITests: NotebookUITestCase {
     // Show again from the banner: the first stroke is back, the blocked one never existed.
     tap(relaunched, "annotations-hidden-banner")
     XCTAssertTrue(element(relaunched, "annotations-hidden-banner").waitForNonExistence(timeout: 8))
-    XCTAssertEqual(waitFor({ changedInkPixels(clean, relaunched.screenshot().image, rect: inkRegion) > 20 }), .completed,
-      "Showing annotations must restore the saved stroke")
-    XCTAssertLessThan(changedInkPixels(clean, relaunched.screenshot().image, rect: blockedRegion), 10,
+    assertScreen(relaunched, baseline: clean, "Showing annotations must restore the saved stroke") {
+      changedInkPixels(clean, $0, rect: inkRegion) > 20
+    }
+    let shown = settledScreenshot(relaunched, rect: blockedRegion)
+    if changedInkPixels(clean, shown, rect: blockedRegion) >= 10 {
+      attachImage(clean, "Baseline before the blocked stroke")
+      attachImage(shown, "Page after showing annotations again")
+    }
+    XCTAssertLessThan(changedInkPixels(clean, shown, rect: blockedRegion), 10,
       "Drawing while annotations were hidden must not have created ink")
     XCTAssertTrue(element(relaunched, "tool-pen").isHittable, "Tools return with the annotations")
     attach(relaunched, "Annotations shown again")
