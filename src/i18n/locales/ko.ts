@@ -154,6 +154,13 @@ export const ko: Strings = {
     store: "App Store에서 보기",
     dismiss: "MathNotes 추천 닫기",
   },
+  githubStar: {
+    title: "작은 부탁 하나 드려도 될까요?",
+    body: "OpenNotes는 무료 오픈 소스 앱이며, 한 명의 독립 개발자가 만들고 있습니다. GitHub에서 별표를 주시면 더 많은 사람이 앱을 발견하고 개발을 이어가는 데 도움이 됩니다. 무료 GitHub 계정이 필요하며 10초 정도면 됩니다.",
+    star: "GitHub에서 별표 주기",
+    alreadyStarred: "이미 별표했어요",
+    settingsRow: "GitHub에서 OpenNotes에 별표 주기",
+  },
   sheet: {
     title: '자유로운 노트에는 작은 도움이 필요합니다.',
     subtitle: '여기 있는 것은 모두 선택 사항입니다. 노트 쓰기는 이것에 좌우되지 않습니다.',

@@ -154,6 +154,13 @@ export const en = {
     store: "View on the App Store",
     dismiss: "Dismiss MathNotes suggestion",
   },
+  githubStar: {
+    title: "A small favor?",
+    body: "OpenNotes is free, open source, and built by one independent developer. A star on GitHub helps more people find it and keeps it going. You need a free GitHub account; it takes about 10 seconds.",
+    star: "Star on GitHub",
+    alreadyStarred: "Already starred",
+    settingsRow: "Star OpenNotes on GitHub",
+  },
   sheet: {
     title: 'Free notes need a little help.',
     subtitle: 'Everything here is optional. Writing notes never depends on it.',

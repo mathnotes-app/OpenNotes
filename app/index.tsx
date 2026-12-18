@@ -29,12 +29,15 @@ import { OnboardingExperience } from '../src/components/onboarding/OnboardingExp
 import { CommunityInviteSheet } from '../src/components/library/CommunityInviteSheet';
 import { OpenNotesSheet } from '../src/components/library/OpenNotesSheet';
 import { MathNotesInvitation } from '../src/components/library/MathNotesInvitation';
+import { GithubStarCard } from '../src/components/library/GithubStarCard';
 import { PreferencesSheet } from '../src/components/ui/PreferencesSheet';
 import { LibrarySection } from '../src/components/library/LibrarySection';
 import { LibraryColumns, type LibrarySelection } from '../src/components/library/LibraryColumns';
 import { useOnboarding } from '../src/hooks/useOnboarding';
 import { useBackup } from '../src/hooks/useBackup';
 import { useLibrarySupport } from '../src/hooks/useLibrarySupport';
+import { useMathNotesInvitation } from '../src/hooks/useMathNotesInvitation';
+import { useGithubStarPrompt } from '../src/hooks/useGithubStarPrompt';
 import { useNoteCover } from '../src/hooks/useNoteCover';
 import { useTheme } from '../src/hooks/useTheme';
 import { usePreferences } from '../src/hooks/Preferences';
@@ -117,11 +120,16 @@ export default function LibraryScreen() {
     toggleBackup,
     setBackupPreference,
   } = useBackup(refresh, onboarding.ready && !onboarding.visible);
+  const libraryReady = !loading && onboarding.ready && !onboarding.visible;
+  const mathNotes = useMathNotesInvitation(notes.length, libraryReady);
+  // One promotional card at a time; an eligible MathNotes invitation wins.
+  const githubStar = useGithubStarPrompt({ suppressed: mathNotes.eligible });
   const { dismissCommunity, joinCommunity, rateOpenNotes } = useLibrarySupport({
     canShowAutomaticPrompt:
       onboarding.ready && !onboarding.visible && action === null,
     onClose: closeSupport,
     onShowCommunity: showCommunity,
+    onAutomaticPromptsSettled: githubStar.evaluate,
   });
 
   const rootNotes = useMemo(
@@ -291,8 +299,11 @@ export default function LibraryScreen() {
           },
         ]}
       />
-      {!loading && onboarding.ready && !onboarding.visible ? (
-        <MathNotesInvitation noteCount={notes.length} />
+      {mathNotes.eligible ? (
+        <MathNotesInvitation onOpen={() => void mathNotes.open()} onDismiss={() => void mathNotes.dismiss()} />
+      ) : libraryReady && mathNotes.ready && githubStar.visible ? (
+        <GithubStarCard onStar={() => void githubStar.starOnGithub()}
+          onAlreadyStarred={() => void githubStar.alreadyStarred()} onNotNow={() => void githubStar.notNow()} />
       ) : null}
       {loading || !onboarding.ready ? (
         <View style={styles.loader}>

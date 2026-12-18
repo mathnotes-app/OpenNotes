@@ -71,3 +71,11 @@ export async function resolveCommunityPrompt(
     });
   });
 }
+
+/** First-seen time from stored lifecycle state; null before anything was saved. */
+export async function readRecordedFirstSeenAt(): Promise<string | null> {
+  return withStateLock(async () => {
+    if (!(await AsyncStorage.getItem(LIFECYCLE_KEY))) return null;
+    return (await readStateUnlocked()).firstSeenAt;
+  });
+}

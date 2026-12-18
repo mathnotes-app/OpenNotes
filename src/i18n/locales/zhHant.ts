@@ -153,6 +153,13 @@ export const zhHant: Strings = {
     store: "在 App Store 中查看",
     dismiss: "關閉 MathNotes 推薦",
   },
+  githubStar: {
+    title: "幫個小忙？",
+    body: "OpenNotes 免費、開源，由一位獨立開發者打造。在 GitHub 上按個星號，能幫助更多人發現它，也能讓它持續發展。你需要一個免費的 GitHub 帳號，大約只需 10 秒。",
+    star: "在 GitHub 上按星號",
+    alreadyStarred: "已經按過了",
+    settingsRow: "在 GitHub 上為 OpenNotes 按星號",
+  },
   sheet: {
     title: '自由的筆記，需要一點支持。',
     subtitle: '這裡的一切都是選擇性的。寫筆記從不倚賴這些。',
