@@ -1,0 +1,7 @@
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible: opennotes-smoke
+    timeout: 30000

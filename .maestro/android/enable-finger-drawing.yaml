@@ -1,0 +1,8 @@
+appId: com.builderpro.opennotes
+---
+- runFlow:
+    when:
+      visible: Enable finger drawing
+    commands:
+      - tapOn: Enable finger drawing
+- assertVisible: Disable finger drawing
