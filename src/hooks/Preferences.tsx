@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAYOUT_VERSION, resolveLibraryLayout, type LibraryLayout } from '../utils/libraryLayoutPreference';
 import { isDefaultPaper, type DefaultPaper } from '../utils/defaultPaper';
 import type { InkPageDirection, InkSmoothingLevel } from '@mathnotes/mobile-ink';
-import { DEFAULT_PAGE_DIRECTION, DEFAULT_SMOOTHING, parsePageDirection, parseSmoothingLevel } from '../utils/inkPreferences';
+import { DEFAULT_PAGE_DIRECTION, DEFAULT_SMOOTHING, isPageDirection, isSmoothingLevel } from '../utils/inkPreferences';
 
 export type Appearance = 'system' | 'light' | 'dark';
 export type { LibraryLayout } from '../utils/libraryLayoutPreference';
@@ -47,8 +47,8 @@ const validators: { [K in Exclude<keyof Preferences, 'libraryLayout'>]: (value: 
   keepScreenAwake: isBoolean,
   confirmTrash: isBoolean,
   defaultPaper: isDefaultPaper,
-  smoothing: (value): value is InkSmoothingLevel => parseSmoothingLevel(value) !== null,
-  pageDirection: (value): value is InkPageDirection => parsePageDirection(value) !== null,
+  smoothing: isSmoothingLevel,
+  pageDirection: isPageDirection,
 };
 const noop = () => {};
 const Context = createContext<PreferencesContextValue>({

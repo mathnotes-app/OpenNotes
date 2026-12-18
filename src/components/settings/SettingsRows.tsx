@@ -16,7 +16,8 @@ export function SettingsSection({ title, children, testID }: { title: string; ch
   </View>;
 }
 
-function RowCopy({ label, detail }: { label: string; detail?: string }) {
+/** A row's label and optional detail line, for custom rows that match the built-in ones. */
+export function RowCopy({ label, detail }: { label: string; detail?: string }) {
   const theme = useTheme();
   return <View style={styles.copy}>
     <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
