@@ -45,8 +45,13 @@ import {
 } from '../../src/components/editor/EditorHeader';
 import {
   FloatingToolbar,
+  type ToolbarAnchorResolver,
   type ToolbarButtonAnchor,
 } from '../../src/components/editor/FloatingToolbar';
+import { useToolbarPresets } from '../../src/toolbar/useToolbarPresets';
+import type { PenPreset } from '../../src/toolbar/penPresets';
+import { usePencilActions } from '../../src/pencil/usePencilActions';
+import { reportVoiceFailure, stopVoiceRecordingFor, toggleVoiceRecording } from '../../src/notebookTools/voiceRecorder';
 import { PageSidebar } from '../../src/components/editor/PageSidebar';
 import { SplitNotePicker } from '../../src/components/editor/SplitNotePicker';
 import { ToolSettingsPopover } from '../../src/components/editor/ToolSettingsPopover';
@@ -86,7 +91,7 @@ import { spacing } from '../../src/theme/spacing';
 import { t } from '../../src/i18n';
 import { typography } from '../../src/theme/typography';
 import type { LineSpacing, NoteMetadata } from '../../src/types/note';
-import type { ToolDescriptor } from '../../src/utils/toolPalette';
+import { TOOL_BY_TYPE, type SupportedTool, type ToolDescriptor } from '../../src/utils/toolPalette';
 
 const CONTENT_PADDING = 16;
 const PAGE_WIDTH = 820;
@@ -267,7 +272,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     anchor: ToolbarButtonAnchor;
   } | null>(null);
 
-  const { toolState, setToolState, selectTool, selectToolIfActive, toolColors } = useToolState();
+  const { toolState, setToolState, selectTool, selectToolIfActive, applyToolSettings, toolColors } = useToolState();
+  const toolbarAnchorRef = useRef<ToolbarAnchorResolver | null>(null);
   const { returnToPen, holdToShape } = usePreferences();
   const { store } = useViewportTransformStore();
 
@@ -656,13 +662,32 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     [enginePages.length],
   );
 
-  const handlePencilDoubleTap = useCallback(() => {
-    if (toolState.toolType === 'eraser') {
-      selectTool(lastPenToolRef.current);
-    } else {
-      selectTool('eraser');
-    }
-  }, [selectTool, toolState.toolType]);
+  const handleApplyPreset = useCallback((preset: PenPreset) => {
+    applyToolSettings(preset.toolType, preset);
+    lastPenToolRef.current = preset.toolType;
+    setSelection(null);
+    setToolPopover(null);
+  }, [applyToolSettings]);
+  const presetControls = useToolbarPresets(toolState, handleApplyPreset);
+  const handlePencilSelectTool = useCallback((tool: SupportedTool) => {
+    selectTool(tool);
+    setSelection(null);
+    setToolPopover(null);
+  }, [selectTool]);
+  const markPencilPane = usePencilActions({
+    current: toolState,
+    presets: presetControls.presets,
+    selectTool: handlePencilSelectTool,
+    applyPreset: handleApplyPreset,
+    openColorPicker: (tool) => {
+      handlePencilSelectTool(tool);
+      const anchor = toolbarAnchorRef.current?.(tool);
+      if (anchor) setToolPopover({ descriptor: TOOL_BY_TYPE[tool], anchor });
+    },
+    toggleRecording: () => void toggleVoiceRecording(id).catch(reportVoiceFailure),
+    undo: handleUndo,
+  });
+  useEffect(() => () => { void stopVoiceRecordingFor(id).catch(reportVoiceFailure); }, [id]);
 
   const mutateOverlay = useCallback(
     (
@@ -1168,7 +1193,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   }
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.flex, { backgroundColor: theme.colors.background }]} onTouchStart={markPencilPane}>
       <EditorHeader
         noteId={id}
         title={metadata?.title ?? t.common.untitled}
@@ -1220,7 +1245,6 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           onHistoryAction={historyAction => history.handleHistoryDrawingChange({nativeEvent: {historyAction}})}
           onCurrentPageChange={handleCurrentPageChange}
           onPagesChange={handlePagesChange}
-          onPencilDoubleTap={handlePencilDoubleTap}
           overlay={
             <OverlayLayer
               nativeImages={Platform.OS === 'ios'}
@@ -1261,7 +1285,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onToolLongPress={handleToolLongPress}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        voiceScope={id}
+        anchorRef={toolbarAnchorRef}
+        {...presetControls.toolbarProps}
       />
+      {presetControls.dialogs}
 
       <PageSidebar
         visible={isPageSidebarOpen}

@@ -123,6 +123,10 @@ jobs:
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testSplitNotesRemainIndependentAndSaveOnClose \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testZoomedPdfVectorDetailRemainsVisible \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testChoosePhotoCover \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testPenPresetRestoresExactPenAndSurvivesRelaunch \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testPenPresetLimitIsExplainedWhenFull \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testRecordButtonStartsAndStopsVoiceNote \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testDockedToolbarRedocksToSameEdgeAfterRotation \
             -collect-test-diagnostics never
       - name: Verify split notebook ink on disk
         if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}

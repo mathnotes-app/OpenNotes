@@ -22,6 +22,9 @@
 		7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */; };
 		7D3A801D2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */; };
 		7D3A80322E1A4CC89B1B09C1 /* PDFRenderCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */; };
+		7D3A80422E1A4CC89B1B09C1 /* PencilInteractionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */; };
+		7D3A80442E1A4CC89B1B09C1 /* PencilInteractionModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */; };
+		7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */; };
 		9C2FD7C620026BB779139CCD /* libPods-OpenNotes.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A7A85B485F4321855B927960 /* libPods-OpenNotes.a */; };
 		AA1519DCA43664DFE64E36E9 /* InkVisibilityAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
@@ -55,6 +58,9 @@
 		7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = ICloudBackupModule.m; path = OpenNotes/ICloudBackupModule.m; sourceTree = "<group>"; };
 		7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImageThumbnailEncoder.swift; path = OpenNotes/ImageThumbnailEncoder.swift; sourceTree = "<group>"; };
 		7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PDFRenderCopy.swift; path = OpenNotes/PDFRenderCopy.swift; sourceTree = "<group>"; };
+		7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PencilInteractionModule.swift; path = OpenNotes/PencilInteractionModule.swift; sourceTree = "<group>"; };
+		7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = PencilInteractionModule.m; path = OpenNotes/PencilInteractionModule.m; sourceTree = "<group>"; };
+		7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarUITests.swift; sourceTree = "<group>"; };
 		7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InkVisibilityAssertions.swift; sourceTree = "<group>"; };
 		9B82DFB67047998EABD93C92 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-OpenNotes/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookStallUITests.swift; sourceTree = "<group>"; };
@@ -110,6 +116,8 @@
 				7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */,
 				7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */,
 				7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */,
+				7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */,
+				7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */,
 				F11748442D0722820044C1D9 /* OpenNotes-Bridging-Header.h */,
 				BB2F792B24A3F905000567C9 /* Supporting */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
@@ -179,6 +187,7 @@
 				A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */,
 				3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */,
 				33A61D4CAFBD88E11AEFF939 /* NotebookInteractionUITests.swift */,
+				7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */,
 			);
 			name = OpenNotesUITests;
 			path = OpenNotesUITests;
@@ -444,6 +453,8 @@
 				7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */,
 				7D3A801D2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift in Sources */,
 				7D3A80322E1A4CC89B1B09C1 /* PDFRenderCopy.swift in Sources */,
+				7D3A80422E1A4CC89B1B09C1 /* PencilInteractionModule.swift in Sources */,
+				7D3A80442E1A4CC89B1B09C1 /* PencilInteractionModule.m in Sources */,
 				4788858903E15B3CAEB129E6 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -458,6 +469,7 @@
 				6F4F07E6B68040CA9CCD835A /* NotebookStallUITests.swift in Sources */,
 				3DEFFA721C634A50BB097201 /* ICloudDriveUITests.swift in Sources */,
 				511FEA48B7554353BD76B271 /* NotebookInteractionUITests.swift in Sources */,
+				7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
