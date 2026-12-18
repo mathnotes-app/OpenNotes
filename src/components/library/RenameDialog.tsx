@@ -78,10 +78,16 @@ export function RenameDialog({
           >
             <Text style={[typography.headline, { color: theme.colors.text }]}>{title}</Text>
             {hint && <Text style={[typography.caption, { color: valid ? theme.colors.textSecondary : theme.colors.destructive }]}>{hint}</Text>}
+            {/* Uncontrolled: a controlled `value` lets a busy JS thread echo a
+                stale string back to the native field and erase keystrokes
+                typed in between (fast or hardware-keyboard typing). The Modal
+                unmounts its content while hidden, so each opening starts from
+                `initialValue`; the key also resets it if that changes while open. */}
             <TextInput
+              key={initialValue}
               selectTextOnFocus={!!validate}
               ref={inputRef}
-              value={value}
+              defaultValue={initialValue}
               onChangeText={setValue}
               placeholder={placeholder}
               placeholderTextColor={theme.colors.textTertiary}
