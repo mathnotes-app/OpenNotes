@@ -3,7 +3,6 @@ import type { TrashEntry } from '../src/services/folderTree';
 import { listTrash, changeTrash } from '../src/services/trash';
 import { Covers } from '../src/notebookTools/Covers';
 import { Sheet } from '../src/components/ui/Sheet';
-import { trashNote } from '../src/services/trash';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -38,6 +37,7 @@ import { useLibrarySupport } from '../src/hooks/useLibrarySupport';
 import { useNoteCover } from '../src/hooks/useNoteCover';
 import { useTheme } from '../src/hooks/useTheme';
 import { usePreferences } from '../src/hooks/Preferences';
+import { useTrashNote } from '../src/hooks/useTrashNote';
 import { spacing } from '../src/theme/spacing';
 import {
   createNote,
@@ -183,28 +183,7 @@ export default function LibraryScreen() {
     }
   }, [openNote, selectedFolderId]);
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      "You can restore this notebook from Trash.",
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await trashNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[LibraryScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
+  const confirmDeleteNote = useTrashNote(refresh, 'LibraryScreen');
 
 
   return (

@@ -1,21 +1,32 @@
 import { NotebookTools } from '../../notebookTools/NotebookTools';
-import React from 'react';
+import React, { memo, useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../hooks/useTheme';
-import { spacing } from '../../theme/spacing';
+import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import type { AutosaveStatus } from '../../hooks/useAutosave';
 import { t } from '../../i18n';
+import { NoteTabStrip as TabStrip, type NoteTabActions } from '../../editorTabs/NoteTabStrip';
+import { PreferencesSheet } from '../ui/PreferencesSheet';
+import type { NoteLineSpacingControl } from '../settings/PagesPaperSection';
+import { GoToPagePopover, type PopoverAnchor } from './GoToPagePopover';
 
-export const EDITOR_HEADER_BAR_HEIGHT = 48;
+export const EDITOR_HEADER_BAR_HEIGHT = 44;
+// The header re-renders with every page change; the strip only when its own inputs change.
+const NoteTabStrip = memo(TabStrip);
+/** Below this bar width the tab strip collapses into a tab switcher menu. */
+const TAB_STRIP_MIN_BAR_WIDTH = 700;
 
 export interface EditorHeaderProps {
   noteId: string;
   /** Shows the annotation visibility control in the notebook menu. */
   isPdf?: boolean;
-  title: string;
+  /** The pane's width, so the first render already picks tabs or the switcher. */
+  paneWidth: number;
+  /** Undefined while the note's metadata is loading. */
+  title?: string;
   status: AutosaveStatus;
   currentPage: number;
   pageCount: number;
@@ -25,157 +36,112 @@ export interface EditorHeaderProps {
   onRename: () => void;
   onTogglePageSidebar: () => void;
   onExport: () => void;
-  onPreferences: () => void;
+  /** Animated jump to a page (closes other page UI). */
+  onJumpToPage: (pageIndex: number) => void;
+  /** Immediate jump while scrubbing; must not change React state. */
+  onScrubToPage: (pageIndex: number) => void;
+  /** Present for the primary pane: shows note tabs instead of the title. */
+  tabs?: NoteTabActions;
+  noteLineSpacing?: NoteLineSpacingControl;
   onSplit?: () => void;
   closePane?: boolean;
 }
 
-export function EditorHeader({
-  noteId, isPdf = false, title,
-  status,
-  currentPage,
-  pageCount,
-  isExporting,
-  isPageSidebarOpen,
-  onBack,
-  onRename,
-  onTogglePageSidebar,
-  onExport,
-  onPreferences,
-  onSplit,
-  closePane = false,
-}: EditorHeaderProps) {
+export function EditorHeader(props: EditorHeaderProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const [barWidth, setBarWidth] = useState(props.paneWidth);
+  // Menus opened from the header keep their state here, so opening one
+  // re-renders only the header rather than the whole note screen.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pageAnchor, setPageAnchor] = useState<PopoverAnchor | null>(null);
+  const pagePill = useRef<View>(null);
+  const compact = barWidth < TAB_STRIP_MIN_BAR_WIDTH;
+  const { noteId, title, status, currentPage, pageCount, closePane = false } = props;
+  const latestRename = useRef(props.onRename);
+  latestRename.current = props.onRename;
+  const rename = useCallback(() => latestRename.current(), []);
+
+  const openGoToPage = () => {
+    const pill = pagePill.current;
+    if (!pill) return;
+    pill.measureInWindow((x, y, width, height) => setPageAnchor({ x, y, width, height }));
+  };
+
   return (
-    <View
-      style={[
-        styles.host,
-        {
-          paddingTop: insets.top,
-          backgroundColor: theme.colors.background,
-          borderBottomColor: theme.colors.divider,
-        },
-      ]}
-    >
-      <View style={[styles.bar, { height: EDITOR_HEADER_BAR_HEIGHT }]}>
-        <Pressable
-          testID="editor-back"
-          accessibilityRole="button"
+    <View style={[styles.host, { paddingTop: insets.top, backgroundColor: theme.colors.background, borderBottomColor: theme.colors.divider }]}>
+      <View style={[styles.bar, { height: EDITOR_HEADER_BAR_HEIGHT }]} onLayout={event => setBarWidth(event.nativeEvent.layout.width)}>
+        <Pressable testID="editor-back" accessibilityRole="button"
           accessibilityLabel={closePane ? t.editor.closeSplit : t.library.backLabel}
-          onPress={onBack}
-          hitSlop={10}
-          style={({ pressed }) => [styles.sideButton, pressed && { opacity: 0.5 }]}
-        >
-          <Ionicons name="chevron-back" size={26} color={theme.colors.accent} />
-          {!closePane && <Text style={[typography.body, { color: theme.colors.accent }]}>{t.library.backLabel}</Text>}
+          onPress={props.onBack} hitSlop={10}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+          <Ionicons name={closePane ? 'close' : 'chevron-back'} size={24} color={theme.colors.accent} />
         </Pressable>
 
-        <Pressable
-          onPress={onRename}
-          hitSlop={6}
-          style={styles.titleWrap}
-        >
-          <Text
-            style={[typography.headline, { color: theme.colors.text }]}
-            numberOfLines={1}
-          >
-            {title || 'Untitled'}
-          </Text>
-          <Text
-            style={[
-              typography.caption,
-              { color: theme.colors.textSecondary, marginTop: 1 },
-            ]}
-            numberOfLines={1}
-          >
-            {t.preferences.pagePosition(currentPage + 1, pageCount)}
-            {status === 'error' ? ` · ${t.editor.statusError}` : ''}
-          </Text>
-        </Pressable>
+        <View style={styles.center}>
+          {props.tabs
+            ? <NoteTabStrip activeId={noteId} activeTitle={title ?? ''} compact={compact} onRename={rename} actions={props.tabs} />
+            : <Pressable testID="editor-title" accessibilityRole="button" accessibilityHint={t.tabs.renameHint}
+              onPress={props.onRename} hitSlop={6} style={({ pressed }) => [styles.title, pressed && styles.pressed]}>
+              <Text style={[typography.headline, { color: theme.colors.text }]} numberOfLines={1}>{title === undefined ? '' : title || t.common.untitled}</Text>
+            </Pressable>}
+        </View>
+
+        <View ref={pagePill} collapsable={false}>
+          <Pressable testID="editor-page-indicator" accessibilityRole="button"
+            accessibilityLabel={t.pageNav.indicatorA11y(currentPage + 1, pageCount)}
+            onPress={openGoToPage} hitSlop={6}
+            style={({ pressed }) => [styles.pagePill, { backgroundColor: theme.colors.surfaceMuted }, pressed && styles.pressed]}>
+            <Text style={[styles.pageText, { color: theme.colors.text }]} numberOfLines={1}>
+              {t.pageNav.short(currentPage + 1, pageCount)}
+            </Text>
+          </Pressable>
+        </View>
+        {status === 'error' ? <Text testID="editor-save-error" numberOfLines={1}
+          style={[styles.errorText, { color: theme.colors.destructive }]}>{t.editor.statusError}</Text> : null}
 
         <View style={styles.rightActions}>
-          <NotebookTools key={noteId} scope={noteId} isPdf={isPdf} dark={theme.isDark} color={theme.colors.accent} />
-          {onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
-            testID="editor-open-split" onPress={onSplit} hitSlop={8} style={styles.iconButton}>
-            <Ionicons name="copy-outline" size={22} color={theme.colors.accent} />
+          <NotebookTools key={noteId} scope={noteId} isPdf={props.isPdf ?? false} dark={theme.isDark} color={theme.colors.accent} />
+          {props.onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
+            testID="editor-open-split" onPress={props.onSplit} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            <Ionicons name="copy-outline" size={21} color={theme.colors.accent} />
           </Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel={t.preferences.title}
-            testID="editor-preferences" onPress={onPreferences} hitSlop={10} style={styles.iconButton}>
-            <Ionicons name="settings-outline" size={22} color={theme.colors.accent} />
+            testID="editor-preferences" onPress={() => setSettingsOpen(true)} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+            <Ionicons name="settings-outline" size={21} color={theme.colors.accent} />
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.editor.pagesA11y}
-            onPress={onTogglePageSidebar}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.iconButton,
-              isPageSidebarOpen && { backgroundColor: theme.colors.accentMuted },
-              pressed && pageCount >= 2 && { opacity: 0.5 },
-            ]}
-          >
-            <Ionicons name="albums-outline" size={22} color={theme.colors.accent} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t.editor.pagesA11y}
+            accessibilityState={{ selected: props.isPageSidebarOpen }} onPress={props.onTogglePageSidebar} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, props.isPageSidebarOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
+            <Ionicons name="albums-outline" size={21} color={theme.colors.accent} />
           </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.editor.exportA11y}
-            onPress={onExport}
-            disabled={isExporting}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.iconButton,
-              (pressed || isExporting) && { opacity: 0.5 },
-            ]}
-          >
-            <Ionicons
-              name={isExporting ? 'hourglass-outline' : 'share-outline'}
-              size={22}
-              color={theme.colors.accent}
-            />
+          <Pressable accessibilityRole="button" accessibilityLabel={t.editor.exportA11y} onPress={props.onExport}
+            disabled={props.isExporting} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, (pressed || props.isExporting) && styles.pressed]}>
+            <Ionicons name={props.isExporting ? 'hourglass-outline' : 'share-outline'} size={21} color={theme.colors.accent} />
           </Pressable>
         </View>
       </View>
+
+      {/* Mounted only while open: closed menus cost nothing on header re-renders. */}
+      {pageAnchor ? <GoToPagePopover anchor={pageAnchor} currentPage={currentPage} pageCount={pageCount}
+        onJump={props.onJumpToPage} onScrub={props.onScrubToPage} onClose={() => setPageAnchor(null)} /> : null}
+      {settingsOpen ? <PreferencesSheet visible onClose={() => setSettingsOpen(false)} noteLineSpacing={props.noteLineSpacing} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  host: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  sideButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 36,
-    height: '100%',
-    marginLeft: -6,
-  },
-  rightActions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginRight: -6,
-    minWidth: 36,
-  },
-  iconButton: {
-    alignItems: 'center',
-    borderRadius: 8,
-    height: 38,
-    justifyContent: 'center',
-    width: 38,
-  },
-  titleWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    height: '100%',
-  },
+  host: { borderBottomWidth: StyleSheet.hairlineWidth },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, gap: spacing.xs },
+  center: { flex: 1, height: '100%', justifyContent: 'center', minWidth: 0 },
+  title: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  rightActions: { alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end' },
+  iconButton: { alignItems: 'center', borderRadius: radius.sm, height: 36, justifyContent: 'center', width: 36 },
+  pagePill: { height: 28, minWidth: 52, paddingHorizontal: spacing.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  pageText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  errorText: { fontSize: 12, fontWeight: '600', maxWidth: 110 },
+  pressed: { opacity: 0.5 },
 });

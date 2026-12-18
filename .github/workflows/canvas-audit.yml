@@ -125,6 +125,10 @@ jobs:
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testSplitNotesRemainIndependentAndSaveOnClose \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testZoomedPdfVectorDetailRemainsVisible \
             -only-testing:OpenNotesUITests/NotebookInteractionUITests/testChoosePhotoCover \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testPenPresetRestoresExactPenAndSurvivesRelaunch \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testPenPresetLimitIsExplainedWhenFull \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testRecordButtonStartsAndStopsVoiceNote \
+            -only-testing:OpenNotesUITests/ToolbarUITests/testDockedToolbarRedocksToSameEdgeAfterRotation \
             -collect-test-diagnostics never
       - name: Verify split notebook ink on disk
         if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
@@ -132,6 +136,24 @@ jobs:
           simulator_id="${IOS_SIMULATOR_DESTINATION##*id=}"
           data=$(xcrun simctl get_app_container "$simulator_id" com.builderpro.opennotes data)
           python3 scripts/ci/check-split-ink.py "$data/Documents/notebook-bodies"
+      # Runs after the suites above because the settings round trip briefly
+      # changes app-wide preferences before restoring them.
+      - name: Test note tabs, go-to-page and settings
+        id: editor_navigation
+        if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
+        run: |
+          xcodebuild test-without-building \
+            -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
+            -derivedDataPath /tmp/opennotes-ui-deriveddata \
+            -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
+            -only-testing:OpenNotesUITests/EditorNavigationUITests \
+            -collect-test-diagnostics never
+      - name: Verify tab notebook ink on disk
+        if: ${{ !cancelled() && (steps.editor_navigation.outcome == 'success' || steps.editor_navigation.outcome == 'failure') }}
+        run: |
+          simulator_id="${IOS_SIMULATOR_DESTINATION##*id=}"
+          data=$(xcrun simctl get_app_container "$simulator_id" com.builderpro.opennotes data)
+          python3 scripts/ci/check-tab-ink.py "$data/Documents/notebook-bodies"
       # XCTest orders classes by name. In a single invocation the functional
       # suite runs first, long after the initial host-load check.
       - name: Measure native gestures on a settled simulator

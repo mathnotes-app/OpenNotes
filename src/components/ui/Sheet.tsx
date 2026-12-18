@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -24,6 +25,36 @@ export interface SheetProps {
   topInsetOverride?: number;
 }
 
+// The card is already near its resting place on the first frame after a tap,
+// so the sheet reads as open immediately; the short settle is polish only.
+const OPEN_TRAVEL = 56;
+const OPEN_MS = 160;
+const SCRIM_START = 0.45;
+
+/**
+ * iOS cannot present a dialog, picker or alert while a sheet is still
+ * dismissing. `closeThen` closes the sheet and runs the action once it is gone
+ * (immediately on other platforms); pass `onDismiss` to the Sheet.
+ */
+export function useCloseThen(close: () => void) {
+  const pending = useRef<(() => void) | null>(null);
+  const closeThen = useCallback((action: () => void) => {
+    if (Platform.OS !== 'ios') {
+      close();
+      action();
+      return;
+    }
+    pending.current = action;
+    close();
+  }, [close]);
+  const onDismiss = useCallback(() => {
+    const action = pending.current;
+    pending.current = null;
+    action?.();
+  }, []);
+  return { closeThen, onDismiss };
+}
+
 export function Sheet({ visible, onClose, onDismiss, children }: SheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -31,18 +62,17 @@ export function Sheet({ visible, onClose, onDismiss, children }: SheetProps) {
   const progress = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = withTiming(visible ? 1 : 0, {
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-    });
+    progress.value = visible
+      ? withTiming(1, { duration: OPEN_MS, easing: Easing.out(Easing.cubic) })
+      : 0;
   }, [progress, visible]);
 
   const scrimStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
+    opacity: SCRIM_START + (1 - SCRIM_START) * progress.value,
   }));
 
   const cardStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * height }],
+    transform: [{ translateY: (1 - progress.value) * OPEN_TRAVEL }],
   }));
 
   return (

@@ -9,6 +9,7 @@ import {
 import type { ToolDescriptor } from '../../utils/toolPalette';
 import { useTheme } from '../../hooks/useTheme';
 import { radius } from '../../theme/spacing';
+import { BUTTON_MARGIN, BUTTON_SIZE, BUTTON_SIZE_COMPACT } from './toolbarDocking';
 
 export interface ToolButtonProps {
   descriptor: ToolDescriptor;
@@ -176,16 +177,16 @@ function ToolIcon({
 
 const styles = StyleSheet.create({
   button: {
-    width: 36,
-    height: 36,
+    width: BUTTON_SIZE,
+    height: BUTTON_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.lg,
-    margin: 1,
+    margin: BUTTON_MARGIN,
   },
   buttonCompact: {
-    width: 30,
-    height: 30,
+    width: BUTTON_SIZE_COMPACT,
+    height: BUTTON_SIZE_COMPACT,
     borderRadius: radius.md,
   },
   buttonActive: {

@@ -14,16 +14,17 @@ import { LineSpacingSlider } from '../ui/LineSpacingSlider';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
-import { BACKGROUND_TYPES } from '../../types/note';
 import { t } from '../../i18n';
 import type { BackgroundType, LineSpacing } from '../../types/note';
 import { customLineSpacing, lineCount } from '../../utils/paperSpacing';
+import { usePreferences } from '../../hooks/Preferences';
+import { PAPER_CHOICES, paperChoiceKey, parsePaperChoice, type PaperPreset } from '../../utils/defaultPaper';
+import { paperName } from '../../utils/paperName';
 
-type PresetSpacing = Exclude<LineSpacing, `custom-${number}`>;
-const PAPER_CHOICES = BACKGROUND_TYPES.flatMap<{ type: BackgroundType; lineSpacing: PresetSpacing }>((type) =>
-  type === 'lined'
-    ? (['standard', 'narrow', 'compact'] as const).map(lineSpacing => ({ type, lineSpacing }))
-    : [{ type, lineSpacing: 'standard' }]);
+const PICKER_CHOICES: Array<{ type: BackgroundType; lineSpacing: PaperPreset }> = [
+  ...PAPER_CHOICES.map(parsePaperChoice),
+  { type: 'pdf', lineSpacing: 'standard' },
+];
 
 export interface CreateNoteBackgroundSheetProps {
   visible: boolean;
@@ -41,6 +42,12 @@ export function CreateNoteBackgroundSheet({
   const pendingPdf = React.useRef<(() => void) | null>(null);
   const [title, setTitle] = useState('');
   const [customCount, setCustomCount] = useState(24);
+  const { defaultPaper } = usePreferences();
+  const defaultKey = defaultPaper === 'ask' ? null : defaultPaper;
+  const defaultIndex = PICKER_CHOICES.findIndex(choice => paperChoiceKey(choice.type, choice.lineSpacing) === defaultKey);
+  const choices = defaultIndex > 0
+    ? [PICKER_CHOICES[defaultIndex], ...PICKER_CHOICES.filter((_, index) => index !== defaultIndex)]
+    : PICKER_CHOICES;
   const cellWidth = Math.max(
     104,
     Math.min(148, Math.floor((width - spacing.lg * 2 - spacing.sm * 2) / 3)),
@@ -66,7 +73,12 @@ export function CreateNoteBackgroundSheet({
           onChangeText={setTitle}
           placeholder={t.library.titlePlaceholder}
           placeholderTextColor={theme.colors.textTertiary}
-          returnKeyType="done"
+          returnKeyType={defaultKey ? 'go' : 'done'}
+          onSubmitEditing={() => {
+            if (!defaultKey) return;
+            const paper = parsePaperChoice(defaultKey);
+            onPick(paper.type, title, paper.lineSpacing);
+          }}
           style={[
             typography.body,
             styles.input,
@@ -79,11 +91,13 @@ export function CreateNoteBackgroundSheet({
         />
       </View>
       <View style={styles.grid}>
-        {PAPER_CHOICES.map(({ type, lineSpacing }) => (
+        {choices.map(({ type, lineSpacing }, index) => {
+          const isDefault = defaultIndex >= 0 && index === 0;
+          return (
           <Pressable
             key={`${type}-${lineSpacing}`}
             accessibilityRole="button"
-            accessibilityLabel={type === 'lined' ? `${t.library.backgrounds.lined}, ${t.library.lineSpacing[lineSpacing]}` : t.library.backgrounds[type]}
+            accessibilityLabel={`${paperName(type, lineSpacing)}${isDefault ? `, ${t.settings.defaultBadge}` : ''}`}
             testID={`paper-${type}-${lineSpacing}`}
             onPress={() => {
               if (type === 'pdf' && Platform.OS === 'ios') {
@@ -100,11 +114,16 @@ export function CreateNoteBackgroundSheet({
                 backgroundColor: pressed
                   ? theme.colors.accentMuted
                   : theme.colors.surface,
-                borderColor: pressed ? theme.colors.accent : theme.colors.divider,
+                borderColor: pressed || isDefault ? theme.colors.accent : theme.colors.divider,
               },
             ]}
           >
             <BackgroundThumbnail type={type} lineSpacing={lineSpacing} />
+            {isDefault ? (
+              <Text style={[typography.caption, styles.defaultBadge, { color: theme.colors.accent }]} numberOfLines={1}>
+                {t.settings.defaultBadge}
+              </Text>
+            ) : null}
             <Text
               style={[
                 typography.callout,
@@ -120,7 +139,8 @@ export function CreateNoteBackgroundSheet({
                 : t.library.backgrounds[type]}
             </Text>
           </Pressable>
-        ))}
+          );
+        })}
       </View>
       <View style={styles.custom}>
         <View style={styles.customRow}>
@@ -219,6 +239,7 @@ const styles = StyleSheet.create({
   customSlider: {flex: 1},
   customButton: {marginTop: spacing.sm, minHeight: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm},
   customButtonText: {color: '#fff', fontSize: 15, fontWeight: '600', textAlign: 'center'},
+  defaultBadge: { position: 'absolute', top: spacing.xs, right: spacing.sm, fontWeight: '600' },
   cell: {
     height: 122,
     borderRadius: radius.md,

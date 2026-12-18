@@ -20,7 +20,7 @@ export function NotebookTools({ dark, scope, color, isPdf = false }: {
       style={{ padding: 7 }} onPress={() => setOpen(true)}>
       <Text style={{ color: voice.recording ? '#DC414C' : color, fontSize: 19, fontWeight: '700' }}>{voice.recording ? '●' : '•••'}</Text>
     </Pressable>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+    <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: '#0006', padding: 18 }}>
         <Pressable accessibilityLabel="Close" style={{ position: 'absolute', inset: 0 }} onPress={() => setOpen(false)} />
         <View style={{ width: '100%', maxWidth: 420, maxHeight: '88%', alignSelf: 'center', padding: 22,

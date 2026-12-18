@@ -1,6 +1,5 @@
 import { Covers } from '../../src/notebookTools/Covers';
 import { Sheet } from '../../src/components/ui/Sheet';
-import { trashNote } from '../../src/services/trash';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +20,7 @@ import { RenameDialog } from '../../src/components/library/RenameDialog';
 import { CreateNoteBackgroundSheet } from '../../src/components/library/CreateNoteBackgroundSheet';
 import { useFolderActions } from '../../src/components/library/useFolderActions';
 import { useTheme } from '../../src/hooks/useTheme';
+import { useTrashNote } from '../../src/hooks/useTrashNote';
 import { useNoteCover } from '../../src/hooks/useNoteCover';
 import { spacing } from '../../src/theme/spacing';
 import { createNote, listAllMetadata, renameNote } from '../../src/services/notesRepo';
@@ -130,28 +130,7 @@ export default function FolderScreen() {
     }
   }, [folder, router]);
 
-  const confirmDeleteNote = useCallback((note: NoteMetadata) => {
-    Alert.alert(
-      t.library.deleteNoteTitle,
-      "You can restore this notebook from Trash.",
-      [
-        { text: t.common.cancel, style: 'cancel' },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await trashNote(note.id);
-              await refresh();
-            } catch (error) {
-              if (__DEV__) console.warn('[FolderScreen] delete note failed', error);
-              Alert.alert(t.library.couldNotDeleteNote, t.common.pleaseTryAgain);
-            }
-          },
-        },
-      ],
-    );
-  }, [refresh]);
+  const confirmDeleteNote = useTrashNote(refresh, 'FolderScreen');
 
 
   if (!id || loading || !folder) {
