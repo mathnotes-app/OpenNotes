@@ -68,15 +68,16 @@ export function ToolSettingsPopover({
   const progress = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = withTiming(visible ? 1 : 0, {
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
-    });
+    // Hidden popovers render nothing, so reset instantly; opening starts
+    // mostly visible so the card shows on the first frame after the tap.
+    progress.value = visible
+      ? withTiming(1, { duration: 140, easing: Easing.out(Easing.cubic) })
+      : 0;
   }, [progress, visible]);
 
   const cardStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ scale: 0.92 + progress.value * 0.08 }],
+    opacity: 0.6 + progress.value * 0.4,
+    transform: [{ scale: 0.97 + progress.value * 0.03 }],
   }));
 
   if (!visible || !anchor) {

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
-import { radius, spacing } from '../../theme/spacing';
+import { SettingsSection } from './SettingsRows';
+import { spacing } from '../../theme/spacing';
 import { t } from '../../i18n';
 import {
   PENCIL_ACTIONS,
@@ -18,7 +19,7 @@ import {
 import { setPencilAction, usePencilSettings } from '../../pencil/pencilPreferences';
 
 /** Apple Pencil double-tap and squeeze choices. Rendered only on iPad. */
-export function PencilSettingsSection() {
+export function PencilSection() {
   const theme = useTheme();
   const settings = usePencilSettings();
   const [system, setSystem] = useState<PencilPreferredActions | null>(null);
@@ -46,13 +47,12 @@ export function PencilSettingsSection() {
   ];
 
   return (
-    <View style={[styles.section, { borderTopColor: theme.colors.divider }]}>
-      <Text style={[styles.heading, { color: theme.colors.text }]}>{t.pencil.title}</Text>
-      <Text style={[styles.caption, { color: theme.colors.textSecondary }]}>{t.pencil.detail}</Text>
+    <SettingsSection title={t.pencil.title} testID="settings-section-pencil">
+      <Text style={[styles.intro, { color: theme.colors.textSecondary }]}>{t.pencil.detail}</Text>
       {gestures.map(({ gesture, title, detail }) => {
         const expanded = open === gesture;
         return (
-          <View key={gesture} style={styles.group}>
+          <View key={gesture}>
             <Pressable
               testID={`pencil-${gesture}-row`}
               accessibilityRole="button"
@@ -60,7 +60,7 @@ export function PencilSettingsSection() {
               accessibilityLabel={title}
               accessibilityValue={{ text: label(gesture, settings[gesture]) }}
               onPress={() => setOpen(expanded ? null : gesture)}
-              style={[styles.row, { backgroundColor: theme.colors.surfaceMuted }]}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.colors.surfaceMuted }]}
             >
               <View style={styles.copy}>
                 <Text style={[styles.rowTitle, { color: theme.colors.text }]}>{title}</Text>
@@ -95,22 +95,17 @@ export function PencilSettingsSection() {
           </View>
         );
       })}
-    </View>
+    </SettingsSection>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: spacing.lg, paddingTop: spacing.lg },
-  heading: { fontSize: 16, fontWeight: '600' },
-  caption: { fontSize: 13, marginTop: 4 },
-  group: { marginTop: spacing.sm },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48,
-    borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-  },
+  intro: { fontSize: 13, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   copy: { flex: 1 },
-  rowTitle: { fontSize: 15, fontWeight: '500' },
+  rowTitle: { fontSize: 16, fontWeight: '500' },
+  caption: { fontSize: 13, marginTop: 3 },
   value: { flexShrink: 1, maxWidth: '55%', fontSize: 14, textAlign: 'right' },
-  option: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.md },
+  option: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: spacing.xl, paddingRight: spacing.lg },
   optionLabel: { flex: 1, fontSize: 15 },
 });

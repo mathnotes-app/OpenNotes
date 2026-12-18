@@ -8,7 +8,8 @@ import { driveSupported, isDriveEnabled, setDriveEnabled } from '../../services/
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
-export function ICloudDriveSettings({ visible }: { visible: boolean }) {
+/** `bordered` draws the top divider; Settings sections draw their own. */
+export function ICloudDriveSettings({ visible, bordered = true }: { visible: boolean; bordered?: boolean }) {
   const theme = useTheme();
   const status = useDriveStatus();
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -37,7 +38,7 @@ export function ICloudDriveSettings({ visible }: { visible: boolean }) {
     status === 'unavailable' ? t.drive.unavailable : status === 'pending' ? t.drive.pending : t.drive.enabled;
 
   return (
-    <View style={[styles.row, { borderColor: theme.colors.divider }]}>
+    <View style={[styles.row, bordered && styles.bordered, { borderColor: theme.colors.divider }]}>
       <Ionicons name="folder-outline" size={20} color={theme.colors.accent} />
       <View style={styles.copy}>
         <Text style={[typography.headline, { color: theme.colors.text }]}>{t.drive.title}</Text>
@@ -50,8 +51,9 @@ export function ICloudDriveSettings({ visible }: { visible: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  bordered: { borderTopWidth: StyleSheet.hairlineWidth },
   row: {
-    borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center',
+    flexDirection: 'row', alignItems: 'center',
     padding: spacing.lg, gap: spacing.md,
   },
   copy: { flex: 1, gap: spacing.xs },

@@ -51,7 +51,9 @@ import { reportVoiceFailure, stopVoiceRecordingFor, toggleVoiceRecording } from 
 import { PageSidebar } from '../../src/components/editor/PageSidebar';
 import { SplitNotePicker } from '../../src/components/editor/SplitNotePicker';
 import { ToolSettingsPopover } from '../../src/components/editor/ToolSettingsPopover';
-import { PreferencesSheet } from '../../src/components/ui/PreferencesSheet';
+import { useNoteTabNavigation } from '../../src/editorTabs/useNoteTabNavigation';
+import type { NoteTabActions } from '../../src/editorTabs/NoteTabStrip';
+import { useKeepScreenAwake } from '../../src/hooks/useKeepScreenAwake';
 import { ItemActionsMenu } from '../../src/components/library/ItemActionsMenu';
 import { RenameDialog } from '../../src/components/library/RenameDialog';
 import { OverlayLayer, type OverlaySelection } from '../../src/components/editor/OverlayLayer';
@@ -97,7 +99,6 @@ const FINGER_DRAWING_PREF_KEY = 'opennotes.editor.fingerDrawingEnabled';
 type EditorAction =
   | { kind: 'insertImage' }
   | { kind: 'exportPages' }
-  | { kind: 'preferences' }
   | { kind: 'rename' };
 
 interface PageOverlayState {
@@ -159,8 +160,11 @@ export default function NoteScreen() {
   const [secondId, setSecondId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const secondFlush = useRef<(() => Promise<boolean>) | null>(null);
+  const primaryFlush = useRef<(() => Promise<boolean>) | null>(null);
   const closePicker = useCallback(() => setPicking(false), []);
   const closeSecond = useCallback(() => { secondFlush.current = null; setSecondId(null); }, []);
+  const tabs = useNoteTabNavigation({ id, primaryFlush, secondId, secondFlush, closeSecond });
+  useKeepScreenAwake();
   const beforeLeave = useCallback(async () => {
     if (!secondId || !secondFlush.current) return true;
     if (await secondFlush.current()) return true;
@@ -171,8 +175,8 @@ export default function NoteScreen() {
   if (!id) return null;
   return <View style={{flex: 1, flexDirection: 'row'}} onLayout={event => setWorkspaceWidth(event.nativeEvent.layout.width)}>
     <View style={{flex: 1, overflow: 'hidden'}}>
-      <NotePane id={id} paneWidth={paneWidth} isSplit={Boolean(secondId)} onSplit={!secondId && workspaceWidth >= 720 ? () => setPicking(true) : undefined}
-        beforeLeave={beforeLeave} />
+      <NotePane key={id} id={id} paneWidth={paneWidth} isSplit={Boolean(secondId)} onSplit={!secondId && workspaceWidth >= 720 ? () => setPicking(true) : undefined}
+        beforeLeave={beforeLeave} flushRef={primaryFlush} tabs={tabs} />
     </View>
     {secondId && <>
       <View style={{width: StyleSheet.hairlineWidth, backgroundColor: '#888'}} />
@@ -186,10 +190,11 @@ export default function NoteScreen() {
   </View>;
 }
 
-function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, onClosed, beforeLeave, flushRef }: {
+function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, onClosed, beforeLeave, flushRef, tabs }: {
   id: string; paneWidth: number; isSplit?: boolean; screenOffsetX?: number; onSplit?: () => void;
   onClosed?: () => void; beforeLeave?: () => Promise<boolean>;
   flushRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
+  tabs?: NoteTabActions;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -1114,13 +1119,42 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     );
   }
 
+  const noteOpen = !loading && !bodyLoadFailed;
+  const header = (
+    <EditorHeader
+      noteId={id}
+      paneWidth={paneWidth}
+      title={metadata?.title}
+      status={autosaveStatus}
+      currentPage={currentPageIndex}
+      pageCount={Math.max(1, enginePages.length)}
+      isExporting={isExporting}
+      isPageSidebarOpen={isPageSidebarOpen}
+      onBack={() => void handleBack()}
+      // Until the note is open only navigation works; nothing may queue up to appear later.
+      onRename={() => { if (noteOpen) setAction({ kind: 'rename' }); }}
+      onTogglePageSidebar={() => { if (noteOpen) setIsPageSidebarOpen((value) => !value); }}
+      onExport={() => void handleExport()}
+      onJumpToPage={handleJumpToPage}
+      onScrubToPage={pageIndex => canvasRef.current?.scrollToPage(pageIndex, false)}
+      tabs={tabs}
+      noteLineSpacing={metadata?.backgroundType === 'lined' ? {
+        value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
+      } : undefined}
+      onSplit={onSplit}
+      closePane={Boolean(onClosed)}
+    />
+  );
+
   if (bodyLoadFailed) {
     return (
+      <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+      {header}
       <View
         style={[
           styles.flex,
           styles.center,
-          { backgroundColor: theme.colors.background, padding: spacing.xl },
+          { padding: spacing.xl },
         ]}
       >
         <Text style={[typography.title, { color: theme.colors.text, textAlign: 'center' }]}>
@@ -1159,37 +1193,26 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           </Text>
         </Pressable>
       </View>
+      </View>
     );
   }
 
   if (loading) {
+    // The header (and its tabs) stays on screen while a note loads, so
+    // switching tabs only replaces the page area.
     return (
-      <View
-        style={[styles.flex, styles.center, { backgroundColor: theme.colors.background }]}
-      >
-        <ActivityIndicator color={theme.colors.accent} />
+      <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+        {header}
+        <View style={[styles.flex, styles.center]}>
+          <ActivityIndicator color={theme.colors.accent} />
+        </View>
       </View>
     );
   }
 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} onTouchStart={markPencilPane}>
-      <EditorHeader
-        noteId={id}
-        title={metadata?.title ?? t.common.untitled}
-        status={autosaveStatus}
-        currentPage={currentPageIndex}
-        pageCount={Math.max(1, enginePages.length)}
-        isExporting={isExporting}
-        isPageSidebarOpen={isPageSidebarOpen}
-        onBack={() => void handleBack()}
-        onRename={() => setAction({ kind: 'rename' })}
-        onTogglePageSidebar={() => setIsPageSidebarOpen((value) => !value)}
-        onExport={() => void handleExport()}
-        onPreferences={() => { setToolPopover(null); setAction({ kind: 'preferences' }); }}
-        onSplit={onSplit}
-        closePane={Boolean(onClosed)}
-      />
+      {header}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1314,10 +1337,6 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onChange={handleChangeToolSettings}
         onClose={() => setToolPopover(null)}
       />
-
-      <PreferencesSheet visible={action?.kind === 'preferences'} onClose={() => setAction(null)}
-        noteLineSpacing={metadata?.backgroundType === 'lined' ? resolveLineSpacing(metadata.lineSpacing) : undefined}
-        onNoteLineSpacingChange={value => void handleLineSpacing(value)} lineSpacingBusy={lineSpacingBusy} />
 
       <ItemActionsMenu
         visible={action?.kind === 'insertImage'}
