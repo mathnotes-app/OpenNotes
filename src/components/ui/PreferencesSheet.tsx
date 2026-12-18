@@ -8,6 +8,7 @@ import { AboutSection } from '../settings/AboutSection';
 import { BackupSection } from '../settings/BackupSection';
 import { LibrarySettingsSection } from '../settings/LibrarySettingsSection';
 import { PagesPaperSection, type NoteLineSpacingControl } from '../settings/PagesPaperSection';
+import { PencilSection } from '../settings/PencilSection';
 import { WritingSection } from '../settings/WritingSection';
 
 /**
@@ -29,6 +30,7 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing }: {
     </View>
     <ScrollView testID="settings-scroll" style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <WritingSection />
+      <PencilSection />
       <PagesPaperSection noteLineSpacing={noteLineSpacing} />
       <LibrarySettingsSection />
       <BackupSection visible={visible} />
