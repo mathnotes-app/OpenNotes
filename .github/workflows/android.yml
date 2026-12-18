@@ -1,0 +1,193 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  ANDROID_API: 36
+  BUILD_TOOLS: 36.0.0
+  NDK_VERSION: 27.1.12297006
+
+jobs:
+  build:
+    name: Release build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-$ANDROID_API" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION" "cmake;3.22.1" > /dev/null
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Restore upload key
+        id: signing
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "No upload key secret; building a debug-signed release for smoke tests."
+            # The debug keystore is never committed; create the standard one.
+            keytool -genkeypair -v -keystore android/app/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/upload-keystore.jks"
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          {
+            echo "OPENNOTES_UPLOAD_STORE_FILE=$keystore"
+            echo "OPENNOTES_UPLOAD_STORE_PASSWORD=$UPLOAD_KEYSTORE_PASSWORD"
+            echo "OPENNOTES_UPLOAD_KEY_ALIAS=$UPLOAD_KEY_ALIAS"
+            echo "OPENNOTES_UPLOAD_KEY_PASSWORD=$UPLOAD_KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build release AAB and APK
+        working-directory: android
+        run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease ${{ steps.signing.outputs.signed != 'true' && '-PopennotesAllowDebugSigning=true' || '' }}
+
+      - name: Verify release packages
+        run: |
+          python3 scripts/android/verify-release.py \
+            --apk android/app/build/outputs/apk/release/app-release.apk \
+            --aab android/app/build/outputs/bundle/release/app-release.aab \
+            --aapt2 "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" \
+            --target-sdk "$ANDROID_API"
+
+      - name: Record signing state
+        run: |
+          if [ "${{ steps.signing.outputs.signed }}" = true ]; then
+            echo "Release packages are signed with the upload key." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Release packages are DEBUG-signed (no upload key secret). Re-sign the AAB before uploading; see fastlane/android/README.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: opennotes-android-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: opennotes-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  smoke:
+    name: Emulator smoke (${{ matrix.device }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: phone
+            profile: pixel_2  # 1080x1920: Play needs a long side <= 2x the short side
+            input: touchscreen
+          - device: tablet
+            profile: pixel_tablet
+            input: stylus
+    env:
+      MAESTRO_VERSION: 1.41.0
+      MAESTRO_CLI_NO_ANALYTICS: 1
+      MAESTRO_SHA256: 0b87a2eed8c1594fe572c5f29d6d64af389f4b7231ddde714179bbcb05f0fe0c
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro and Pillow
+        run: |
+          curl -fsSL "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip" -o "$RUNNER_TEMP/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+          echo "pillow==11.0.0 --hash=sha256:00177a63030d612148e659b55ba99527803288cea7c75fb05766ab7981a8c1b7" > "$RUNNER_TEMP/requirements.txt"
+          python3 -m pip install --user --break-system-packages --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Download release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: opennotes-android-apk
+          path: release
+
+      - name: Run smoke test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/android/smoke-test.sh release/app-release.apk ${{ matrix.input }} smoke-output/${{ matrix.device }}
+
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ matrix.device }}
+          path: smoke-output/${{ matrix.device }}
+          retention-days: 30

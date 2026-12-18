@@ -69,6 +69,7 @@ export function CreateNoteBackgroundSheet({
           {t.library.newNoteSheetTitle}
         </Text>
         <TextInput
+          testID="new-note-title"
           value={title}
           onChangeText={setTitle}
           placeholder={t.library.titlePlaceholder}

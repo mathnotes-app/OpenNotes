@@ -1,0 +1,10 @@
+# Sets the editor's finger-drawing toggle.
+#   env FROM: the toggle's label in the wrong state; TO: its label afterwards
+appId: com.builderpro.opennotes
+---
+- runFlow:
+    when:
+      visible: ${FROM}
+    commands:
+      - tapOn: ${FROM}
+- assertVisible: ${TO}

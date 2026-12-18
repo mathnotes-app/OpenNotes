@@ -233,6 +233,7 @@ export const ja: Strings = {
     joinSubtitle: 'アイデア、最新情報、交流',
     rateTitle: 'OpenNotesを評価',
     rateSubtitle: 'App Storeにレビューを書く',
+    rateSubtitlePlay: 'Google Playにレビューを書く',
     githubTitle: 'GitHubでスターを付ける',
     githubSubtitle: 'オープンソースプロジェクトをフォロー',
     missionTitle: '私たちのミッション',

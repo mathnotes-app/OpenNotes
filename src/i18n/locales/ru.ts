@@ -244,6 +244,7 @@ export const ru: Strings = {
     joinSubtitle: 'Идеи, новости и общение',
     rateTitle: 'Оценить OpenNotes',
     rateSubtitle: 'Оставить отзыв в App Store',
+    rateSubtitlePlay: 'Оставить отзыв в Google Play',
     githubTitle: 'Поставить звезду на GitHub',
     githubSubtitle: 'Следить за открытым проектом',
     missionTitle: 'Наша миссия',

@@ -233,6 +233,7 @@ export const nl: Strings = {
     joinSubtitle: 'Ideeën, updates en gesprekken',
     rateTitle: 'Beoordeel OpenNotes',
     rateSubtitle: 'Laat een App Store-recensie achter',
+    rateSubtitlePlay: 'Laat een Google Play-recensie achter',
     githubTitle: 'Geef een ster op GitHub',
     githubSubtitle: 'Volg het opensourceproject',
     missionTitle: 'Onze missie',

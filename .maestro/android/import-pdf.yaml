@@ -1,0 +1,24 @@
+# Imports the pushed fixture through the system document picker.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible:
+      id: library-create
+    timeout: 30000
+- tapOn:
+    id: library-create
+- tapOn: Import PDF, photo, text or Markdown
+- runFlow:
+    when:
+      notVisible: opennotes-smoke.pdf
+    commands:
+      - tapOn: Show roots
+      - tapOn: Downloads
+- tapOn: opennotes-smoke.pdf
+- extendedWaitUntil:
+    visible:
+      id: tool-pen
+    timeout: 90000
+- assertVisible: opennotes-smoke

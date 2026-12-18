@@ -73,6 +73,7 @@ import {
   setNoteLineSpacing,
 } from '../../src/services/notesRepo';
 import { createEmptyNotebookData } from '../../src/services/noteBodyStorage';
+import { androidHasStylus } from '../../src/services/inputDevicesModule';
 import {
   pickFromCamera,
   pickFromLibrary,
@@ -152,6 +153,9 @@ function mergePreviewIntoPage(
 }
 
 function defaultFingerDrawingForViewport(width: number, height: number): boolean {
+  // Many Android tablets ship without a pen; stylus-only by default there
+  // would leave the canvas unable to draw.
+  if (Platform.OS === 'android' && !androidHasStylus) return true;
   return Math.min(width, height) < 768;
 }
 

@@ -232,6 +232,7 @@ export const zhHans: Strings = {
     joinSubtitle: '想法、动态与交流',
     rateTitle: '评价 OpenNotes',
     rateSubtitle: '在 App Store 留下评价',
+    rateSubtitlePlay: '在 Google Play 留下评价',
     githubTitle: '在 GitHub 加星',
     githubSubtitle: '关注这个开源项目',
     missionTitle: '我们的使命',

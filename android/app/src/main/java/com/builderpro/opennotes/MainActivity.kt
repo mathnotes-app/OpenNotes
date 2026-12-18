@@ -1,5 +1,7 @@
 package com.builderpro.opennotes
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 
@@ -16,7 +18,30 @@ class MainActivity : ReactActivity() {
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
+    exposeSharedPdf(intent)
     super.onCreate(null)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    exposeSharedPdf(intent)
+    super.onNewIntent(intent)
+  }
+
+  /**
+   * React Native's Linking only reads Intent.data. A PDF shared from another
+   * app arrives as ACTION_SEND with the document in EXTRA_STREAM, so surface
+   * that stream as the intent data; the JS open-in handler then imports it
+   * exactly like an ACTION_VIEW of the same content:// document.
+   */
+  private fun exposeSharedPdf(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_SEND || intent.data != null) return
+    val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+    } else {
+      @Suppress("DEPRECATION")
+      intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+    } ?: return
+    intent.setDataAndType(stream, intent.type ?: "application/pdf")
   }
 
   /**

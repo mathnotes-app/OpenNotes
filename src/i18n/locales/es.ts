@@ -233,6 +233,7 @@ export const es: Strings = {
     joinSubtitle: 'Ideas, novedades y conversaciones',
     rateTitle: 'Valorar OpenNotes',
     rateSubtitle: 'Deja una reseña en el App Store',
+    rateSubtitlePlay: 'Deja una reseña en Google Play',
     githubTitle: 'Dar una estrella en GitHub',
     githubSubtitle: 'Sigue el proyecto de código abierto',
     missionTitle: 'Nuestra misión',
