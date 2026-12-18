@@ -1,6 +1,6 @@
 export type ResizeHandle = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 const DEFAULT_MIN_SIZE = 50;
-function clamp(value: number, min: number, max: number): number {
+export function clamp(value: number, min: number, max: number): number {
   'worklet'; return Math.max(min, Math.min(max, value));
 }
 

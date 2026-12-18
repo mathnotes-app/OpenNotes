@@ -122,6 +122,22 @@ export function useToolState() {
     });
   }, [perTool, persist]);
 
+  /** Switches to `toolType` with exactly the given color and width, in one update. */
+  const applyToolSettings = useCallback(
+    (toolType: SupportedTool, settings: { color: string; width: number }) => {
+      setPerTool((prev) => {
+        const merged = {
+          ...prev,
+          [toolType]: { ...prev[toolType], color: settings.color, width: settings.width, toolType },
+        };
+        persist(merged, toolType);
+        return merged;
+      });
+      setActiveType(toolType);
+    },
+    [persist],
+  );
+
   const toolColors = useMemo(() => {
     const out = {} as Record<SupportedTool, string>;
     for (const descriptor of TOOL_DESCRIPTORS) {
@@ -130,5 +146,5 @@ export function useToolState() {
     return out;
   }, [perTool]);
 
-  return { toolState, setToolState, selectTool, selectToolIfActive, toolColors, perTool };
+  return { toolState, setToolState, selectTool, selectToolIfActive, applyToolSettings, toolColors, perTool };
 }

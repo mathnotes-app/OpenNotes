@@ -16,6 +16,10 @@ export function insertedElementId(): string {
   return `ie-${Date.now()}-${rand()}`;
 }
 
+export function presetId(): string {
+  return `preset-${Date.now()}-${rand()}`;
+}
+
 export function imageId(): string {
   return `img-${Date.now()}-${rand()}`;
 }

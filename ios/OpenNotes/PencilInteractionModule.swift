@@ -1,0 +1,155 @@
+import Foundation
+import React
+import UIKit
+
+/// Delivers Apple Pencil double-tap (Pencil 2 / Pro) and squeeze (Pencil Pro,
+/// iOS 17.5+) to JavaScript together with the user's system-wide preferred
+/// action, so the editor can follow Settings > Apple Pencil by default.
+///
+/// The interaction is installed on the key window while JavaScript listens.
+/// Pencil interactions are not hit-tested: every enabled interaction in the
+/// visible hierarchy is notified, so one window-level interaction serves all
+/// editor panes. The editor no longer subscribes to the canvas view's own
+/// double-tap event, so a tap is acted on exactly once.
+@objc(PencilInteractionModule)
+final class PencilInteractionModule: RCTEventEmitter, UIPencilInteractionDelegate {
+  static let tapEvent = "pencilTap"
+  static let squeezeEvent = "pencilSqueeze"
+
+  private var interaction: UIPencilInteraction?
+  private weak var hostWindow: UIWindow?
+  private var listening = false
+  private var keyWindowObserver: NSObjectProtocol?
+
+  override static func requiresMainQueueSetup() -> Bool { true }
+
+  override var methodQueue: DispatchQueue! { .main }
+
+  override func supportedEvents() -> [String]! {
+    [Self.tapEvent, Self.squeezeEvent]
+  }
+
+  override func startObserving() {
+    listening = true
+    install()
+    keyWindowObserver = NotificationCenter.default.addObserver(
+      forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.install()
+    }
+  }
+
+  override func stopObserving() {
+    listening = false
+    if let observer = keyWindowObserver {
+      NotificationCenter.default.removeObserver(observer)
+      keyWindowObserver = nil
+    }
+    uninstall()
+  }
+
+  override func invalidate() {
+    stopObserving()
+    super.invalidate()
+  }
+
+  @objc(getPreferredActions:rejecter:)
+  func getPreferredActions(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    resolve([
+      "tap": Self.preferredTapActionName(),
+      "squeeze": Self.preferredSqueezeActionName(),
+      "squeezeSupported": Self.squeezeSupported,
+    ])
+  }
+
+  // MARK: - Installation
+
+  private func keyWindow() -> UIWindow? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let windows = scenes.flatMap { $0.windows }
+    return windows.first { $0.isKeyWindow } ?? windows.first
+  }
+
+  private func install() {
+    guard listening, let window = keyWindow() else { return }
+    if hostWindow === window, interaction != nil { return }
+    uninstall()
+    let pencil = UIPencilInteraction()
+    pencil.delegate = self
+    window.addInteraction(pencil)
+    interaction = pencil
+    hostWindow = window
+  }
+
+  private func uninstall() {
+    if let pencil = interaction {
+      pencil.view?.removeInteraction(pencil)
+    }
+    interaction = nil
+    hostWindow = nil
+  }
+
+  // MARK: - Delegate
+
+  /// iOS 12.1 to 17.4. On 17.5+ `didReceiveTap` is the delivery path; returning
+  /// here guarantees a tap can never be emitted twice (a toggle would undo itself).
+  func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+    if #available(iOS 17.5, *) { return }
+    emit(Self.tapEvent, preferred: Self.preferredTapActionName())
+  }
+
+  @available(iOS 17.5, *)
+  func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+    emit(Self.tapEvent, preferred: Self.preferredTapActionName())
+  }
+
+  @available(iOS 17.5, *)
+  func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+    // Act once, when the squeeze completes; .began/.changed only signal intent.
+    guard squeeze.phase == .ended else { return }
+    emit(Self.squeezeEvent, preferred: Self.preferredSqueezeActionName())
+  }
+
+  private func emit(_ name: String, preferred: String) {
+    guard listening else { return }
+    sendEvent(withName: name, body: [
+      "preferredAction": preferred,
+      "timestamp": Date().timeIntervalSince1970 * 1000,
+    ])
+  }
+
+  // MARK: - System preferences
+
+  private static var squeezeSupported: Bool {
+    if #available(iOS 17.5, *) { return true }
+    return false
+  }
+
+  private static func preferredTapActionName() -> String {
+    name(for: UIPencilInteraction.preferredTapAction)
+  }
+
+  private static func preferredSqueezeActionName() -> String {
+    if #available(iOS 17.5, *) {
+      return name(for: UIPencilInteraction.preferredSqueezeAction)
+    }
+    return "ignore"
+  }
+
+  private static func name(for action: UIPencilPreferredAction) -> String {
+    switch action {
+    case .ignore: return "ignore"
+    case .switchEraser: return "switchEraser"
+    case .switchPrevious: return "switchPrevious"
+    case .showColorPalette: return "showColorPalette"
+    default:
+      break
+    }
+    if #available(iOS 16.0, *), action == .showInkAttributes { return "showInkAttributes" }
+    if #available(iOS 17.5, *) {
+      if action == .showContextualPalette { return "showContextualPalette" }
+      if action == .runSystemShortcut { return "runSystemShortcut" }
+    }
+    return "unknown"
+  }
+}
