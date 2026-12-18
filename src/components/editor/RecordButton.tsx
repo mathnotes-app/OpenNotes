@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -10,15 +10,14 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
-import { radius } from '../../theme/spacing';
 import { t } from '../../i18n';
+import { toolbarButtonStyles, toolbarIconSize } from './toolbarButtonStyles';
 import {
   formatRecordingClock,
-  isRecordingScope,
-  recordingElapsedMs,
   reportVoiceFailure,
   toggleVoiceRecording,
-  useVoiceRecorder,
+  useRecorderStatus,
+  useRecordingSeconds,
 } from '../../notebookTools/voiceRecorder';
 
 const RECORDING_RED = '#D93445';
@@ -26,51 +25,38 @@ const RECORDING_RED = '#D93445';
 /** Toolbar button that starts and stops a voice note for the open notebook. */
 export function RecordButton({ scope, compact }: { scope: string; compact: boolean }) {
   const theme = useTheme();
-  const recorder = useVoiceRecorder();
-  const active = isRecordingScope(recorder, scope);
-  const busy = recorder.status === 'starting' || recorder.status === 'stopping';
-  const pressing = useRef(false);
+  const status = useRecorderStatus(scope);
+  const seconds = useRecordingSeconds(scope);
+  const active = status !== 'idle';
   const pulse = useSharedValue(1);
 
   useEffect(() => {
-    if (active && recorder.status === 'recording') {
+    if (status === 'recording') {
       pulse.value = withRepeat(withTiming(0.35, { duration: 700 }), -1, true);
     } else {
       cancelAnimation(pulse);
       pulse.value = 1;
     }
-  }, [active, pulse, recorder.status]);
+  }, [pulse, status]);
 
   const dotStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
-  const onPress = () => {
-    if (pressing.current) return;
-    pressing.current = true;
-    void Haptics.selectionAsync();
-    toggleVoiceRecording(scope)
-      .catch(reportVoiceFailure)
-      .finally(() => {
-        pressing.current = false;
-      });
-  };
-
-  const elapsed = active ? formatRecordingClock(recordingElapsedMs(recorder, scope)) : undefined;
   return (
     <Pressable
       testID="toolbar-record"
-      onPress={onPress}
-      disabled={busy && active}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        toggleVoiceRecording(scope).catch(reportVoiceFailure);
+      }}
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={active ? t.voiceRecorder.stop : t.voiceRecorder.start}
-      accessibilityValue={elapsed ? { text: t.voiceRecorder.elapsed(elapsed) } : undefined}
-      accessibilityState={{ selected: active, busy }}
+      accessibilityValue={active ? { text: t.voiceRecorder.elapsed(formatRecordingClock(seconds * 1000)) } : undefined}
+      accessibilityState={{ selected: active, busy: status === 'starting' || status === 'stopping' }}
       style={({ pressed }) => [
-        styles.button,
-        compact && styles.compact,
-        {
-          backgroundColor: active ? RECORDING_RED : pressed ? theme.colors.surfaceMuted : 'transparent',
-        },
+        toolbarButtonStyles.button,
+        compact && toolbarButtonStyles.compact,
+        { backgroundColor: active ? RECORDING_RED : pressed ? theme.colors.surfaceMuted : 'transparent' },
       ]}
     >
       {active ? (
@@ -79,25 +65,13 @@ export function RecordButton({ scope, compact }: { scope: string; compact: boole
           <Animated.View style={[styles.liveDot, dotStyle]} />
         </View>
       ) : (
-        <Ionicons name="mic-outline" size={compact ? 18 : 20} color={theme.colors.text} />
+        <Ionicons name="mic-outline" size={toolbarIconSize(compact)} color={theme.colors.text} />
       )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  button: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    margin: 1,
-  },
-  compact: {
-    width: 30,
-    height: 30,
-  },
   recordingContent: {
     alignItems: 'center',
     justifyContent: 'center',

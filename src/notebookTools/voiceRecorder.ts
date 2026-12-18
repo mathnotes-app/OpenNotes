@@ -4,20 +4,24 @@ import { Audio } from 'expo-av';
 import * as FS from 'expo-file-system/legacy';
 import { voiceDirectory } from './voiceStorage';
 import { t } from '../i18n';
+import { createPromiseQueue } from '../utils/promiseQueue';
 
 // One microphone, one recording. The toolbar button, the notebook panel and
 // Apple Pencil actions all drive this single recorder, so a recording started
-// in one place shows and stops everywhere.
+// in one place shows and stops everywhere. Every public operation runs on one
+// queue and makes its start/stop decision there, so callers need no guards
+// against rapid repeated taps.
 
-export type RecorderState =
+type RecorderState =
   | { status: 'idle' }
   | { status: 'starting' | 'recording' | 'stopping'; scope: string; elapsedMs: number };
+export type RecorderStatus = RecorderState['status'];
 
 const IDLE: RecorderState = { status: 'idle' };
 let state: RecorderState = IDLE;
 let recording: Audio.Recording | null = null;
 let heardRecording = false;
-let operations: Promise<unknown> = Promise.resolve();
+const operations = createPromiseQueue();
 let appStateSubscription: { remove: () => void } | null = null;
 const listeners = new Set<() => void>();
 const savedListeners = new Set<(scope: string) => void>();
@@ -35,24 +39,19 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Run recorder operations one at a time so rapid taps cannot overlap. */
-function serialize<T>(operation: () => Promise<T>): Promise<T> {
-  const next = operations.then(operation, operation);
-  operations = next.catch(() => undefined);
-  return next;
+function statusFor(scope: string): RecorderStatus {
+  return state.status !== 'idle' && state.scope === scope ? state.status : 'idle';
 }
 
-export function useVoiceRecorder(): RecorderState {
-  return useSyncExternalStore(subscribe, () => state);
+/** Recorder status for one notebook; 'idle' while another notebook records. */
+export function useRecorderStatus(scope: string): RecorderStatus {
+  return useSyncExternalStore(subscribe, () => statusFor(scope));
 }
 
-export function isRecordingScope(current: RecorderState, scope: string): boolean {
-  return current.status !== 'idle' && current.scope === scope;
-}
-
-/** Elapsed time of the recording in `scope`, or 0 when it is not recording. */
-export function recordingElapsedMs(current: RecorderState, scope: string): number {
-  return current.status !== 'idle' && current.scope === scope ? current.elapsedMs : 0;
+/** Whole seconds recorded in `scope`, so subscribers re-render at most once a second. */
+export function useRecordingSeconds(scope: string): number {
+  return useSyncExternalStore(subscribe, () =>
+    state.status !== 'idle' && state.scope === scope ? Math.floor(state.elapsedMs / 1000) : 0);
 }
 
 /** Called with the notebook scope after a recording is saved to it. */
@@ -121,6 +120,7 @@ async function finishRecording(active: Audio.Recording, scope: string): Promise<
     const uri = active.getURI();
     if (!uri) throw new Error('Recording unavailable');
     const dir = voiceDirectory(scope);
+    // The notebook folder may have been removed while recording.
     await FS.makeDirectoryAsync(dir, { intermediates: true });
     await FS.moveAsync({ from: uri, to: dir + Date.now() + '.m4a' });
     savedListeners.forEach((listener) => listener(scope));
@@ -130,73 +130,70 @@ async function finishRecording(active: Audio.Recording, scope: string): Promise<
   }
 }
 
-/** Stops and saves the current recording. Resolves true when a clip was saved. */
-export function stopVoiceRecording(): Promise<boolean> {
-  return serialize(async () => {
-    const active = recording;
-    if (!active || state.status === 'idle') return false;
-    const scope = state.scope;
-    recording = null;
-    setState({ status: 'stopping', scope, elapsedMs: state.elapsedMs });
-    try {
-      return await finishRecording(active, scope);
-    } finally {
-      heardRecording = false;
-      setState(IDLE);
-    }
-  });
+async function stopNow(): Promise<boolean> {
+  const active = recording;
+  if (!active || state.status === 'idle') return false;
+  const scope = state.scope;
+  recording = null;
+  setState({ status: 'stopping', scope, elapsedMs: state.elapsedMs });
+  try {
+    return await finishRecording(active, scope);
+  } finally {
+    heardRecording = false;
+    setState(IDLE);
+  }
 }
 
-export type StartResult = 'started' | 'denied' | 'background';
-
-/** Starts recording into the notebook `scope`, saving any other recording first. */
-export function startVoiceRecording(scope: string): Promise<StartResult> {
-  return serialize(async () => {
-    if (recording && state.status !== 'idle') {
-      if (state.scope === scope) return 'started';
-      const previous = recording;
-      const previousScope = state.scope;
-      recording = null;
-      await finishRecording(previous, previousScope).finally(() => setState(IDLE));
-    }
-    const permission = await Audio.requestPermissionsAsync();
-    if (!permission.granted) {
-      showPermissionAlert();
-      return 'denied';
-    }
-    if (AppState.currentState === 'background') return 'background';
-    await Promise.all([...playbackStoppers].map((stop) => stop()));
-    setState({ status: 'starting', scope, elapsedMs: 0 });
-    try {
-      await FS.makeDirectoryAsync(voiceDirectory(scope), { intermediates: true });
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      heardRecording = false;
-      const created = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY, handleStatus, 500);
-      recording = created.recording;
-      watchAppState();
-      setState({ status: 'recording', scope, elapsedMs: 0 });
-      return 'started';
-    } catch (error) {
-      recording = null;
-      setState(IDLE);
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => undefined);
-      throw error;
-    }
-  });
-}
-
-/** Toolbar and Pencil entry point: start in `scope`, or stop if it is recording there. */
-export async function toggleVoiceRecording(scope: string): Promise<void> {
-  if (isRecordingScope(state, scope)) {
-    await stopVoiceRecording();
+async function startNow(scope: string): Promise<void> {
+  await stopNow();
+  const permission = await Audio.requestPermissionsAsync();
+  if (!permission.granted) {
+    showPermissionAlert();
     return;
   }
-  await startVoiceRecording(scope);
+  if (AppState.currentState === 'background') return;
+  await Promise.all([...playbackStoppers].map((stop) => stop()));
+  setState({ status: 'starting', scope, elapsedMs: 0 });
+  try {
+    await Promise.all([
+      FS.makeDirectoryAsync(voiceDirectory(scope), { intermediates: true }),
+      Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true }),
+    ]);
+    heardRecording = false;
+    const created = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY, handleStatus, 500);
+    recording = created.recording;
+    watchAppState();
+    setState({ status: 'recording', scope, elapsedMs: 0 });
+  } catch (error) {
+    recording = null;
+    setState(IDLE);
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Stops and saves the current recording. Resolves true when a clip was saved. */
+export function stopVoiceRecording(): Promise<boolean> {
+  return operations.enqueue(stopNow);
+}
+
+/**
+ * Toolbar, panel and Pencil entry point: stop if `scope` is recording,
+ * otherwise start recording there (saving any other notebook's recording).
+ * The decision is made when the operation runs, after earlier ones finish.
+ */
+export function toggleVoiceRecording(scope: string): Promise<void> {
+  return operations.enqueue(async () => {
+    if (statusFor(scope) !== 'idle') await stopNow();
+    else await startNow(scope);
+  });
 }
 
 /** Saves the recording when the notebook it belongs to closes. */
-export async function stopVoiceRecordingFor(scope: string): Promise<void> {
-  if (isRecordingScope(state, scope)) await stopVoiceRecording();
+export function stopVoiceRecordingFor(scope: string): Promise<void> {
+  return operations.enqueue(async () => {
+    if (statusFor(scope) !== 'idle') await stopNow();
+  });
 }
 
 export function formatRecordingClock(ms: number): string {

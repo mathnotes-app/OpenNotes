@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { commandForAction, resolvePencilAction, type PencilCommand } from './pencilActions';
-import { subscribePencilEvents } from './pencilInteraction';
-import { getPencilSettings, usePencilSettings } from './pencilPreferences';
-import { isPencilPaneActive, markPencilPane, registerPencilPane } from './pencilFocus';
-import { isPresetTool, type PenPreset, type PresetToolState } from '../toolbar/penPresets';
+import type { PencilEvent } from './pencilInteraction';
+import { getPencilSettings, loadPencilSettings } from './pencilPreferences';
+import { markPencilPane, registerPencilPane } from './pencilFocus';
+import { isPresetTool, type PenPreset } from '../toolbar/penPresets';
+import { penPresetStore } from '../toolbar/usePenPresets';
 import { TOOL_BY_TYPE, type SupportedTool } from '../utils/toolPalette';
 
 export interface PencilActionHandlers {
-  current: PresetToolState;
-  presets: readonly PenPreset[];
+  current: { toolType: SupportedTool; color: string; width: number };
   selectTool: (tool: SupportedTool) => void;
   applyPreset: (preset: PenPreset) => void;
   openColorPicker: (tool: SupportedTool) => void;
@@ -17,13 +17,7 @@ export interface PencilActionHandlers {
   undo: () => void;
 }
 
-function supportsColor(tool: string): boolean {
-  return TOOL_BY_TYPE[tool as SupportedTool]?.supportsColor ?? false;
-}
-
-function isSupportedTool(tool: string): tool is SupportedTool {
-  return tool in TOOL_BY_TYPE;
-}
+const supportsColor = (tool: SupportedTool) => TOOL_BY_TYPE[tool].supportsColor;
 
 /**
  * Acts on Apple Pencil double-tap and squeeze for one editor pane, using the
@@ -31,12 +25,11 @@ function isSupportedTool(tool: string): tool is SupportedTool {
  * as the Pencil target in split view.
  */
 export function usePencilActions(handlers: PencilActionHandlers) {
-  usePencilSettings();
   const paneKey = useId();
   const latest = useRef(handlers);
   latest.current = handlers;
-  const previousTool = useRef<string | null>(null);
-  const lastDrawingTool = useRef<string>('pen');
+  const previousTool = useRef<SupportedTool | null>(null);
+  const lastDrawingTool = useRef<SupportedTool>('pen');
   const lastTool = useRef(handlers.current.toolType);
 
   const activeTool = handlers.current.toolType;
@@ -46,22 +39,21 @@ export function usePencilActions(handlers: PencilActionHandlers) {
     if (isPresetTool(activeTool)) lastDrawingTool.current = activeTool;
   }, [activeTool]);
 
-  useEffect(() => registerPencilPane(paneKey), [paneKey]);
-
-  useEffect(() => subscribePencilEvents((event) => {
-    if (!isPencilPaneActive(paneKey)) return;
-    const current = latest.current;
-    const configured = getPencilSettings()[event.gesture];
-    const action = resolvePencilAction(configured, event.preferredAction);
-    const command = commandForAction(action, {
-      current: current.current,
-      previousTool: previousTool.current,
-      lastDrawingTool: lastDrawingTool.current,
-      presets: current.presets,
-      supportsColor,
+  useEffect(() => {
+    void loadPencilSettings();
+    return registerPencilPane(paneKey, (event: PencilEvent) => {
+      const current = latest.current;
+      const action = resolvePencilAction(getPencilSettings()[event.gesture], event.preferredAction);
+      const command = commandForAction(action, {
+        current: current.current,
+        previousTool: previousTool.current,
+        lastDrawingTool: lastDrawingTool.current,
+        presets: penPresetStore.getSnapshot(),
+        supportsColor,
+      });
+      execute(command, current);
     });
-    execute(command, current);
-  }), [paneKey]);
+  }, [paneKey]);
 
   return useCallback(() => markPencilPane(paneKey), [paneKey]);
 }
@@ -69,13 +61,13 @@ export function usePencilActions(handlers: PencilActionHandlers) {
 function execute(command: PencilCommand, handlers: PencilActionHandlers) {
   switch (command.kind) {
     case 'selectTool':
-      if (isSupportedTool(command.tool)) handlers.selectTool(command.tool);
+      handlers.selectTool(command.tool);
       break;
     case 'applyPreset':
       handlers.applyPreset(command.preset);
       break;
     case 'openColorPicker':
-      if (isSupportedTool(command.tool)) handlers.openColorPicker(command.tool);
+      handlers.openColorPicker(command.tool);
       break;
     case 'toggleRecording':
       handlers.toggleRecording();

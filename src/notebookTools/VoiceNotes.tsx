@@ -5,21 +5,24 @@ import * as FS from 'expo-file-system/legacy';
 import { voiceDirectory } from './voiceStorage';
 import {
   formatRecordingClock as clock,
-  isRecordingScope,
   onVoiceNoteSaved,
-  recordingElapsedMs,
   registerPlaybackStopper,
   reportVoiceFailure as report,
-  startVoiceRecording,
   stopVoiceRecording,
-  stopVoiceRecordingFor,
-  useVoiceRecorder,
+  toggleVoiceRecording,
+  useRecorderStatus,
+  useRecordingSeconds,
 } from './voiceRecorder';
+
+function RecordLabel({ scope }: { scope: string }) {
+  const seconds = useRecordingSeconds(scope);
+  return <Text style={{ color: 'white', fontWeight: '600' }}>{'Stop and save  ' + clock(seconds * 1000)}</Text>;
+}
 
 export function useVoiceNotes(scope: string, ink: string, accent: string, open: boolean) {
   const dir = voiceDirectory(scope);
-  const recorder = useVoiceRecorder();
-  const recording = isRecordingScope(recorder, scope);
+  // The editor pane that owns this notebook saves an active recording when it closes.
+  const recording = useRecorderStatus(scope) !== 'idle';
   const [clips, setClips] = useState<string[]>([]);
   const [playing, setPlaying] = useState('');
   const [position, setPosition] = useState(0);
@@ -47,19 +50,14 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
       unregister();
       sub.remove();
       void stopPlayback().catch(report);
-      void stopVoiceRecordingFor(scope).catch(report);
     };
-  }, [scope, stopPlayback]);
+  }, [stopPlayback]);
   useEffect(() => onVoiceNoteSaved(saved => {
     if (saved === scope && open) void refresh().catch(report);
   }), [open, refresh, scope]);
   useEffect(() => {
     if (open) void FS.makeDirectoryAsync(dir, { intermediates: true }).then(refresh).catch(report);
   }, [dir, open, refresh]);
-  async function toggleRecording() {
-    if (recording) await stopVoiceRecording();
-    else await startVoiceRecording(scope);
-  }
   async function togglePlayback(name: string) {
     const wasPlaying = name === playing;
     await stopPlayback();
@@ -85,12 +83,11 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
       report();
     } finally { busy.current = false; }
   }
-  const elapsed = recordingElapsedMs(recorder, scope);
   return { recording, panel: <View style={{ borderTopWidth: 1, borderColor: '#8884', paddingTop: 18 }}>
     <Text style={{ color: ink, fontWeight: '600' }}>Voice notes</Text>
     <Text style={{ color: ink, opacity: 0.72, marginVertical: 6 }}>Saved with this notebook on this device. Close this panel to write while recording. Reopen to stop and save.</Text>
-    <Pressable onPress={() => void run(toggleRecording)} style={{ alignItems: 'center', backgroundColor: '#BE3446', borderRadius: 12, padding: 12, marginVertical: 10 }}>
-      <Text style={{ color: 'white', fontWeight: '600' }}>{recording ? 'Stop and save  ' + clock(elapsed) : 'Record voice note'}</Text>
+    <Pressable onPress={() => void run(() => toggleVoiceRecording(scope))} style={{ alignItems: 'center', backgroundColor: '#BE3446', borderRadius: 12, padding: 12, marginVertical: 10 }}>
+      {recording ? <RecordLabel scope={scope} /> : <Text style={{ color: 'white', fontWeight: '600' }}>Record voice note</Text>}
     </Pressable>
     {clips.map(name => <View key={name} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
       <Pressable style={{ flex: 1 }} onPress={() => void run(() => togglePlayback(name))}>

@@ -5,13 +5,20 @@
 export type DockedEdge = 'top' | 'bottom' | 'left' | 'right';
 export type ToolbarOrientation = 'horizontal' | 'vertical';
 
+import { clamp } from './overlayGeometry.ts';
+
+// Single source for toolbar metrics: the button and divider styles are built
+// from these (toolbarButtonStyles.ts), so the fit math below cannot drift from
+// what is actually rendered.
 export const EDGE_MARGIN = 12;
 export const TOOLBAR_PAD = 6;
 export const TOOLBAR_PAD_COMPACT = 4;
-export const BUTTON_FRAME = 38;
-export const BUTTON_FRAME_COMPACT = 32;
-export const DIVIDER_FRAME = 9;
-export const COMPACT_HORIZONTAL_BELOW = 430;
+export const BUTTON_SIZE = 36;
+export const BUTTON_SIZE_COMPACT = 30;
+export const BUTTON_MARGIN = 1;
+export const DIVIDER_MARGIN = 4;
+const DIVIDER_FRAME = DIVIDER_MARGIN * 2 + 1;
+const COMPACT_HORIZONTAL_BELOW = 430;
 
 export interface Size {
   width: number;
@@ -47,16 +54,19 @@ export function isCompactFor(edge: DockedEdge, container: Size): boolean {
   return orientationForEdge(edge) === 'horizontal' && container.width < COMPACT_HORIZONTAL_BELOW;
 }
 
-function clamp(value: number, min: number, max: number): number {
+/** Padding and per-button footprint (size plus margins) for a toolbar. */
+export function toolbarMetrics(compact: boolean): { pad: number; frame: number } {
   'worklet';
-  return Math.max(min, Math.min(max, value));
+  return {
+    pad: compact ? TOOLBAR_PAD_COMPACT : TOOLBAR_PAD,
+    frame: (compact ? BUTTON_SIZE_COMPACT : BUTTON_SIZE) + BUTTON_MARGIN * 2,
+  };
 }
 
 /** Length of the toolbar along its main axis for the given content. */
 export function toolbarLength(content: ToolbarContent, compact: boolean): number {
   'worklet';
-  const pad = compact ? TOOLBAR_PAD_COMPACT : TOOLBAR_PAD;
-  const frame = compact ? BUTTON_FRAME_COMPACT : BUTTON_FRAME;
+  const { pad, frame } = toolbarMetrics(compact);
   return pad * 2 + content.buttons * frame + content.dividers * DIVIDER_FRAME;
 }
 
@@ -104,8 +114,7 @@ export function optionalSlots(
 ): number {
   const compact = isCompactFor(edge, container);
   const spare = availableLength(edge, container, insets) - toolbarLength(content, compact);
-  const frame = compact ? BUTTON_FRAME_COMPACT : BUTTON_FRAME;
-  return Math.max(0, Math.floor(spare / frame));
+  return Math.max(0, Math.floor(spare / toolbarMetrics(compact).frame));
 }
 
 interface Bounds {
@@ -164,7 +173,8 @@ export function estimatedBarSize(edge: DockedEdge, container: Size, content: Too
   'worklet';
   const compact = isCompactFor(edge, container);
   const length = toolbarLength(content, compact);
-  const thickness = (compact ? TOOLBAR_PAD_COMPACT : TOOLBAR_PAD) * 2 + (compact ? BUTTON_FRAME_COMPACT : BUTTON_FRAME);
+  const { pad, frame } = toolbarMetrics(compact);
+  const thickness = pad * 2 + frame;
   return orientationForEdge(edge) === 'horizontal'
     ? { width: length, height: thickness }
     : { width: thickness, height: length };

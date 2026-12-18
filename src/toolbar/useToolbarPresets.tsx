@@ -4,6 +4,7 @@ import { ItemActionsMenu } from '../components/library/ItemActionsMenu';
 import { RenameDialog } from '../components/library/RenameDialog';
 import { PresetMenu, type SaveAvailability } from '../components/editor/PresetMenu';
 import { TOOL_BY_TYPE } from '../utils/toolPalette';
+import { presetId } from '../utils/id';
 import { t } from '../i18n';
 import {
   PEN_PRESET_LIMIT,
@@ -23,10 +24,6 @@ type Dialog =
   | { kind: 'actions'; preset: PenPreset }
   | { kind: 'rename'; preset: PenPreset }
   | null;
-
-function newPresetId() {
-  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-}
 
 function reportFailure(result: PresetStoreResult) {
   if (result.ok) return;
@@ -68,8 +65,6 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
     if (next) setDialog(next);
   }, []);
 
-  const select = useCallback((preset: PenPreset) => applyPreset(preset), [applyPreset]);
-
   const confirmDelete = useCallback((preset: PenPreset) => {
     Alert.alert(t.penPresets.deleteTitle(preset.name), undefined, [
       { text: t.common.cancel, style: 'cancel' },
@@ -84,7 +79,7 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
     }
     const toolType = current.toolType;
     const label = TOOL_BY_TYPE[toolType].label;
-    run(penPresetStore.add(current, newPresetId(), (list) => defaultPresetName(list, toolType, label)).then((result) => {
+    run(penPresetStore.add(current, presetId(), (list) => defaultPresetName(list, toolType, label)).then((result) => {
       if (!result.ok && result.reason === 'duplicate') {
         const existing = penPresetStore.getSnapshot().find((preset) => presetMatches(preset, current));
         if (existing) Alert.alert(t.penPresets.title, t.penPresets.duplicate(existing.name));
@@ -102,7 +97,7 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
   const toolbarProps = {
     presets,
     activePresetId: activeId,
-    onSelectPreset: select,
+    onSelectPreset: applyPreset,
     onPresetLongPress: (preset: PenPreset) => setDialog({ kind: 'actions', preset }),
     onOpenPresetMenu: () => setDialog({ kind: 'menu' }),
   };
@@ -120,7 +115,7 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
         saveAvailability={saveAvailability}
         onSave={save}
         onSelect={(preset) => {
-          select(preset);
+          applyPreset(preset);
           setDialog(null);
         }}
         onMove={(preset, delta) => run(penPresetStore.move(preset.id, delta))}
@@ -174,5 +169,5 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
     </>
   );
 
-  return { toolbarProps, dialogs, presets, openMenu: toolbarProps.onOpenPresetMenu };
+  return { toolbarProps, dialogs };
 }

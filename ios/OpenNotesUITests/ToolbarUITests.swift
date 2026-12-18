@@ -222,7 +222,16 @@ final class ToolbarUITests: NotebookUITestCase {
     tap(app, "Paper, pages and voice notes")
     let clips = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Play  '"))
     XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10), "The toolbar recording must be saved to the notebook")
+
+    // The notebook panel drives the same recorder.
+    tap(app, "Record voice note")
+    let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stop and save'")).firstMatch
+    XCTAssertTrue(stop.waitForExistence(timeout: 10))
+    sleep(1)
+    stop.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "count == 2"), clips, timeout: 10), "The panel recording must be saved too")
     tap(app, "Done")
+    XCTAssertEqual(record.label, "Record voice note")
   }
 
   private func assertDocked(_ app: XCUIApplication, edge: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { inkDisplayColor, resolveInkDisplayAppearance } from '@mathnotes/mobile-ink';
 import { ToolIcon } from './ToolButton';
 import { useTheme } from '../../hooks/useTheme';
-import { radius } from '../../theme/spacing';
+import { toolbarButtonStyles, toolbarIconSize } from './toolbarButtonStyles';
 import { TOOL_BY_TYPE, WIDTH_RANGE } from '../../utils/toolPalette';
 import { PEN_PRESET_LIMIT, type PenPreset } from '../../toolbar/penPresets';
 import { t } from '../../i18n';
@@ -54,12 +54,12 @@ export function PresetStrip({ presets, slots, activeId, compact, onSelect, onLon
           onOpenMenu();
         }}
         style={({ pressed }) => [
-          styles.button,
-          compact && styles.compact,
+          toolbarButtonStyles.button,
+          compact && toolbarButtonStyles.compact,
           { backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent' },
         ]}
       >
-        <Ionicons name={presets.length ? 'bookmarks-outline' : 'bookmark-outline'} size={compact ? 18 : 20} color={theme.colors.text} />
+        <Ionicons name={presets.length ? 'bookmarks-outline' : 'bookmark-outline'} size={toolbarIconSize(compact)} color={theme.colors.text} />
         {hidden > 0 ? (
           <View style={[styles.badge, { backgroundColor: theme.colors.accent }]}>
             <Text style={styles.badgeText}>+{hidden}</Text>
@@ -70,7 +70,7 @@ export function PresetStrip({ presets, slots, activeId, compact, onSelect, onLon
   );
 }
 
-export function PresetChip({
+function PresetChip({
   preset,
   active,
   compact,
@@ -81,7 +81,7 @@ export function PresetChip({
   active: boolean;
   compact: boolean;
   onPress: () => void;
-  onLongPress?: () => void;
+  onLongPress: () => void;
 }) {
   const theme = useTheme();
   const descriptor = TOOL_BY_TYPE[preset.toolType];
@@ -98,8 +98,8 @@ export function PresetChip({
       accessibilityHint={t.penPresets.describe(descriptor.label, preset.width)}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => [
-        styles.button,
-        compact && styles.compact,
+        toolbarButtonStyles.button,
+        compact && toolbarButtonStyles.compact,
         {
           backgroundColor: active ? theme.colors.accentMuted : pressed ? theme.colors.surfaceMuted : 'transparent',
         },
@@ -136,18 +136,6 @@ export function PresetSwatch({ preset, color, size, ring }: { preset: PenPreset;
 }
 
 const styles = StyleSheet.create({
-  button: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    margin: 1,
-  },
-  compact: {
-    width: 30,
-    height: 30,
-  },
   swatchFrame: {
     alignItems: 'center',
     justifyContent: 'center',

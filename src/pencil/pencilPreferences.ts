@@ -62,6 +62,11 @@ export function setPencilAction(gesture: PencilGesture, action: PencilAction) {
     });
 }
 
+/** Starts loading stored settings; event handlers read them with getPencilSettings(). */
+export function loadPencilSettings(): Promise<void> {
+  return hydrate();
+}
+
 export function usePencilSettings(): PencilSettings {
   useEffect(() => {
     void hydrate();

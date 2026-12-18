@@ -126,11 +126,8 @@ export function parsePresets(raw: string | null): PenPreset[] {
   } catch {
     return [];
   }
-  const items = Array.isArray(value)
-    ? value
-    : value && typeof value === 'object' && Array.isArray((value as { presets?: unknown }).presets)
-      ? (value as { presets: unknown[] }).presets
-      : [];
+  const stored = value && typeof value === 'object' ? (value as { presets?: unknown }).presets : undefined;
+  const items = Array.isArray(stored) ? stored : [];
   const seen = new Set<string>();
   const out: PenPreset[] = [];
   for (const item of items) {

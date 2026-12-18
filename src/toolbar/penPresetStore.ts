@@ -9,6 +9,7 @@ import {
   type PresetChange,
   type PresetToolState,
 } from './penPresets.ts';
+import { createPromiseQueue } from '../utils/promiseQueue.ts';
 
 export const PEN_PRESETS_KEY = '@opennotes:penPresets:v1';
 
@@ -28,7 +29,7 @@ export type PresetStoreResult = PresetChange | { ok: false; reason: 'storage' };
 export function createPenPresetStore(storage: PresetStorage) {
   let presets: PenPreset[] = [];
   let hydration: Promise<void> | null = null;
-  let queue: Promise<unknown> = Promise.resolve();
+  const queue = createPromiseQueue();
   const listeners = new Set<() => void>();
 
   const publish = (next: PenPreset[]) => {
@@ -49,7 +50,7 @@ export function createPenPresetStore(storage: PresetStorage) {
   }
 
   function mutate(change: (current: PenPreset[]) => PresetChange): Promise<PresetStoreResult> {
-    const run = async (): Promise<PresetStoreResult> => {
+    return queue.enqueue(async (): Promise<PresetStoreResult> => {
       await hydrate();
       const result = change(presets);
       if (!result.ok) return result;
@@ -60,10 +61,7 @@ export function createPenPresetStore(storage: PresetStorage) {
       }
       publish(result.presets);
       return result;
-    };
-    const next = queue.then(run, run);
-    queue = next;
-    return next;
+    });
   }
 
   return {

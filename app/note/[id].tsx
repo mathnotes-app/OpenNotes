@@ -43,12 +43,8 @@ import {
   EditorHeader,
   EDITOR_HEADER_BAR_HEIGHT,
 } from '../../src/components/editor/EditorHeader';
-import {
-  FloatingToolbar,
-  type ToolbarAnchorResolver,
-  type ToolbarButtonAnchor,
-} from '../../src/components/editor/FloatingToolbar';
-import { useToolbarPresets } from '../../src/toolbar/useToolbarPresets';
+import type { ToolbarAnchorResolver, ToolbarButtonAnchor } from '../../src/components/editor/FloatingToolbar';
+import { EditorToolbar } from '../../src/components/editor/EditorToolbar';
 import type { PenPreset } from '../../src/toolbar/penPresets';
 import { usePencilActions } from '../../src/pencil/usePencilActions';
 import { reportVoiceFailure, stopVoiceRecordingFor, toggleVoiceRecording } from '../../src/notebookTools/voiceRecorder';
@@ -213,7 +209,6 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   const exitRef = useRef<'editing' | 'confirming' | 'navigating'>('editing');
   const fingerDrawingPrefLoadedRef = useRef(false);
   const storedPreviewByPageIdRef = useRef(new Map<string, PagePreviewSnapshot>());
-  const lastPenToolRef = useRef<'pen' | 'highlighter' | 'crayon' | 'calligraphy'>('pen');
 
   const [metadata, setMetadata] = useState<NoteMetadata | null>(null);
   const [lineSpacingBusy, setLineSpacingBusy] = useState(false);
@@ -581,22 +576,10 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   // Push tool state to canvas whenever it changes
   useEffect(() => {
     canvasRef.current?.setTool(toolState);
-    if (toolState.toolType === 'pen' || toolState.toolType === 'highlighter' ||
-        toolState.toolType === 'crayon' || toolState.toolType === 'calligraphy') {
-      lastPenToolRef.current = toolState.toolType;
-    }
   }, [toolState]);
 
   const handleToolPress = useCallback(
     (tool: ToolDescriptor, alreadyActive: boolean, anchor: ToolbarButtonAnchor) => {
-      if (
-        tool.type === 'pen' ||
-        tool.type === 'highlighter' ||
-        tool.type === 'crayon' ||
-        tool.type === 'calligraphy'
-      ) {
-        lastPenToolRef.current = tool.type;
-      }
       if (alreadyActive) {
         if (tool.supportsColor || tool.supportsWidth) {
           setToolPopover({ descriptor: tool, anchor });
@@ -664,19 +647,16 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
 
   const handleApplyPreset = useCallback((preset: PenPreset) => {
     applyToolSettings(preset.toolType, preset);
-    lastPenToolRef.current = preset.toolType;
     setSelection(null);
     setToolPopover(null);
   }, [applyToolSettings]);
-  const presetControls = useToolbarPresets(toolState, handleApplyPreset);
   const handlePencilSelectTool = useCallback((tool: SupportedTool) => {
     selectTool(tool);
     setSelection(null);
     setToolPopover(null);
   }, [selectTool]);
   const markPencilPane = usePencilActions({
-    current: toolState,
-    presets: presetControls.presets,
+    current: { ...toolState, toolType: toolState.toolType as SupportedTool },
     selectTool: handlePencilSelectTool,
     applyPreset: handleApplyPreset,
     openColorPicker: (tool) => {
@@ -1269,7 +1249,9 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         />
       </KeyboardAvoidingView>
 
-      <FloatingToolbar
+      <EditorToolbar
+        current={toolState}
+        onApplyPreset={handleApplyPreset}
         historyEnabled={nativeContentReady}
         activeTool={toolState.toolType as ToolDescriptor['type']}
         toolColors={toolColors}
@@ -1287,9 +1269,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onRedo={handleRedo}
         voiceScope={id}
         anchorRef={toolbarAnchorRef}
-        {...presetControls.toolbarProps}
       />
-      {presetControls.dialogs}
 
       <PageSidebar
         visible={isPageSidebarOpen}

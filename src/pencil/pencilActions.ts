@@ -1,6 +1,7 @@
 // Pure mapping from an Apple Pencil gesture to an editor command. No React
 // Native imports, so the dispatch table is unit tested under plain Node.
-import { nextPreset, type PenPreset, type PresetToolState } from '../toolbar/penPresets.ts';
+import { nextPreset, type PenPreset } from '../toolbar/penPresets.ts';
+import type { SupportedTool } from '../utils/toolPalette';
 
 export const PENCIL_ACTIONS = [
   'system',
@@ -82,25 +83,25 @@ export function resolvePencilAction(configured: PencilAction, preferred: SystemP
 
 export interface PencilToolContext {
   /** Current tool, color and width. */
-  current: PresetToolState;
+  current: { toolType: SupportedTool; color: string; width: number };
   /** Tool that was active before the current one, if any. */
-  previousTool: string | null;
+  previousTool: SupportedTool | null;
   /** Most recent drawing tool (pen, highlighter, crayon or calligraphy). */
-  lastDrawingTool: string;
+  lastDrawingTool: SupportedTool;
   presets: readonly PenPreset[];
   /** Whether a tool's settings include a color. */
-  supportsColor: (toolType: string) => boolean;
+  supportsColor: (toolType: SupportedTool) => boolean;
 }
 
 export type PencilCommand =
-  | { kind: 'selectTool'; tool: string }
+  | { kind: 'selectTool'; tool: SupportedTool }
   | { kind: 'applyPreset'; preset: PenPreset }
-  | { kind: 'openColorPicker'; tool: string }
+  | { kind: 'openColorPicker'; tool: SupportedTool }
   | { kind: 'toggleRecording' }
   | { kind: 'undo' }
   | { kind: 'none' };
 
-function returnTarget(ctx: PencilToolContext, leaving: string): string {
+function returnTarget(ctx: PencilToolContext, leaving: SupportedTool): SupportedTool {
   return ctx.previousTool && ctx.previousTool !== leaving ? ctx.previousTool : ctx.lastDrawingTool;
 }
 

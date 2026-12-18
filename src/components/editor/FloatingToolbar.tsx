@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ToolButton } from './ToolButton';
 import { PresetStrip } from './PresetStrip';
 import { RecordButton } from './RecordButton';
+import { toolbarButtonStyles, toolbarIconSize } from './toolbarButtonStyles';
 import {
   TOOLBAR_PAD_COMPACT,
   TOOLBAR_PAD,
@@ -38,7 +39,7 @@ import {
   type ToolbarContent,
 } from './toolbarDocking';
 import { useTheme } from '../../hooks/useTheme';
-import { radius, spacing } from '../../theme/spacing';
+import { radius } from '../../theme/spacing';
 import { TOOL_DESCRIPTORS } from '../../utils/toolPalette';
 import type { SupportedTool, ToolDescriptor } from '../../utils/toolPalette';
 import type { PenPreset } from '../../toolbar/penPresets';
@@ -76,7 +77,7 @@ export interface FloatingToolbarProps {
   historyEnabled?: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  /** Width of the hosting pane before it is measured (split view). */
+  /** Split-view pane width, used only to place the first frame before the pane is measured (avoids a visible jump). */
   containerWidth?: number;
   screenOffsetX?: number;
   /** Notebook that the record button saves voice notes into. */
@@ -95,6 +96,12 @@ interface ButtonLayout {
   offsetY: number;
   width: number;
   height: number;
+}
+
+interface Geometry {
+  container: Size;
+  insets: DockInsets;
+  bar: Size | null;
 }
 
 function sameSize(a: Size, b: Size) {
@@ -144,46 +151,44 @@ export function FloatingToolbar({
   const compact = isCompactFor(dockedEdge, container);
   const presetSlots = Math.min(presets.length, optionalSlots(dockedEdge, container, dockInsets, CONTENT));
 
-  const containerRef = useRef(container);
-  const insetsRef = useRef(dockInsets);
   const preferredRef = useRef(preferredEdge);
-  const measuredBarRef = useRef<Size | null>(null);
   const lastSnapAnimatedRef = useRef(false);
   const buttonLayoutsRef = useRef<Map<string, ButtonLayout>>(new Map());
-  containerRef.current = container;
-  insetsRef.current = dockInsets;
+  // Layout inputs (`bar` is the measured toolbar size). JS code reads the ref,
+  // which is updated synchronously; the drag worklets read the shared mirror.
+  // A JS read of a shared value right after a JS write can still return the
+  // old value, which is exactly how a stale size used to strand the toolbar.
+  const geometryRef = useRef<Geometry>({ container, insets: dockInsets, bar: null });
+  const geometry = useSharedValue<Geometry>(geometryRef.current);
+  const setGeometry = useCallback((patch: Partial<Geometry>) => {
+    geometryRef.current = { ...geometryRef.current, ...patch };
+    geometry.value = geometryRef.current;
+  }, [geometry]);
 
-  const initial = dockedPosition(dockedEdge, estimatedBarSize(dockedEdge, container, CONTENT), container, dockInsets);
+  const [initial] = useState(() =>
+    dockedPosition(dockedEdge, estimatedBarSize(dockedEdge, container, CONTENT), container, dockInsets));
   const translateX = useSharedValue(initial.x);
   const translateY = useSharedValue(initial.y);
   const dragStartX = useSharedValue(initial.x);
   const dragStartY = useSharedValue(initial.y);
-  const barWidth = useSharedValue(0);
-  const barHeight = useSharedValue(0);
-  const containerW = useSharedValue(container.width);
-  const containerH = useSharedValue(container.height);
-  const insetTop = useSharedValue(dockInsets.top);
-  const insetBottom = useSharedValue(dockInsets.bottom);
-  const insetLeft = useSharedValue(dockInsets.left);
-  const insetRight = useSharedValue(dockInsets.right);
 
-  const currentEdge = useCallback(
-    () => resolveDockedEdge(preferredRef.current, containerRef.current, insetsRef.current, CONTENT),
-    [],
-  );
+  const currentEdge = useCallback(() => {
+    const { container: size, insets } = geometryRef.current;
+    return resolveDockedEdge(preferredRef.current, size, insets, CONTENT);
+  }, []);
 
   const barSizeFor = useCallback((edge: DockedEdge): Size => {
-    const measured = measuredBarRef.current;
+    const { bar, container: size } = geometryRef.current;
     const horizontal = orientationForEdge(edge) === 'horizontal';
-    if (measured && (measured.width >= measured.height) === horizontal) return measured;
-    return estimatedBarSize(edge, containerRef.current, CONTENT);
+    if (bar && (bar.width >= bar.height) === horizontal) return bar;
+    return estimatedBarSize(edge, size, CONTENT);
   }, []);
 
   const snap = useCallback(
     (animated: boolean) => {
       const edge = currentEdge();
-      const bar = barSizeFor(edge);
-      const next = dockedPosition(edge, bar, containerRef.current, insetsRef.current);
+      const { container: size, insets } = geometryRef.current;
+      const next = dockedPosition(edge, barSizeFor(edge), size, insets);
       lastSnapAnimatedRef.current = animated;
       dragStartX.value = next.x;
       dragStartY.value = next.y;
@@ -202,14 +207,9 @@ export function FloatingToolbar({
   // re-docks immediately to the preferred edge, or its fallback when it no
   // longer fits.
   useEffect(() => {
-    containerW.value = container.width;
-    containerH.value = container.height;
-    insetTop.value = dockInsets.top;
-    insetBottom.value = dockInsets.bottom;
-    insetLeft.value = dockInsets.left;
-    insetRight.value = dockInsets.right;
+    setGeometry({ container, insets: dockInsets });
     snap(false);
-  }, [container, containerH, containerW, dockInsets, insetBottom, insetLeft, insetRight, insetTop, snap]);
+  }, [container, dockInsets, setGeometry, snap]);
 
   useEffect(() => {
     buttonLayoutsRef.current.clear();
@@ -225,9 +225,7 @@ export function FloatingToolbar({
   const handlePillLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     if (!width || !height) return;
-    measuredBarRef.current = { width, height };
-    barWidth.value = width;
-    barHeight.value = height;
+    setGeometry({ bar: { width, height } });
     snap(lastSnapAnimatedRef.current);
   };
 
@@ -254,11 +252,12 @@ export function FloatingToolbar({
         })
         .onUpdate((evt) => {
           'worklet';
+          const { container: size, insets, bar } = geometry.value;
           const next = clampedDragPosition(
             { x: dragStartX.value + evt.translationX, y: dragStartY.value + evt.translationY },
-            { width: barWidth.value, height: barHeight.value },
-            { width: containerW.value, height: containerH.value },
-            { top: insetTop.value, bottom: insetBottom.value, left: insetLeft.value, right: insetRight.value },
+            bar ?? { width: 0, height: 0 },
+            size,
+            insets,
           );
           translateX.value = next.x;
           translateY.value = next.y;
@@ -266,22 +265,15 @@ export function FloatingToolbar({
         .onEnd((_evt, success) => {
           'worklet';
           if (!success) return;
-          const edge = nearestEdge(
-            { x: translateX.value, y: translateY.value },
-            { width: barWidth.value, height: barHeight.value },
-            { width: containerW.value, height: containerH.value },
-            { top: insetTop.value, bottom: insetBottom.value, left: insetLeft.value, right: insetRight.value },
-          );
+          const { container: size, insets, bar } = geometry.value;
+          const edge = nearestEdge({ x: translateX.value, y: translateY.value }, bar ?? { width: 0, height: 0 }, size, insets);
           runOnJS(finishDrag)(edge);
         })
         .onFinalize((_evt, success) => {
           'worklet';
           if (!success) runOnJS(cancelDrag)();
         }),
-    [
-      barHeight, barWidth, cancelDrag, containerH, containerW, dragStartX, dragStartY, finishDrag,
-      insetBottom, insetLeft, insetRight, insetTop, translateX, translateY,
-    ],
+    [cancelDrag, dragStartX, dragStartY, finishDrag, geometry, translateX, translateY],
   );
 
   const containerStyle = useAnimatedStyle(() => ({
@@ -325,7 +317,7 @@ export function FloatingToolbar({
   const divider = (
     <View
       style={[
-        isVertical ? styles.horizontalLineDivider : styles.verticalLineDivider,
+        isVertical ? toolbarButtonStyles.horizontalLineDivider : toolbarButtonStyles.verticalLineDivider,
         { backgroundColor: theme.colors.divider },
       ]}
     />
@@ -456,9 +448,9 @@ function SmallIconButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: active, disabled }}
       style={({ pressed }) => [
-        styles.smallButton,
+        toolbarButtonStyles.button,
         disabled && { opacity: 0.35 },
-        compact && styles.smallButtonCompact,
+        compact && toolbarButtonStyles.compact,
         {
           backgroundColor: active
             ? theme.colors.accentMuted
@@ -470,7 +462,7 @@ function SmallIconButton({
     >
       <Ionicons
         name={iconName}
-        size={compact ? 18 : 20}
+        size={toolbarIconSize(compact)}
         color={active ? theme.colors.accent : theme.colors.text}
       />
     </Pressable>
@@ -502,27 +494,5 @@ const styles = StyleSheet.create({
   },
   pillVertical: {
     flexDirection: 'column',
-  },
-  verticalLineDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 24,
-    marginHorizontal: spacing.xs,
-  },
-  horizontalLineDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: 24,
-    marginVertical: spacing.xs,
-  },
-  smallButton: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    margin: 1,
-  },
-  smallButtonCompact: {
-    width: 30,
-    height: 30,
   },
 });
