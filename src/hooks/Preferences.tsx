@@ -1,21 +1,50 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAYOUT_VERSION, resolveLibraryLayout, type LibraryLayout } from '../utils/libraryLayoutPreference';
+import { isDefaultPaper, type DefaultPaper } from '../utils/defaultPaper';
 
 export type Appearance = 'system' | 'light' | 'dark';
 export type { LibraryLayout } from '../utils/libraryLayoutPreference';
-type Preferences = { appearance: Appearance; returnToPen: boolean; libraryLayout: LibraryLayout; holdToShape: boolean };
+export type { DefaultPaper } from '../utils/defaultPaper';
+type Preferences = {
+  appearance: Appearance;
+  returnToPen: boolean;
+  libraryLayout: LibraryLayout;
+  holdToShape: boolean;
+  keepScreenAwake: boolean;
+  confirmTrash: boolean;
+  defaultPaper: DefaultPaper;
+};
 type PreferencesContextValue = Preferences & {
   setAppearance: (value: Appearance) => void;
   setReturnToPen: (value: boolean) => void;
   setLibraryLayout: (value: LibraryLayout) => void;
   setHoldToShape: (value: boolean) => void;
+  setKeepScreenAwake: (value: boolean) => void;
+  setConfirmTrash: (value: boolean) => void;
+  setDefaultPaper: (value: DefaultPaper) => void;
 };
 
 const KEY = '@opennotes:preferences';
-const defaults: Preferences = { appearance: 'system', returnToPen: false, libraryLayout: 'columns', holdToShape: true };
+const defaults: Preferences = {
+  appearance: 'system', returnToPen: false, libraryLayout: 'columns', holdToShape: true,
+  keepScreenAwake: false, confirmTrash: true, defaultPaper: 'ask',
+};
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+// Stored values are only applied when they pass their key's check, so a
+// corrupt or older file can never put an invalid value into the app.
+const validators: { [K in Exclude<keyof Preferences, 'libraryLayout'>]: (value: unknown) => value is Preferences[K] } = {
+  appearance: (value): value is Appearance => value === 'system' || value === 'light' || value === 'dark',
+  returnToPen: isBoolean,
+  holdToShape: isBoolean,
+  keepScreenAwake: isBoolean,
+  confirmTrash: isBoolean,
+  defaultPaper: isDefaultPaper,
+};
+const noop = () => {};
 const Context = createContext<PreferencesContextValue>({
-  ...defaults, setAppearance: () => {}, setReturnToPen: () => {}, setLibraryLayout: () => {}, setHoldToShape: () => {},
+  ...defaults, setAppearance: noop, setReturnToPen: noop, setLibraryLayout: noop, setHoldToShape: noop,
+  setKeepScreenAwake: noop, setConfirmTrash: noop, setDefaultPaper: noop,
 });
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -38,12 +67,11 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       if (!active || !raw) return;
       const stored: unknown = JSON.parse(raw);
       if (!stored || typeof stored !== 'object') return;
-      const value = stored as Partial<Preferences> & { libraryLayoutVersion?: number };
-      const next = { ...current.current };
-      if (!changed.current.has('appearance') && ['system', 'light', 'dark'].includes(value.appearance ?? ''))
-        next.appearance = value.appearance as Appearance;
-      if (!changed.current.has('returnToPen') && typeof value.returnToPen === 'boolean')
-        next.returnToPen = value.returnToPen;
+      const value = stored as Record<string, unknown> & { libraryLayoutVersion?: number };
+      const next: Record<string, unknown> = { ...current.current };
+      for (const key of Object.keys(validators) as Array<keyof typeof validators>) {
+        if (!changed.current.has(key) && validators[key](value[key])) next[key] = value[key];
+      }
       if (!changed.current.has('libraryLayout')) {
         // Earlier versions wrote the old grid default whenever any preference
         // changed. Move those installs to the new default once; subsequent
@@ -52,10 +80,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         migrateLayout = resolved.migrate;
         next.libraryLayout = resolved.layout;
       }
-      if (!changed.current.has('holdToShape') && typeof value.holdToShape === 'boolean')
-        next.holdToShape = value.holdToShape;
-      current.current = next;
-      setPreferences(next);
+      current.current = next as Preferences;
+      setPreferences(current.current);
     }).catch(error => { if (__DEV__) console.warn('[Preferences] load failed', error); }).finally(() => {
       if (!active) return;
       hydrated.current = true;
@@ -71,11 +97,17 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setPreferences(next);
     if (hydrated.current) persist();
   }, [persist]);
-  const setAppearance = useCallback((value: Appearance) => update('appearance', value), [update]);
-  const setReturnToPen = useCallback((value: boolean) => update('returnToPen', value), [update]);
-  const setLibraryLayout = useCallback((value: LibraryLayout) => update('libraryLayout', value), [update]);
-  const setHoldToShape = useCallback((value: boolean) => update('holdToShape', value), [update]);
-  return <Context.Provider value={{ ...preferences, setAppearance, setReturnToPen, setLibraryLayout, setHoldToShape }}>{children}</Context.Provider>;
+  const value = useMemo<PreferencesContextValue>(() => ({
+    ...preferences,
+    setAppearance: next => update('appearance', next),
+    setReturnToPen: next => update('returnToPen', next),
+    setLibraryLayout: next => update('libraryLayout', next),
+    setHoldToShape: next => update('holdToShape', next),
+    setKeepScreenAwake: next => update('keepScreenAwake', next),
+    setConfirmTrash: next => update('confirmTrash', next),
+    setDefaultPaper: next => update('defaultPaper', next),
+  }), [preferences, update]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 export function usePreferences() { return useContext(Context); }
