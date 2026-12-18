@@ -162,6 +162,13 @@ export const ja: Strings = {
     store: "App Storeで見る",
     dismiss: "MathNotes の案内を閉じる",
   },
+  githubStar: {
+    title: "ちょっとしたお願い",
+    body: "OpenNotes は無料のオープンソースで、ひとりの独立開発者が作っています。GitHub でスターを付けていただくと、より多くの人に見つけてもらえ、開発を続ける力になります。無料の GitHub アカウントが必要で、10 秒ほどで済みます。",
+    star: "GitHub でスターを付ける",
+    alreadyStarred: "スター済み",
+    settingsRow: "GitHub で OpenNotes にスターを付ける",
+  },
   tabs: {
     openNotes: "開いているノート",
     closeTab: (title: string) => `「${title}」を閉じる`,

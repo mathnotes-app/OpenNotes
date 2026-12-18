@@ -42,3 +42,15 @@ standalone engine measurements do not establish physical-iPad frame rates.
 Ink visibility checks contrast against the dominant paper brightness in a page
 interior, so dark paper cannot falsely satisfy an ink assertion. Cross-page
 change checks accept newly visible ink in either light or dark appearance.
+
+## GitHub star prompt
+
+`GithubStarPromptUITests` checks that the library star card appears for an
+eligible install, that "Not now" hides it, and that it stays hidden after a
+relaunch. Seed eligible local state (AsyncStorage only; other keys are kept)
+after installing and launching the app once, then run only that test:
+
+```sh
+python3 scripts/seed-github-star-prompt.py SIMULATOR_UUID
+xcodebuild test-without-building ... -only-testing:OpenNotesUITests/GithubStarPromptUITests
+```

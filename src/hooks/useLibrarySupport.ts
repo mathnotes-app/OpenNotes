@@ -11,17 +11,21 @@ import {
   claimCommunityPrompt,
   resolveCommunityPrompt,
 } from '../services/lifecycleService';
+import { recordPromptActivity } from '../services/promptActivityService';
 
 interface LibrarySupportOptions {
   canShowAutomaticPrompt: boolean;
   onClose: () => void;
   onShowCommunity: () => void;
+  /** Runs after the community and review prompts had their turn, on every pass. */
+  onAutomaticPromptsSettled: () => Promise<void>;
 }
 
 export function useLibrarySupport({
   canShowAutomaticPrompt,
   onClose,
   onShowCommunity,
+  onAutomaticPromptsSettled,
 }: LibrarySupportOptions) {
   const actionInFlightRef = useRef(false);
 
@@ -37,6 +41,10 @@ export function useLibrarySupport({
       void (async () => {
         try {
           if (await claimCommunityPrompt()) {
+            await recordPromptActivity('communityInvite');
+            // Settle first: showing the sheet ends this pass, and the library
+            // cards must already know the invite owns today.
+            await onAutomaticPromptsSettled();
             if (active) onShowCommunity();
             return;
           }
@@ -44,16 +52,19 @@ export function useLibrarySupport({
         } catch (error) {
           if (__DEV__) console.warn('[useLibrarySupport] prompt failed', error);
         }
+        if (active) await onAutomaticPromptsSettled();
       })();
 
       return () => {
         active = false;
       };
-    }, [canShowAutomaticPrompt, onShowCommunity]),
+    }, [canShowAutomaticPrompt, onShowCommunity, onAutomaticPromptsSettled]),
   );
 
   const dismissCommunity = useCallback(async () => {
     onClose();
+    // Dismissal counts on its own day too (the sheet may have been shown before midnight).
+    void recordPromptActivity('communityInvite');
     try {
       await resolveCommunityPrompt('dismissed');
     } catch (error) {

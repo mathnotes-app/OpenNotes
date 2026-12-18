@@ -87,3 +87,19 @@ export function requestReviewAfterPositiveMoment(): Promise<void> {
 export function requestManualReview(): Promise<boolean> {
   return stateQueue.enqueue(async () => requestReview(await readState()));
 }
+
+export interface ReviewPromptSnapshot {
+  notesSaved: number;
+  lastPromptedAt: string | null;
+}
+
+/** Read-only view shared with other prompts so saves are counted once. */
+export function readReviewPromptSnapshot(): Promise<ReviewPromptSnapshot> {
+  return stateQueue.enqueue(async () => {
+    const state = await readState();
+    return {
+      notesSaved: Number.isFinite(state.notesSaved) ? state.notesSaved : 0,
+      lastPromptedAt: typeof state.lastPromptedAt === 'string' ? state.lastPromptedAt : null,
+    };
+  });
+}

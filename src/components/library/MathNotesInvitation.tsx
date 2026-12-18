@@ -1,41 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MathNotesIcon } from './MathNotesIcon';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
 import { t } from '../../i18n';
-import { OPEN_NOTES_LINKS, openExternalLink } from '../../services/externalLinks';
 
-const DISMISSED_KEY = '@opennotes:mathnotes-invitation-dismissed:v1';
-
-/** An optional, local-only invitation. No note content or identifier leaves OpenNotes. */
-export function MathNotesInvitation({ noteCount }: { noteCount: number }) {
+/**
+ * An optional, local-only invitation. No note content or identifier leaves
+ * OpenNotes. Eligibility lives in useMathNotesInvitation.
+ */
+export function MathNotesInvitation({ onOpen, onDismiss }: { onOpen: () => void; onDismiss: () => void }) {
   const theme = useTheme();
-  const [dismissed, setDismissed] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(DISMISSED_KEY).then(value => {
-      if (active) setDismissed(value === 'true');
-    }).catch(error => {
-      // Fail closed if the preference cannot be read, so it never becomes a nag.
-      if (__DEV__) console.warn('[MathNotesInvitation] could not read dismissal', error);
-      if (active) setDismissed(true);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const dismiss = useCallback(async () => {
-    setDismissed(true);
-    try {
-      await AsyncStorage.setItem(DISMISSED_KEY, 'true');
-    } catch (error) {
-      if (__DEV__) console.warn('[MathNotesInvitation] could not save dismissal', error);
-    }
-  }, []);
-
-  if (Platform.OS !== 'ios' || dismissed !== false || noteCount < 3) return null;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
@@ -43,11 +18,7 @@ export function MathNotesInvitation({ noteCount }: { noteCount: number }) {
         accessibilityRole="link"
         accessibilityLabel={`${t.mathNotes.title}. ${t.mathNotes.description} ${t.mathNotes.store}`}
         style={({ pressed }) => [styles.content, pressed && { opacity: 0.65 }]}
-        onPress={() => {
-          void (async () => {
-            if (await openExternalLink(OPEN_NOTES_LINKS.mathNotes, 'MathNotesInvitation')) await dismiss();
-          })();
-        }}
+        onPress={onOpen}
       >
         <MathNotesIcon size={50} />
         <View style={styles.copy}>
@@ -59,7 +30,7 @@ export function MathNotesInvitation({ noteCount }: { noteCount: number }) {
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t.mathNotes.dismiss}
-        onPress={() => void dismiss()} style={styles.dismiss}>
+        onPress={onDismiss} style={styles.dismiss}>
         <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
       </Pressable>
     </View>

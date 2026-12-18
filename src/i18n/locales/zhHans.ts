@@ -161,6 +161,13 @@ export const zhHans: Strings = {
     store: "在 App Store 中查看",
     dismiss: "关闭 MathNotes 推荐",
   },
+  githubStar: {
+    title: "帮个小忙？",
+    body: "OpenNotes 免费、开源，由一位独立开发者打造。在 GitHub 上点个星标，能帮助更多人发现它，也能让它持续发展。你需要一个免费的 GitHub 账户，大约只需 10 秒。",
+    star: "在 GitHub 上点星标",
+    alreadyStarred: "已经点过了",
+    settingsRow: "在 GitHub 上为 OpenNotes 点星标",
+  },
   tabs: {
     openNotes: "已打开的笔记",
     closeTab: (title: string) => `关闭“${title}”`,

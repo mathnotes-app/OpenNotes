@@ -2,6 +2,7 @@ import React from 'react';
 import { OPEN_NOTES_LINKS, openExternalLink } from '../../services/externalLinks';
 import { t } from '../../i18n';
 import { appVersionLabel } from '../../services/appVersion';
+import { openGithubToStar } from '../../services/githubStarService';
 import { InfoRow, LinkRow, SettingsSection } from './SettingsRows';
 
 export function AboutSection() {
@@ -12,5 +13,6 @@ export function AboutSection() {
     <LinkRow testID="settings-privacy" label={t.sheet.privacy} onPress={() => open(OPEN_NOTES_LINKS.privacy)} />
     <LinkRow testID="settings-terms" label={t.sheet.terms} onPress={() => open(OPEN_NOTES_LINKS.terms)} />
     <LinkRow testID="settings-source" label={t.settings.sourceCode} onPress={() => open(OPEN_NOTES_LINKS.github)} icon="logo-github" />
+    <LinkRow testID="settings-github-star" label={t.githubStar.settingsRow} onPress={() => void openGithubToStar('SettingsAbout')} icon="star-outline" />
   </SettingsSection>;
 }
