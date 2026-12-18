@@ -8,7 +8,7 @@ Made for pens and tablets
 
 PDFs and documents
 • Import PDFs from your files or share them to OpenNotes from any app
-• Annotate textbooks, worksheets and papers; imported PDFs stay sharp as you zoom
+• Annotate textbooks, worksheets and papers
 • Export a notebook, or selected pages, as a PDF and share or save it anywhere
 
 Private by design
