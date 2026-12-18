@@ -42,17 +42,7 @@ final class LibraryFolderUITests: NotebookUITestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 8))
     // The dialog focuses its field itself. Tapping an already focused field
     // opens the AutoFill callout, which swallows the following keystrokes.
-    let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
-    XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 8), .completed, "The folder name field must take focus")
-    // The audit skips the idle wait between synthesized events, so a whole
-    // string arrives while the keyboard is still settling after its first
-    // key. Type one key at a time and wait for each to land.
-    for length in 1...name.count {
-      let typed = String(name.prefix(length))
-      field.typeText(String(typed.last!))
-      let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", typed), object: field)
-      XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed, "\"\(typed)\" must reach the folder name field")
-    }
+    typeReliably(field, name)
     tap(app, "Create")
     XCTAssertTrue(element(app, "folder-\(name)").waitForExistence(timeout: 10), "Folder \(name) must appear")
   }
