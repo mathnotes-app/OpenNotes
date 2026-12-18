@@ -64,8 +64,6 @@ jobs:
         id: signing
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
         run: |
           if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
             echo "No upload key secret; building a debug-signed release for smoke tests."
@@ -77,16 +75,17 @@ jobs:
           fi
           keystore="$RUNNER_TEMP/upload-keystore.jks"
           echo "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          {
-            echo "OPENNOTES_UPLOAD_STORE_FILE=$keystore"
-            echo "OPENNOTES_UPLOAD_STORE_PASSWORD=$UPLOAD_KEYSTORE_PASSWORD"
-            echo "OPENNOTES_UPLOAD_KEY_ALIAS=$UPLOAD_KEY_ALIAS"
-            echo "OPENNOTES_UPLOAD_KEY_PASSWORD=$UPLOAD_KEYSTORE_PASSWORD"
-          } >> "$GITHUB_ENV"
+          echo "keystore=$keystore" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
+      # The key passwords reach only this step, not the whole job environment.
       - name: Build release AAB and APK
         working-directory: android
+        env:
+          OPENNOTES_UPLOAD_STORE_FILE: ${{ steps.signing.outputs.keystore }}
+          OPENNOTES_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          OPENNOTES_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          OPENNOTES_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
         run: ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleRelease ${{ steps.signing.outputs.signed != 'true' && '-PopennotesAllowDebugSigning=true' || '' }}
 
       - name: Verify release packages
