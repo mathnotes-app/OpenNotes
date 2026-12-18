@@ -9,6 +9,8 @@ import { penPresetStore } from '../toolbar/usePenPresets';
 import { TOOL_BY_TYPE, type SupportedTool } from '../utils/toolPalette';
 
 export interface PencilActionHandlers {
+  /** When true, Pencil gestures in this pane do nothing (e.g. annotations are hidden). */
+  inert?: boolean;
   current: { toolType: SupportedTool; color: string; width: number };
   selectTool: (tool: SupportedTool) => void;
   applyPreset: (preset: PenPreset) => void;
@@ -43,6 +45,7 @@ export function usePencilActions(handlers: PencilActionHandlers) {
     void loadPencilSettings();
     return registerPencilPane(paneKey, (event: PencilEvent) => {
       const current = latest.current;
+      if (current.inert) return;
       const action = resolvePencilAction(getPencilSettings()[event.gesture], event.preferredAction);
       const command = commandForAction(action, {
         current: current.current,

@@ -31,9 +31,9 @@ export const ru: Strings = {
     emptyFolderTitle: 'Пустая папка',
     emptyFolderSubtitle: (folderName: string) =>
       `Нажмите кнопку с плюсом, чтобы добавить заметку в ${folderName}.`,
-    thisFolder: 'эту папку',
     newNote: 'Новая заметка',
     newFolder: 'Новая папка',
+    importDocument: 'Импортировать PDF, фото, текст или Markdown',
     createTitle: 'Создать',
     newFolderTitle: 'Новая папка',
     folderNamePlaceholder: 'Название папки',
@@ -53,15 +53,24 @@ export const ru: Strings = {
     deleteNoteTitle: 'Удалить заметку?',
     deleteNoteMessage: (title: string) => `«${title}» будет удалена навсегда.`,
     deleteFolderTitle: 'Удалить папку?',
-    deleteFolderMessage: (name: string) =>
-      `«${name}» будет удалена. Её заметки останутся в библиотеке.`,
     deleteFolderLabel: 'Удалить папку',
-    deleteKeepNotesLabel: 'Удалить (оставить заметки)',
-    deleteFolderAndNotesTitle: 'Удалить папку и заметки?',
-    deleteFolderAndNotesMessage: (name: string, noteText: string) =>
-      `«${name}» и ${noteText} внутри будут удалены навсегда.`,
-    deleteFolderAndNotesLabel: 'Удалить папку и все заметки',
     deleteAllLabel: 'Удалить всё',
+    moveTitle: 'Переместить в',
+    folderCount: (count: number) =>
+      `${count} ${ruPlural(count, 'папка', 'папки', 'папок')}`,
+    listSeparator: ', ',
+    deleteKeepContentsLabel: 'Удалить папку (оставить содержимое)',
+    deleteKeepContentsMessage: (name: string, destination: string) =>
+      `«${name}» будет перемещена в корзину. Заметки и папки из неё переместятся в «${destination}».`,
+    deleteFolderAndContentsTitle: 'Удалить папку и содержимое?',
+    deleteFolderAndContentsLabel: 'Удалить папку и содержимое',
+    deleteFolderAndContentsMessage: (name: string, contents: string) =>
+      `«${name}» и всё её содержимое (${contents}) будут перемещены в корзину. Их можно восстановить из корзины.`,
+    couldNotMove: 'Не удалось переместить',
+    moveIntoItself: 'Папку нельзя переместить в саму себя или в одну из её вложенных папок.',
+    folderMissing: 'Эта папка больше недоступна.',
+    couldNotCreateFolder: 'Не удалось создать папку',
+    folderPathA11y: 'Путь к папке',
     couldNotCreateNote: 'Не удалось создать заметку',
     couldNotDeleteNote: 'Не удалось удалить заметку',
     couldNotDeleteFolder: 'Не удалось удалить папку',
@@ -301,6 +310,14 @@ export const ru: Strings = {
     lasso: 'Лассо',
     text: 'Текст',
     image: 'Изображение',
+  },
+  annotations: {
+    title: "Аннотации",
+    show: "Показывать аннотации",
+    detail: "Выключите, чтобы увидеть исходную страницу без рукописных пометок, текстовых полей и изображений. Ничего не удаляется. Пока аннотации скрыты, письмо приостановлено.",
+    hiddenBanner: "Аннотации скрыты",
+    showAgain: "Показать",
+    hiddenA11y: "Аннотации скрыты. Дважды коснитесь, чтобы показать их.",
   },
   time: {
     justNow: 'только что',

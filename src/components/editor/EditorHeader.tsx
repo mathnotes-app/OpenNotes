@@ -21,6 +21,8 @@ const TAB_STRIP_MIN_BAR_WIDTH = 700;
 
 export interface EditorHeaderProps {
   noteId: string;
+  /** Shows the annotation visibility control in the notebook menu. */
+  isPdf?: boolean;
   /** The pane's width, so the first render already picks tabs or the switcher. */
   paneWidth: number;
   /** Undefined while the note's metadata is loading. */
@@ -99,7 +101,7 @@ export function EditorHeader(props: EditorHeaderProps) {
           style={[styles.errorText, { color: theme.colors.destructive }]}>{t.editor.statusError}</Text> : null}
 
         <View style={styles.rightActions}>
-          <NotebookTools key={noteId} scope={noteId} dark={theme.isDark} color={theme.colors.accent} />
+          <NotebookTools key={noteId} scope={noteId} isPdf={props.isPdf ?? false} dark={theme.isDark} color={theme.colors.accent} />
           {props.onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={props.onSplit} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>

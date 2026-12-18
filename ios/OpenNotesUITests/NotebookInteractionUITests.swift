@@ -337,11 +337,14 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     for id in ["audit-cross-page", "audit-pdf-thumbnail"] {
       let note = element(app, "note-\(id)")
       XCTAssertTrue(note.waitForExistence(timeout: 20))
-      for _ in 0..<6 {
-        if note.isHittable { break }
+      // A row with a sliver on screen already counts as hittable, but the
+      // thumbnail pixels are measured over the whole row, so it must be fully visible.
+      let window = app.windows.firstMatch.frame
+      for _ in 0..<8 {
+        if note.isHittable && window.contains(note.frame) { break }
         app.swipeUp()
       }
-      XCTAssertTrue(note.isHittable)
+      XCTAssertTrue(note.isHittable && window.contains(note.frame), "\(id) must be fully on screen")
       let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         let image = app.screenshot().image
         return id == "audit-pdf-thumbnail"

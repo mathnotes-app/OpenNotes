@@ -21,6 +21,7 @@ test('color wheel preserves presets, gray, black, and custom RGB colors', () => 
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as folderTree from '../src/services/folderTree.ts';
 
 function imagePickerHarness() {
   const source = ts.transpileModule(
@@ -111,7 +112,8 @@ test('folder recovery preserves earlier deletions and individual recovery escape
   let catalog = { folders: [{ id: 'f', name: 'Folder', trashedAt: '2' }],
     notes: [{id:'a', folderId:'f', trashedAt:'1'}, {id:'b', folderId:'f', trashedAt:'2'}] };
   const { changeTrash } = notebookService('services/trash', {
-    './catalogEnv': { catalogStore: { mutate: fn => { catalog = fn(catalog); } } },
+    './catalogEnv': { catalogStore: { mutate: fn => { catalog = fn(catalog) ?? catalog; } } },
+    './folderTree': folderTree,
   });
   await changeTrash({ id: 'f', folder: true }, false);
   assert.equal(catalog.notes[0].trashedAt, '1');

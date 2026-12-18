@@ -5,6 +5,7 @@
 import type { BackgroundType, FolderMetadata, NoteMetadata } from '../types/note';
 import { createPromiseQueue } from '../utils/promiseQueue.ts';
 import { isLineSpacing } from '../utils/paperSpacing.ts';
+import { repairFolderHierarchy } from './folderTree.ts';
 
 // Record<BackgroundType, true> forces a compile error if BackgroundType ever
 // gains or loses a member without this map being updated.
@@ -141,6 +142,9 @@ function normalizeFolder(value: unknown): FolderMetadata | null {
     id: v.id,
     ...(isNonEmptyString(v.trashedAt) ? { trashedAt: v.trashedAt } : {}),
     name: typeof v.name === 'string' && v.name.trim() ? v.name : 'Folder',
+    // Folders saved before nesting existed have no parentId: they become
+    // top-level. Re-reading an already migrated catalog is a no-op.
+    parentId: isNonEmptyString(v.parentId) && v.parentId !== v.id ? v.parentId : null,
     createdAt: isNonEmptyString(v.createdAt) ? v.createdAt : new Date(0).toISOString(),
     updatedAt: isNonEmptyString(v.updatedAt) ? v.updatedAt : new Date(0).toISOString(),
   };
@@ -294,6 +298,8 @@ async function rebuildFromKv<T extends { id: string; updatedAt: string }>(
  * - Any body file without a catalog entry becomes a recovered note.
  * - Any note pointing at a folder that no longer exists is moved to the root
  *   so it stays visible in the library.
+ * - Folder hierarchy damage (dangling parents, cycles, live items inside a
+ *   trashed folder) is repaired by moving the affected items to the root.
  */
 async function reconcileCatalog(
   env: CatalogEnv,
@@ -335,12 +341,11 @@ async function reconcileCatalog(
     return note;
   });
 
-  return {
-    catalog: changed
-      ? { version: 1, notes, folders: catalog.folders, deletedNoteIds }
-      : catalog,
-    changed,
-  };
+  const base: Catalog = changed
+    ? { version: 1, notes, folders: catalog.folders, deletedNoteIds }
+    : catalog;
+  const repaired = repairFolderHierarchy(base);
+  return { catalog: repaired.catalog, changed: changed || repaired.changed };
 }
 
 async function recoverNote(env: CatalogEnv, id: string): Promise<NoteMetadata> {

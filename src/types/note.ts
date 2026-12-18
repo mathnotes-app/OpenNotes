@@ -20,6 +20,8 @@ export const BACKGROUND_TYPES: BackgroundType[] = [
 export interface FolderMetadata {
   id: string;
   name: string;
+  /** Containing folder, or null at the library root. */
+  parentId: string | null;
   createdAt: string;
   updatedAt: string;
   trashedAt?: string;
