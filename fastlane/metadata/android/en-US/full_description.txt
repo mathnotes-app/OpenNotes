@@ -1,0 +1,18 @@
+OpenNotes is a simple, free, open-source notes app built for handwriting, PDFs, and focused organization. Create notebooks, import PDFs, write with your stylus or finger, add images, text and voice notes, organize notes into folders, and export your work as a PDF when you need it.
+
+Made for pens and tablets
+• Smooth, pressure-sensitive ink with pen, highlighter, eraser and lasso tools
+• Works with S Pen and USI styluses, with palm rejection and a stylus-only drawing mode
+• Lined, grid, dotted and plain paper, including custom line spacing
+• Open two notes side by side on large screens
+
+PDFs and documents
+• Import PDFs from your files or share them to OpenNotes from any app
+• Annotate textbooks, worksheets and papers; imported PDFs stay sharp as you zoom
+• Export a notebook, or selected pages, as a PDF and share or save it anywhere
+
+Private by design
+OpenNotes is local-first. There are no accounts, no ads, no analytics, and no tracking. Your notes live on your device and never pass through our servers. Your data is included in your device's own Android backup, under your Google account and your control.
+
+Open source
+OpenNotes is free and open source under the Apache 2.0 license. Read the code, report issues, or contribute on GitHub.

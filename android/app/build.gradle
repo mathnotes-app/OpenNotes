@@ -120,7 +120,7 @@ gradle.taskGraph.whenReady { graph ->
     def releaseTask = graph.allTasks.find { it.project == project && it.name ==~ /(package|sign)Release.*|bundleRelease|assembleRelease/ }
     if (releaseTask != null && uploadSigning == null && !allowDebugReleaseSigning) {
         throw new GradleException("Release builds need the upload key. Create ~/.opennotes-android/keystore.properties " +
-            "or set OPENNOTES_UPLOAD_* (see docs/android-release.md). Pass -PopennotesAllowDebugSigning=true only for local smoke tests.")
+            "or set OPENNOTES_UPLOAD_* (see fastlane/android/README.md). Pass -PopennotesAllowDebugSigning=true only for local smoke tests.")
     }
 }
 
