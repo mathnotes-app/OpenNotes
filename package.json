@@ -24,11 +24,11 @@
     "test:thumbnail-native": "xcrun swiftc ios/OpenNotes/ImageThumbnailEncoder.swift scripts/imageThumbnailSmoke.swift -o /tmp/opennotes-image-thumbnail-smoke && /tmp/opennotes-image-thumbnail-smoke",
     "test:zip-native": "xcrun swiftc -O -parse-as-library ios/OpenNotes/ZipArchive.swift scripts/zipArchiveSmoke.swift -o /tmp/opennotes-zip-smoke && /tmp/opennotes-zip-smoke",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "postinstall": "node scripts/ios/notebook-viewport.mjs && node scripts/ios/fix-expo-view-construction.mjs && node scripts/ios/fix-worklets-simulator-lookup.mjs && node scripts/ios/fix-lasso-hit-testing.mjs && node scripts/ios/fix-pdf-eraser.mjs && node scripts/ios/compact-pdf-ink.mjs"
+    "postinstall": "node scripts/ios/notebook-viewport.mjs && node scripts/ios/fix-expo-view-construction.mjs && node scripts/ios/fix-worklets-simulator-lookup.mjs && node scripts/ios/fix-pdf-eraser.mjs && node scripts/ios/compact-pdf-ink.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
-    "@mathnotes/mobile-ink": "file:vendor/mathnotes-mobile-ink-0.3.17-436cda9.tgz",
+    "@mathnotes/mobile-ink": "file:vendor/mathnotes-mobile-ink-0.3.17-890dcd4.tgz",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/react-native-skia": "2.2.12",
     "expo": "54.0.34",
