@@ -14,6 +14,7 @@ import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBody
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
 import { createPageThumbnail, THUMBNAIL_VERSION } from './thumbnailService';
+import { signalNoteSaved } from './portable/mirrorSignals';
 
 /** Serialize cloud application with editor body saves and reads. */
 export const noteIO = createPromiseQueue();
@@ -167,6 +168,7 @@ async function saveNoteBodyLocked(
   const meta = await updateMetadata(id, {
     thumbnailVersion: undefined,
   });
+  signalNoteSaved(id);
   return { ok: true, metadata: meta };
 }
 

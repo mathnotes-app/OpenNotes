@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { writeStringAtomic } from './atomicFile';
 import { scheduleBackupSync } from './backupService';
+import { signalLibraryChanged } from './portable/mirrorSignals';
 import {
   CATALOG_FILENAME,
   createCatalogStore,
@@ -31,6 +32,7 @@ const env: CatalogEnv = {
       // The catalog persists on every data mutation (note bodies update their
       // metadata too), so this is the single choke point for backup pushes.
       scheduleBackupSync();
+      signalLibraryChanged();
     }
     return ok;
   },

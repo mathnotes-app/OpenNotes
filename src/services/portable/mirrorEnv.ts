@@ -1,0 +1,129 @@
+// Real environment for the PDF mirror: the catalog, saved note bodies, the
+// PDF renderer, and the native destinations.
+import * as FS from 'expo-file-system/legacy';
+import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
+import type { NoteMetadata } from '../../types/note';
+import { catalogStore } from '../catalogEnv';
+import { ExportProgress, type ExportStep } from '../exportProgress';
+import { isForegroundExportActive, renderNotebookPdf } from '../exportService';
+import { writeStringAtomic } from '../atomicFile';
+import { bodyFileUri, createEmptyNotebookData } from '../noteBodyStorage';
+import { readSavedNote } from '../notesRepo';
+import { createPdfNotebookData } from '../pdfStorage';
+import { PDFUtilsModule } from '../pdfUtilsModule';
+import { paperBackgroundType } from '../../utils/paperSpacing';
+import { DestinationError, type DestinationErrorCode, type MirrorDestination, type MirrorEnv } from './mirrorEngine';
+import { nativeCode, requirePortableFiles, type DestinationKind, type NativeWrite } from './portableFilesModule';
+
+const RECORD_DIRECTORY = 'pdf-mirror/';
+
+function recordUri(key: string): string {
+  if (!FS.documentDirectory) throw new Error('Local storage is unavailable');
+  if (!/^[A-Za-z0-9_.() -]{1,200}$/.test(key)) throw new Error('Invalid mirror key');
+  return `${FS.documentDirectory}${RECORD_DIRECTORY}${encodeURIComponent(key)}.json`;
+}
+
+/** Turns a native rejection into the engine's destination error. */
+export function destinationFailure(error: unknown): DestinationError {
+  const codes: Record<string, DestinationErrorCode> = {
+    E_PERMISSION: 'permission', E_MISSING: 'missing', E_NONE: 'missing', E_FULL: 'full', E_UNAVAILABLE: 'unavailable',
+  };
+  const code = nativeCode(error);
+  return new DestinationError(code && codes[code] ? codes[code] : 'io', error instanceof Error ? error.message : String(error));
+}
+
+async function call<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throw destinationFailure(error);
+  }
+}
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+class MirrorProgress extends ExportProgress {
+  constructor(pages: number, private readonly stop: () => boolean) { super(pages); }
+  update(step: ExportStep) {
+    if (this.stop()) this.cancelled = true;
+    super.update(step);
+  }
+}
+
+async function savedNotebook(note: NoteMetadata): Promise<SerializedNotebookData> {
+  const [, body] = await readSavedNote(note.id);
+  if (body.kind === 'ok') return body.data;
+  if (body.kind === 'unreadable') throw new Error('The saved notebook could not be read');
+  if (!note.pdfUri) return createEmptyNotebookData();
+  const count = await PDFUtilsModule?.getPageCount?.(note.pdfUri);
+  if (!count) throw new Error('The notebook PDF could not be read');
+  return createPdfNotebookData(count);
+}
+
+export const mirrorEnv: MirrorEnv = {
+  async readLibrary() {
+    const catalog = await catalogStore.getCatalog();
+    return { notes: catalog.notes, folders: catalog.folders };
+  },
+
+  async bodyStamp(noteId) {
+    const info = await FS.getInfoAsync(bodyFileUri(noteId));
+    return info.exists ? `${info.modificationTime}:${info.size}` : 'none';
+  },
+
+  async exportPdf(note, isCancelled) {
+    // A PDF the user is waiting on comes first; mirroring resumes after it.
+    while (isForegroundExportActive()) {
+      if (isCancelled()) throw new Error('Export cancelled');
+      await delay(1000);
+    }
+    const data = await savedNotebook(note);
+    if (isCancelled()) throw new Error('Export cancelled');
+    return renderNotebookPdf({
+      data,
+      pdfBackgroundUri: note.pdfUri,
+      backgroundType: paperBackgroundType(note.backgroundType, note.lineSpacing),
+      progress: new MirrorProgress(data.pages.length, isCancelled),
+    });
+  },
+
+  async discard(uri) {
+    await FS.deleteAsync(uri, { idempotent: true });
+  },
+
+  async loadRecord(key) {
+    const uri = recordUri(key);
+    const info = await FS.getInfoAsync(uri);
+    return info.exists ? FS.readAsStringAsync(uri) : null;
+  },
+
+  async saveRecord(key, raw) {
+    if (!FS.documentDirectory) throw new Error('Local storage is unavailable');
+    await FS.makeDirectoryAsync(FS.documentDirectory + RECORD_DIRECTORY, { intermediates: true });
+    if (!(await writeStringAtomic(recordUri(key), raw))) throw new Error('The PDF list could not be saved');
+  },
+
+  now: () => new Date().toISOString(),
+};
+
+function written(result: NativeWrite) {
+  return { identity: { size: result.size, modified: result.modified }, createdDirectories: result.createdDirectories ?? [] };
+}
+
+/** A destination backed by the native module. `folder` names the iCloud PDF folder. */
+export function nativeDestination(key: string, kind: DestinationKind, folder: string): MirrorDestination {
+  const native = requirePortableFiles();
+  return {
+    key,
+    stat: path => call(async () => {
+      const result = await native.stat(kind, folder, path);
+      // A folder where a PDF should be is someone else's; report it as occupied.
+      return result ? { size: result.directory ? -1 : result.size, modified: result.modified } : null;
+    }),
+    write: (path, source) => call(async () => written(await native.writeFile(kind, folder, path, source))),
+    move: (from, to, expected) => call(async () =>
+      written(await native.moveFile(kind, folder, from, to, expected.size, expected.modified ?? -1))),
+    remove: (path, expected) => call(() => native.removeFile(kind, folder, path, expected.size, expected.modified ?? -1)),
+    removeEmptyDirectory: path => call(() => native.removeEmptyDirectory(kind, folder, path)),
+  };
+}

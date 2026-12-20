@@ -34,6 +34,7 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
         writeBody: async (_id, data) => { if (writeOk) stored = structuredClone(data); return writeOk; },
         readBody: async () => { reads += 1; return { kind: readKind, data: structuredClone(stored) }; },
       };
+      if (name === './portable/mirrorSignals') return { signalNoteSaved: () => {} };
       if (name === './thumbnailService') return {
         THUMBNAIL_VERSION: 1,
         createPageThumbnail: async (...args) => {

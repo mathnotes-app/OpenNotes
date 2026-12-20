@@ -10,6 +10,11 @@ function bodiesDir(): string {
   return `${FileSystem.documentDirectory ?? ''}${BODIES_SUBDIR}`;
 }
 
+/** The body file of a note; its stamp tells the PDF mirror when content changed. */
+export function bodyFileUri(id: string): string {
+  return bodyPath(id);
+}
+
 function bodyPath(id: string): string {
   return `${bodiesDir()}${encodeURIComponent(id)}${BODY_EXTENSION}`;
 }
