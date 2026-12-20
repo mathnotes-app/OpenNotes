@@ -6,8 +6,10 @@ import { noteId } from '../utils/id';
 import { ensureDirectoryForSyncedPdf, pdfUriForNote } from './pdfStorage';
 import { createEmptyNotebookData, readBody, writeBody } from './noteBodyStorage';
 import {
-  mapNotebookAssets, parseDriveManifest, STAGING_DIRECTORY, validateAssetName, type DriveManifest,
+  mapNotebookAssets, parseDriveManifest, STAGING_DIRECTORY, validateAssetName, voiceClipName, voicePackageName,
+  type DriveManifest,
 } from './iCloudNotebookFormat';
+import { voiceDirectory } from '../notebookTools/voiceStorage';
 
 export function newStage(): { id: string; uri: string; clean: () => Promise<void> } {
   if (!FS.cacheDirectory) throw new Error('Notebook staging is unavailable');
@@ -31,7 +33,22 @@ function localImage(uri: string): string {
   return rebased;
 }
 
-export async function stageLocalNotebook(stage: string, note: NoteMetadata, originId = note.id): Promise<DriveManifest> {
+/** Recorded clips of a note, oldest first. */
+async function voiceClips(noteId: string): Promise<string[]> {
+  const directory = voiceDirectory(noteId);
+  const info = await FS.getInfoAsync(directory);
+  if (!info.exists) return [];
+  return (await FS.readDirectoryAsync(directory)).filter(name => /^[0-9]{1,16}\.m4a$/.test(name)).sort();
+}
+
+/**
+ * Writes a .opennotes package for one note into `stage`. iCloud Drive sync
+ * leaves voice recordings out so packages stay readable by earlier releases
+ * on a user's other devices; library exports include them.
+ */
+export async function stageLocalNotebook(
+  stage: string, note: NoteMetadata, originId = note.id, options: { includeVoice?: boolean } = {},
+): Promise<DriveManifest> {
   await FS.makeDirectoryAsync(stage, { intermediates: true });
   const body = await readBody(note.id);
   if (body.kind === 'unreadable') throw new Error('This notebook could not be read');
@@ -50,6 +67,14 @@ export async function stageLocalNotebook(stage: string, note: NoteMetadata, orig
   for (const [from, name] of sources) await FS.copyAsync({ from, to: stage + name });
   if (note.pdfUri) await FS.copyAsync({ from: pdfUriForNote(note.id), to: stage + 'source.pdf' });
   if (portable) await FS.writeAsStringAsync(stage + 'body.json', JSON.stringify(portable));
+  const voice: string[] = [];
+  if (options.includeVoice) {
+    for (const clip of await voiceClips(note.id)) {
+      const name = voicePackageName(clip);
+      await FS.copyAsync({ from: voiceDirectory(note.id) + clip, to: stage + name });
+      voice.push(name);
+    }
+  }
   // Library folders are deliberately not part of a Drive notebook. Each
   // .opennotes package is an individually shared, flat document in the app's
   // iCloud Drive folder (which Files lets people reorganize freely), and folder
@@ -62,6 +87,7 @@ export async function stageLocalNotebook(stage: string, note: NoteMetadata, orig
     hasPdf: !!note.pdfUri,
     hasBody: !!portable,
     cover,
+    ...(voice.length ? { voice } : {}),
   };
   await FS.writeAsStringAsync(stage + 'manifest.json', JSON.stringify(manifest));
   return manifest;
@@ -136,6 +162,11 @@ export async function installStagedNotebook(stage: string, manifest: DriveManife
   if (pdfUri) {
     await ensureDirectoryForSyncedPdf();
     await installFile(stage + 'source.pdf', pdfUri);
+  }
+  if (manifest.voice?.length) {
+    const directory = voiceDirectory(id);
+    await FS.makeDirectoryAsync(directory, { intermediates: true });
+    for (const name of manifest.voice) await installFile(stage + name, directory + voiceClipName(name));
   }
   if (!(await writeBody(id, body))) throw new Error('Could not save the downloaded notebook');
   return { ...manifest.note, id, pdfUri, customCoverUri };

@@ -5,6 +5,8 @@ import { parseCatalog } from './catalogStore.ts';
 export const STAGING_DIRECTORY = 'icloud-notebook-staging/';
 const ASSET = /^asset-[0-9]+\.(?:png|jpe?g|gif|heic|heif|webp|tiff?|bmp|avif)$/;
 const ID = /^[a-zA-Z0-9_-]{1,120}$/;
+const VOICE = /^voice-[0-9]{1,16}\.m4a$/;
+const MAX_VOICE_CLIPS = 10000;
 
 export interface DriveManifest {
   version: 1;
@@ -13,12 +15,27 @@ export interface DriveManifest {
   hasBody: boolean;
   hasPdf: boolean;
   cover?: string;
+  /** Voice recordings, "voice-<milliseconds>.m4a". Absent in older packages. */
+  voice?: string[];
 }
 
 export function packageName(title: string, id: string): string {
   if (!ID.test(id)) throw new Error('Invalid notebook identifier');
   const cleaned = Array.from(title.replace(/[/:\\\x00-\x1f\x7f]/g, ' ').trim().replace(/^\.+/, '')).slice(0, 29).join('').trim();
   return `${cleaned || 'Notebook'} — ${id}.opennotes`;
+}
+
+/** Name of the folder beside the synced packages that holds the PDF mirror. */
+export const DRIVE_PDF_FOLDER = 'PDFs';
+
+/**
+ * True only for a top-level notebook package name. Sync reads nothing else, so
+ * the PDF mirror (DRIVE_PDF_FOLDER and everything in it) is never imported or
+ * treated as a conflict, even if a provider lists nested items.
+ */
+export function isSyncedNotebookName(name: string): boolean {
+  return typeof name === 'string' && !name.includes('/') && !name.includes('\\') && !name.startsWith('.') &&
+    name.toLowerCase().endsWith('.opennotes') && name.length > '.opennotes'.length;
 }
 
 export function isNotebookFileUrl(uri: string): boolean {
@@ -34,7 +51,10 @@ export function parseDriveManifest(raw: string): DriveManifest {
   const value = JSON.parse(raw);
   if (!value || value.version !== 1 || typeof value.revision !== 'string' || !ID.test(value.revision) ||
       typeof value.hasPdf !== 'boolean' || typeof value.hasBody !== 'boolean' ||
-      (value.cover !== undefined && (typeof value.cover !== 'string' || !ASSET.test(value.cover)))) {
+      (value.cover !== undefined && (typeof value.cover !== 'string' || !ASSET.test(value.cover))) ||
+      (value.voice !== undefined && (!Array.isArray(value.voice) || value.voice.length > MAX_VOICE_CLIPS ||
+        new Set(value.voice).size !== value.voice.length ||
+        value.voice.some((name: unknown) => typeof name !== 'string' || !VOICE.test(name))))) {
     throw new Error('Invalid OpenNotes notebook');
   }
   const normalized = parseCatalog(JSON.stringify({ notes: [value.note], folders: [] }))?.notes[0];
@@ -48,13 +68,29 @@ export function parseDriveManifest(raw: string): DriveManifest {
     hasBody: value.hasBody,
     hasPdf: value.hasPdf,
     cover: value.cover,
+    ...(value.voice?.length ? { voice: [...value.voice] } : {}),
   };
+}
+
+/** "<digits>.m4a" as recorded in the app <-> "voice-<digits>.m4a" inside a package. */
+export function voicePackageName(clip: string): string {
+  const name = `voice-${clip}`;
+  if (!VOICE.test(name)) throw new Error('Invalid voice recording');
+  return name;
+}
+
+export function voiceClipName(packaged: string): string {
+  if (!VOICE.test(packaged)) throw new Error('Invalid voice recording');
+  return packaged.slice('voice-'.length);
 }
 
 export function validateAssetName(name: string): string {
   if (!ASSET.test(name)) throw new Error('Invalid notebook asset');
   return name;
 }
+
+/** Ink of a page without strokes, as the canvas saves it. */
+export const EMPTY_PAGE_INK = '{"pages":{}}';
 
 export function mapNotebookAssets(
   value: SerializedNotebookData,
@@ -72,6 +108,8 @@ export function mapNotebookAssets(
       const { previewUri: _, ...withoutPreview } = page;
       return {
         ...withoutPreview,
+        // An empty string means no ink; the native document codec only accepts the JSON form.
+        ...(page.data === '' ? { data: EMPTY_PAGE_INK } : {}),
         insertedElements: page.insertedElements?.map(element => ({
           ...element,
           sourceUri: typeof element.sourceUri === 'string' && element.sourceUri ? map(element.sourceUri) : undefined,

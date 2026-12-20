@@ -1,0 +1,29 @@
+# From the library: imports the pushed library export (.zip) and checks that
+# its folder appears.
+appId: com.builderpro.opennotes
+---
+- tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: import-library
+    direction: DOWN
+- tapOn:
+    id: import-library
+- runFlow:
+    when:
+      notVisible: opennotes-library.zip
+    commands:
+      - tapOn: Show roots
+      - tapOn: Downloads
+- tapOn: opennotes-library.zip
+- extendedWaitUntil:
+    visible: Import finished
+    timeout: 120000
+- assertVisible: 1 note was imported.
+- takeScreenshot: ${OUT}/import-library-done
+- tapOn: OK
+- tapOn:
+    id: settings-done
+- extendedWaitUntil:
+    visible: Smoke folder
+    timeout: 30000

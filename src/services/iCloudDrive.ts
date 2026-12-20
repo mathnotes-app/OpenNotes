@@ -10,7 +10,8 @@ import { getNote, noteIO } from './notesRepo';
 import {
   canReplaceNotebookPdf, installStagedNotebook, newStage, readDriveManifest, stageLocalNotebook,
 } from './iCloudNotebookFiles';
-import { packageName, type DriveManifest } from './iCloudNotebookFormat';
+import { signalLibraryChanged } from './portable/mirrorSignals';
+import { isSyncedNotebookName, packageName, type DriveManifest } from './iCloudNotebookFormat';
 
 type ReadResult =
   | { state: 'pending' }
@@ -55,9 +56,14 @@ export function isDriveEnabled(): Promise<boolean> {
 
 export async function setDriveEnabled(enabled: boolean): Promise<void> {
   generation++;
-  if (!enabled) return AsyncStorage.removeItem(ENABLED);
-  if (!drive) throw new Error(t.drive.unavailable);
-  await AsyncStorage.setItem(ENABLED, await drive.getAccount());
+  if (enabled) {
+    if (!drive) throw new Error(t.drive.unavailable);
+    await AsyncStorage.setItem(ENABLED, await drive.getAccount());
+  } else {
+    await AsyncStorage.removeItem(ENABLED);
+  }
+  // The iCloud PDF mirror only runs while Drive sync is on.
+  signalLibraryChanged();
 }
 
 async function readSession(account: string): Promise<DriveSession> {
@@ -227,7 +233,7 @@ export function syncDriveLibrary(canApply: () => boolean): Promise<'off' | 'comp
       if (!enabled || !mayWrite()) return 'off';
       if (await drive.getAccount() !== enabled) return 'unavailable';
       const session = await readSession(enabled);
-      const names = new Set(await drive.listNotebooks(enabled));
+      const names = new Set((await drive.listNotebooks(enabled)).filter(isSyncedNotebookName));
       let pending = false;
       for (const name of names) {
         if (!mayWrite()) break;
@@ -262,7 +268,7 @@ export function addNoteToDrive(id: string): Promise<void> {
     const session = await readSession(account);
     let link = session.state.links.find(item => item.noteId === id);
     if (link?.version) {
-      const names = await drive.listNotebooks(account);
+      const names = (await drive.listNotebooks(account)).filter(isSyncedNotebookName);
       if (!names.includes(link.name)) throw new Error(t.drive.pending);
       await AsyncStorage.setItem(ENABLED, account);
       return;

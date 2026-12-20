@@ -14,6 +14,7 @@ import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBody
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
 import { createPageThumbnail, THUMBNAIL_VERSION } from './thumbnailService';
+import { signalNoteSaved } from './portable/mirrorSignals';
 
 /** Serialize cloud application with editor body saves and reads. */
 export const noteIO = createPromiseQueue();
@@ -167,6 +168,7 @@ async function saveNoteBodyLocked(
   const meta = await updateMetadata(id, {
     thumbnailVersion: undefined,
   });
+  signalNoteSaved(id);
   return { ok: true, metadata: meta };
 }
 
@@ -194,7 +196,8 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
   return updateMetadata(id, { lineSpacing, thumbnailVersion: undefined });
 }
 
-async function deleteNoteFiles(id: string): Promise<void> {
+/** Removes every file stored for a note. Callers serialize through noteIO. */
+export async function deleteNoteFiles(id: string): Promise<void> {
   await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id)]);
 }
 

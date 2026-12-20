@@ -148,7 +148,8 @@ async function renderNativePagesInChunks(options: {
     const chunkPageIndexes = pageIndexes.slice(start, start + batchSize);
     const chunkPages = chunkPageIndexes.map((pageIndex) => data.pages[pageIndex]);
     const inkPayloads = await projectDocumentPages(
-      data.pages.map(page => page.data ?? '{"pages":{}}'),
+      // `||`: an empty string is no ink too, and the native codec rejects it.
+      data.pages.map(page => page.data || '{"pages":{}}'),
       exportHeight,
       chunkPageIndexes,
     );
@@ -256,13 +257,25 @@ async function deleteFiles(uris: string[]): Promise<void> {
   );
 }
 
+/**
+ * Shares under "<filename>.pdf" so the saved file is named after the note,
+ * not after the temporary export. Android names the shared file from its path.
+ */
 async function sharePdf(uri: string, filename: string): Promise<void> {
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, {
+  // Without a share target (tests, restricted devices) the file stays with the caller.
+  if (!(await Sharing.isAvailableAsync())) return;
+  const directory = `${FileSystem.cacheDirectory ?? ''}share-${Date.now()}/`;
+  const named = `${directory}${filename || 'Notebook'}.pdf`;
+  await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+  try {
+    await FileSystem.copyAsync({ from: uri, to: named });
+    await Sharing.shareAsync(named, {
       mimeType: 'application/pdf',
-      dialogTitle: filename,
+      dialogTitle: `${filename}.pdf`,
       UTI: 'com.adobe.pdf',
     });
+  } finally {
+    await deleteFiles([directory]);
   }
 }
 
@@ -302,101 +315,137 @@ async function exportBook(
   }
 }
 
+type RenderTemps = { passUris: string[]; mergedUri: string | null };
+
+/** Writes the PDF and returns its temporary file. Shared by export and the PDF mirror. */
+async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<string> {
+  const { data, pdfBackgroundUri, backgroundType, progress } = options;
+  if (!data.pages || data.pages.length === 0) throw new Error('Empty notebook');
+  const selected = options.pageIndexes ?? data.pages.map((_, i) => i);
+  if (!selected.length || selected.some(i => !Number.isInteger(i) || i < 0 || i >= data.pages.length)) {
+    throw new Error('Invalid page selection');
+  }
+  const { passUris } = temps;
+  progress?.update({ label: 'Preparing notebook pages' });
+  const pixelRatio = PixelRatio.get();
+  const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
+  if (supportsVectorPdfExport()) {
+    const book = PDFUtilsModule?.exportBookPages;
+    if (book && pdfBackgroundUri && selected.length === data.pages.length &&
+        selected.every((index, i) => index === i && data.pages[i].pdfPageNumber === i + 1 &&
+          pageBackgroundType(backgroundType, data.pages[i].pageType, i + 1) === 'pdf')) {
+      temps.mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book, progress);
+    }
+    if (!temps.mergedUri) {
+      if (pdfBackgroundUri) progress?.update({ label: 'Preparing existing PDF annotations' });
+      const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
+      temps.mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected, undefined, progress);
+    }
+    return temps.mergedUri;
+  }
+
+  const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
+  const exportWidth = Math.round(NOTE_PAGE_WIDTH * nativeScale);
+  const exportHeight = Math.round(NOTE_PAGE_HEIGHT * nativeScale);
+  const pageCount = selected.length;
+  const indexedAssets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
+  const layerBoundaries = new Map(indexedAssets.flatMap((page, index) =>
+    (page.insertedElements?.length || page.textBoxes?.length)
+      ? [[index, overlayLayerBoundaries(page.insertedElements, page.textBoxes)] as const] : []));
+
+  for (let start = 0; start < pageCount; start += PRINT_PASS_PAGES) {
+    progress?.update({ label: 'Rendering pages', done: start, total: pageCount });
+    const pageIndexes = selected.slice(start, start + PRINT_PASS_PAGES);
+    const rasterUris = await collectExportImages({
+      data,
+      pageIndexes,
+      exportWidth,
+      exportHeight,
+      pdfBackgroundUri: renderPdfUri,
+      backgroundType,
+      layerBoundaries,
+    });
+    if (rasterUris.length !== pageIndexes.length) {
+      throw new Error(`Export rendered ${start + rasterUris.length} of ${pageCount} pages`);
+    }
+
+    const printablePages = await preparePrintablePages(
+      indexedAssets,
+      rasterUris,
+      pageIndexes,
+    );
+    const printed = await Print.printToFileAsync({
+      html: buildPdfHtml(printablePages),
+      width: PDF_PAGE_WIDTH,
+      height: PDF_PAGE_HEIGHT,
+      base64: false,
+    });
+    passUris.push(printed.uri);
+  }
+
+  progress?.update({ label: 'Combining PDF pages' });
+  const pdfUri = await mergePrintedPasses(passUris);
+  if (pdfUri !== passUris[0]) temps.mergedUri = pdfUri;
+  await deleteFiles(passUris.filter((uri) => uri !== pdfUri));
+  temps.passUris = passUris.filter((uri) => uri === pdfUri);
+  return pdfUri;
+}
+
+/**
+ * Renders the notebook to a temporary PDF without sharing it. The caller owns
+ * the returned file and deletes it. Throws on failure after removing partial files.
+ */
+export async function renderNotebookPdf(options: Omit<ExportOptions, 'filename'>): Promise<string> {
+  const temps: RenderTemps = { passUris: [], mergedUri: null };
+  try {
+    return await renderPdf({ ...options, filename: '' }, temps);
+  } catch (error) {
+    await deleteFiles(temps.mergedUri ? [...temps.passUris, temps.mergedUri] : temps.passUris);
+    throw error;
+  }
+}
+
 export async function exportNotebookAsPdf(
   options: ExportOptions,
 ): Promise<{ ok: boolean; uri?: string; error?: string }> {
-  const { data, pdfBackgroundUri, backgroundType, filename, progress } = options;
-  if (!data.pages || data.pages.length === 0) {
-    return { ok: false, error: 'Empty notebook' };
-  }
-
-  const selected = options.pageIndexes ?? data.pages.map((_, i) => i);
-  if (!selected.length || selected.some(i => !Number.isInteger(i) || i < 0 || i >= data.pages.length)) {
-    return { ok: false, error: 'Invalid page selection' };
-  }
-  const passUris: string[] = [];
-  let mergedUri: string | null = null;
+  const { filename, progress } = options;
+  const temps: RenderTemps = { passUris: [], mergedUri: null };
+  foregroundExports++;
   try {
-    progress?.update({ label: 'Preparing notebook pages' });
-    const pixelRatio = PixelRatio.get();
-    const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
-    if (supportsVectorPdfExport()) {
-      const book = PDFUtilsModule?.exportBookPages;
-      if (book && pdfBackgroundUri && selected.length === data.pages.length &&
-          selected.every((index, i) => index === i && data.pages[i].pdfPageNumber === i + 1 &&
-            pageBackgroundType(backgroundType, data.pages[i].pageType, i + 1) === 'pdf')) {
-        mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book, progress);
-      }
-      if (!mergedUri) {
-        if (pdfBackgroundUri) progress?.update({ label: 'Preparing existing PDF annotations' });
-        const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
-        mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected, undefined, progress);
-      }
-      progress?.update({ label: 'Opening the share sheet', sharing: true });
-      if (Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
-        await PDFUtilsModule.shareNotebookPdf(mergedUri, filename);
-      } else {
-        await sharePdf(mergedUri, filename);
-      }
-      return { ok: true, uri: mergedUri };
-    }
-
-    const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
-    const exportWidth = Math.round(NOTE_PAGE_WIDTH * nativeScale);
-    const exportHeight = Math.round(NOTE_PAGE_HEIGHT * nativeScale);
-    const pageCount = selected.length;
-    const indexedAssets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
-    const layerBoundaries = new Map(indexedAssets.flatMap((page, index) =>
-      (page.insertedElements?.length || page.textBoxes?.length)
-        ? [[index, overlayLayerBoundaries(page.insertedElements, page.textBoxes)] as const] : []));
-
-    for (let start = 0; start < pageCount; start += PRINT_PASS_PAGES) {
-      progress?.update({ label: 'Rendering pages', done: start, total: pageCount });
-      const pageIndexes = selected.slice(start, start + PRINT_PASS_PAGES);
-      const rasterUris = await collectExportImages({
-        data,
-        pageIndexes,
-        exportWidth,
-        exportHeight,
-        pdfBackgroundUri: renderPdfUri,
-        backgroundType,
-        layerBoundaries,
-      });
-      if (rasterUris.length !== pageIndexes.length) {
-        return {
-          ok: false,
-          error: `Export rendered ${start + rasterUris.length} of ${pageCount} pages`,
-        };
-      }
-
-      const printablePages = await preparePrintablePages(
-        indexedAssets,
-        rasterUris,
-        pageIndexes,
-      );
-      const printed = await Print.printToFileAsync({
-        html: buildPdfHtml(printablePages),
-        width: PDF_PAGE_WIDTH,
-        height: PDF_PAGE_HEIGHT,
-        base64: false,
-      });
-      passUris.push(printed.uri);
-    }
-
-    progress?.update({ label: 'Combining PDF pages' });
-    const pdfUri = await mergePrintedPasses(passUris);
-    if (pdfUri !== passUris[0]) mergedUri = pdfUri;
-    await deleteFiles(passUris.filter((uri) => uri !== pdfUri));
-
+    const uri = await renderPdf(options, temps);
     progress?.update({ label: 'Opening the share sheet', sharing: true });
-    await sharePdf(pdfUri, filename);
-    return { ok: true, uri: pdfUri };
+    if (supportsVectorPdfExport() && Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
+      await PDFUtilsModule.shareNotebookPdf(uri, filename);
+    } else {
+      await sharePdf(uri, filename);
+    }
+    return { ok: true, uri };
   } catch (error) {
-    await deleteFiles(mergedUri ? [...passUris, mergedUri] : passUris);
+    await deleteFiles(temps.mergedUri ? [...temps.passUris, temps.mergedUri] : temps.passUris);
     if (__DEV__) console.warn('[exportService] export failed', error);
     return {
       ok: false,
       error: error instanceof Error ? error.message : String(error),
     };
+  } finally {
+    foregroundExports--;
   }
+}
+
+let foregroundExports = 0;
+
+/** True while the user waits on an export; background PDF work holds off. */
+export function isForegroundExportActive(): boolean {
+  return foregroundExports > 0;
+}
+
+/** Marks a long foreground job (library export or import). Call the result once when it ends. */
+export function holdBackgroundPdfWork(): () => void {
+  foregroundExports++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    foregroundExports--;
+  };
 }

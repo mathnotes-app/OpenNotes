@@ -10,10 +10,18 @@ export function SettingsSection({ title, children, testID }: { title: string; ch
   return <View style={styles.section} testID={testID}>
     <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
-      {React.Children.toArray(children).map((row, index) => <View key={index}
-        style={index > 0 && { borderTopColor: theme.colors.divider, borderTopWidth: StyleSheet.hairlineWidth }}>{row}</View>)}
+      <RowGroup>{children}</RowGroup>
     </View>
   </View>;
+}
+
+/** Rows separated by dividers. Components that render several rows wrap them in this. */
+export function RowGroup({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
+  return <>
+    {React.Children.toArray(children).map((row, index) => <View key={index}
+      style={index > 0 && { borderTopColor: theme.colors.divider, borderTopWidth: StyleSheet.hairlineWidth }}>{row}</View>)}
+  </>;
 }
 
 /** A row's label and optional detail line, for custom rows that match the built-in ones. */
@@ -68,7 +76,7 @@ export function LinkRow({ label, detail, onPress, testID, icon = 'open-outline' 
   icon?: React.ComponentProps<typeof Ionicons>['name'];
 }) {
   const theme = useTheme();
-  return <Pressable accessibilityRole="link" accessibilityLabel={label} testID={testID} onPress={onPress}
+  return <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityHint={detail} testID={testID} onPress={onPress}
     style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.colors.surfaceMuted }]}>
     <RowCopy label={label} detail={detail} />
     <Ionicons name={icon} size={18} color={theme.colors.accent} />

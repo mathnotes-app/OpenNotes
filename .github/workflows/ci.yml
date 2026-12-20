@@ -30,3 +30,8 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      # The library export's zip writer and reader, against unzip, Python's
+      # zipfile, ZIP64, zip bombs and corrupt archives.
+      - name: Native zip archive smoke test
+        run: npm run test:zip-native

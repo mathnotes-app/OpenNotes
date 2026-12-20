@@ -39,11 +39,14 @@ function device(label, remote, notes = []) {
   let counter = 0;
   let account = 'my-account';
   let loseAcknowledgment = false;
+  const extraListing = [];
+  const reads = [];
   const newId = () => label + '-' + ++counter;
   const native = {
     getAccount: async () => account,
-    listNotebooks: async () => [...remote.keys()],
+    listNotebooks: async () => [...remote.keys(), ...extraListing],
     readNotebook: async (name, _account, revision, stageId) => {
+      reads.push(name);
       const file = remote.get(name);
       if (!file || file.pending) return { state: 'pending' };
       const current = file.revision !== revision;
@@ -105,6 +108,7 @@ function device(label, remote, notes = []) {
     };
     if (name === './iCloudNotebookFiles') return files;
     if (name === './iCloudNotebookFormat') return format;
+    if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
     throw Error('Unexpected import: ' + name);
   } });
   return {
@@ -115,6 +119,8 @@ function device(label, remote, notes = []) {
     deleteLocally: () => { catalog.notes = []; },
     changeAccount: next => { account = next; },
     loseAcknowledgment: next => { loseAcknowledgment = next; },
+    listAlso: (...names) => extraListing.push(...names),
+    reads,
   };
 }
 
@@ -191,6 +197,10 @@ test('deleting a local copy keeps its Files document and avoids importing it aga
 test('the portable format handles legacy blank pages and rejects paths from a Files document', () => {
   const body = { version: '1.0', pages: [{ id: 'page-1', title: 'Page 1', rotation: 0, previewUri: 'file:///old.png' }] };
   assert.equal(format.mapNotebookAssets(body, () => assert.fail('no attachments')).pages[0].previewUri, undefined);
+  // Empty ink as an empty string becomes the JSON form the native export codec accepts.
+  const emptyInk = { version: '1.0', pages: [{ id: 'p1', data: '' }, { id: 'p2', data: '{"pages":{"0":"AAAA"}}' }, { id: 'p3' }] };
+  assert.deepEqual(format.mapNotebookAssets(emptyInk, () => '').pages.map(page => page.data),
+    [format.EMPTY_PAGE_INK, '{"pages":{"0":"AAAA"}}', undefined]);
   assert.equal(format.isNotebookFileUrl('file:///OpenNotes/Design%20drawings.opennotes/'), true);
   assert.equal(format.isNotebookFileUrl('https://example.invalid/a.opennotes'), false);
   assert.throws(() => format.validateAssetName('../../private.jpg'));
@@ -211,6 +221,7 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     deleteAsync: uri => fs.rm(fileURLToPath(uri), { recursive: true, force: true }),
     writeAsStringAsync: (uri, contents) => fs.writeFile(fileURLToPath(uri), contents),
     readAsStringAsync: uri => fs.readFile(fileURLToPath(uri), 'utf8'),
+    readDirectoryAsync: uri => fs.readdir(fileURLToPath(uri)),
     getInfoAsync: async (uri, options) => {
       try {
         const stat = await fs.stat(fileURLToPath(uri));
@@ -253,8 +264,11 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
       writeBody: async (id, body) => { bodies.set(id, body); return true; },
     };
     if (name === './iCloudNotebookFormat') return format;
+    if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
+    if (name === '../notebookTools/voiceStorage') return { voiceDirectory: scope => root + 'voice-notes/v1-' + encodeURIComponent(scope) + '/' };
     throw Error('Unexpected import: ' + name);
   } });
+  const voiceBytes = Buffer.from('fake m4a audio');
   try {
     await FS.makeDirectoryAsync(root + 'pdfs/', { intermediates: true });
     await FS.makeDirectoryAsync(images, { intermediates: true });
@@ -273,7 +287,36 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     assert.equal(received.customCoverUri, second.customCoverUri);
     assert.equal(bodies.get(received.id).pages[0].data, ink);
     assert.equal(bodies.get(received.id).pages[0].insertedElements[0].sourceUri, received.customCoverUri);
+    assert.equal(manifest.voice, undefined, 'iCloud Drive packages stay readable by earlier releases');
+
+    await FS.makeDirectoryAsync(root + 'voice-notes/v1-' + note.id + '/', { intermediates: true });
+    await fs.writeFile(fileURLToPath(root + 'voice-notes/v1-' + note.id + '/1734000000000.m4a'), voiceBytes);
+    await fs.writeFile(fileURLToPath(root + 'voice-notes/v1-' + note.id + '/notes.txt'), 'not a clip');
+    const exported = exports.newStage();
+    const withVoice = await exports.stageLocalNotebook(exported.uri, { ...note, pdfUri: pdf(note.id) }, note.id, { includeVoice: true });
+    assert.equal(JSON.stringify(withVoice.voice), '["voice-1734000000000.m4a"]');
+    const parsed = await exports.readDriveManifest(exported.uri);
+    assert.deepEqual(parsed.voice, ['voice-1734000000000.m4a']);
+    await exports.installStagedNotebook(exported.uri, parsed, 'restored');
+    assert.deepEqual(await fs.readFile(fileURLToPath(root + 'voice-notes/v1-restored/1734000000000.m4a')), voiceBytes);
+    assert.throws(() => format.parseDriveManifest(JSON.stringify({ ...parsed, voice: ['../x.m4a'] })), /Invalid/);
+    assert.throws(() => format.parseDriveManifest(JSON.stringify({ ...parsed, voice: ['voice-1.m4a', 'voice-1.m4a'] })), /Invalid/);
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
+});
+
+test('sync ignores the PDF mirror folder and anything that is not a top-level package', async () => {
+  const cloud = new Map();
+  const ipad = device('ipad', cloud, [note]);
+  await ipad.addNoteToDrive(note.id);
+  ipad.listAlso('PDFs', 'PDFs/School/Lecture.pdf', 'PDFs/Old.opennotes', 'Design drawings.pdf', '.hidden.opennotes', '.opennotes');
+  assert.equal(await ipad.sync(), 'complete');
+  assert.deepEqual(ipad.reads, [...cloud.keys()]);
+  assert.equal(ipad.notes().length, 1, 'no PDF became a note or a conflict copy');
+  assert.equal(format.DRIVE_PDF_FOLDER, 'PDFs');
+  for (const name of ['PDFs', 'PDFs/a.opennotes', 'a.pdf', '.a.opennotes', '.opennotes', 'a\\b.opennotes']) {
+    assert.equal(format.isSyncedNotebookName(name), false, name);
+  }
+  assert.equal(format.isSyncedNotebookName('Lecture — note-1-abc.opennotes'), true);
 });

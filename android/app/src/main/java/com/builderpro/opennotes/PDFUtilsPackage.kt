@@ -8,16 +8,17 @@ import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
 
-@ReactModuleList(nativeModules = [PDFUtilsModule::class, InputDevicesModule::class])
+@ReactModuleList(nativeModules = [PDFUtilsModule::class, InputDevicesModule::class, PortableFilesModule::class])
 class PDFUtilsPackage : TurboReactPackage() {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return listOf(PDFUtilsModule(reactContext), InputDevicesModule(reactContext))
+        return listOf(PDFUtilsModule(reactContext), InputDevicesModule(reactContext), PortableFilesModule(reactContext))
     }
 
     override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
         return when (name) {
             PDFUtilsModule.NAME -> PDFUtilsModule(reactContext)
             InputDevicesModule.NAME -> InputDevicesModule(reactContext)
+            PortableFilesModule.NAME -> PortableFilesModule(reactContext)
             else -> null
         }
     }
@@ -37,6 +38,15 @@ class PDFUtilsPackage : TurboReactPackage() {
                 InputDevicesModule.NAME to ReactModuleInfo(
                     InputDevicesModule.NAME,
                     InputDevicesModule::class.java.name,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false
+                ),
+                PortableFilesModule.NAME to ReactModuleInfo(
+                    PortableFilesModule.NAME,
+                    PortableFilesModule::class.java.name,
                     false,
                     false,
                     false,

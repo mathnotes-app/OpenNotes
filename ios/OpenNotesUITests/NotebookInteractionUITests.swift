@@ -23,7 +23,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
   func testAnnotatedTextbookExport() {
     let app = openMarkedPDF("note-audit-textbook")
     let start = ProcessInfo.processInfo.systemUptime
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     XCTAssertTrue(element(app, "pdf-export-progress").waitForExistence(timeout: 6))
     attach(app, "Textbook progress")
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
@@ -35,7 +35,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
   func testAnnotatedPlanExport() {
     let app = openMarkedPDF()
     let start = ProcessInfo.processInfo.systemUptime
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
     print("Marked PDF to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
     XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
@@ -641,7 +641,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
       rect: CGRect(x: x - 8, y: reopenedY + 25, width: 16, height: 40)), 20,
       "Saved crossing stroke must survive full application relaunch")
     attach(app, "Cross-page stroke after undo, redo, save and relaunch")
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     assertPDFShareSheet(app)
     attach(app, "Cross-page PDF export share sheet")
   }
@@ -727,7 +727,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertGreaterThan(contrastingInkPixels(reopened, rect: reopenedOld.offsetBy(dx: 25, dy: 0), eitherDirection: true) - newBaseline, 100,
       "Newer ink must remain above the image")
     attach(app, "Ink above an image after reload")
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     assertPDFShareSheet(app)
   }
 
@@ -841,7 +841,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(asset.frame.height, savedHeight, accuracy: 3)
     XCTAssertEqual(asset.frame.minY - element(app, "ink-page-boundary-1").frame.midY, savedTop, accuracy: 3)
     attach(app, "Rotated crop restored after restart")
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     assertPDFShareSheet(app)
   }
 
@@ -983,7 +983,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(asset.frame.height, savedHeight, accuracy: 3)
     XCTAssertEqual(asset.frame.minY - restoredBoundary.frame.midY, savedTop, accuracy: 3)
     attach(app, "Crossing asset survives full restart")
-    tap(app, "Export")
+    tap(app, "editor-export-pdf")
     assertPDFShareSheet(app)
     attach(app, "Crossing asset PDF export")
   }

@@ -11,17 +11,39 @@ import { ru } from './locales/ru';
 import { zhHans } from './locales/zhHans';
 import { zhHant } from './locales/zhHant';
 
-const BY_LANGUAGE: Record<string, Strings> = {
-  en,
-  de,
-  fr,
-  es,
-  it,
-  pt,
-  ja,
-  ko,
-  nl,
-  ru,
+import { portable as portableEn, type PortableStrings } from './portable/en';
+import { portable as portableDe } from './portable/de';
+import { portable as portableFr } from './portable/fr';
+import { portable as portableEs } from './portable/es';
+import { portable as portableIt } from './portable/it';
+import { portable as portablePt } from './portable/pt';
+import { portable as portableJa } from './portable/ja';
+import { portable as portableKo } from './portable/ko';
+import { portable as portableNl } from './portable/nl';
+import { portable as portableRu } from './portable/ru';
+import { portable as portableZhHans } from './portable/zhHans';
+import { portable as portableZhHant } from './portable/zhHant';
+
+type Language = 'en' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'ja' | 'ko' | 'nl' | 'ru' | 'zhHans' | 'zhHant';
+
+/** Each language's catalogs. File export and import strings live in ./portable. */
+const CATALOGS: Record<Language, { strings: Strings; portable: PortableStrings }> = {
+  en: { strings: en, portable: portableEn },
+  de: { strings: de, portable: portableDe },
+  fr: { strings: fr, portable: portableFr },
+  es: { strings: es, portable: portableEs },
+  it: { strings: it, portable: portableIt },
+  pt: { strings: pt, portable: portablePt },
+  ja: { strings: ja, portable: portableJa },
+  ko: { strings: ko, portable: portableKo },
+  nl: { strings: nl, portable: portableNl },
+  ru: { strings: ru, portable: portableRu },
+  zhHans: { strings: zhHans, portable: portableZhHans },
+  zhHant: { strings: zhHant, portable: portableZhHant },
+};
+
+const BY_LANGUAGE: Record<string, Language> = {
+  en: 'en', de: 'de', fr: 'fr', es: 'es', it: 'it', pt: 'pt', ja: 'ja', ko: 'ko', nl: 'nl', ru: 'ru',
 };
 
 const TRADITIONAL_REGIONS = new Set(['TW', 'HK', 'MO']);
@@ -39,7 +61,7 @@ interface DeviceLocale {
   regionCode: string | null;
 }
 
-function resolveStrings(): Strings {
+function resolveLanguage(): Language {
   let locales: DeviceLocale[];
   try {
     // Required lazily inside try: importing expo-localization throws at load
@@ -50,7 +72,7 @@ function resolveStrings(): Strings {
     };
     locales = getLocales();
   } catch {
-    return en;
+    return 'en';
   }
   for (const locale of locales) {
     const lang = locale.languageCode;
@@ -63,16 +85,18 @@ function resolveStrings(): Strings {
       const traditional = locale.languageScriptCode
         ? locale.languageScriptCode === 'Hant'
         : TRADITIONAL_REGIONS.has(locale.languageRegionCode ?? locale.regionCode ?? '');
-      return traditional ? zhHant : zhHans;
+      return traditional ? 'zhHant' : 'zhHans';
     }
     const match = BY_LANGUAGE[lang];
     if (match) return match;
   }
-  return en;
+  return 'en';
 }
 
+const catalog = CATALOGS[resolveLanguage()];
+
 /** The active string catalog. Import `t` and read `t.section.key`. */
-export const t = { ...resolveStrings(), drive: {
+export const t = { ...catalog.strings, portable: catalog.portable, drive: {
   title: 'iCloud Drive',
   details: 'To create the OpenNotes folder in Files, open a notebook’s ••• menu and choose Add to iCloud Drive.',
   enabled: 'Use ••• → Add to iCloud Drive on each notebook. Changes sync when you return to the library.',

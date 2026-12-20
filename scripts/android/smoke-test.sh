@@ -3,7 +3,9 @@
 #   usage: smoke-test.sh <apk> <touchscreen|stylus> <output-dir>
 # Launches the app, creates a notebook, draws (finger, or stylus in
 # stylus-only mode), relaunches and proves the ink persisted, exports a PDF
-# to the sharesheet, and imports a PDF through the system document picker.
+# to the sharesheet, imports a PDF through the system document picker, turns
+# on Auto-save PDFs with a folder picked in the SAF tree picker, imports a
+# library .zip, and exports all notes as a .zip.
 set -euo pipefail
 
 APK=$1
@@ -62,6 +64,10 @@ adb logcat -c
 adb install -r -g "$APK"
 python3 "$ROOT/scripts/android/make-fixture-pdf.py" "$OUT/opennotes-smoke.pdf"
 adb push "$OUT/opennotes-smoke.pdf" /sdcard/Download/opennotes-smoke.pdf
+python3 "$ROOT/scripts/ci/make-library-fixture.py" "$OUT/opennotes-library.zip"
+adb push "$OUT/opennotes-library.zip" /sdcard/Download/opennotes-library.zip
+# The folder Auto-save PDFs is pointed at through the system folder picker.
+adb shell mkdir -p /sdcard/Documents/OpenNotesPDFs
 adb shell content call --method scan_volume --uri content://media --arg external_primary > /dev/null
 
 # 1. Launch and create a notebook.
@@ -104,5 +110,34 @@ flow back-to-library
 sleep 2
 shot store-1-library
 cp "$OUT/drawn.png" "$OUT/store-3-notebook.png"
+
+# Waits until <path> exists on the device, up to <seconds>.
+wait_for_file() {
+  local path=$1 seconds=$2
+  for _ in $(seq 1 "$seconds"); do
+    adb shell "test -f \"$path\"" && return 0
+    sleep 1
+  done
+  adb shell ls -lR /sdcard/Documents/OpenNotesPDFs > "$OUT/autosave-listing.txt" 2>&1 || true
+  return 1
+}
+
+# 7. Auto-save PDFs to a folder chosen in the SAF picker: every note lands there.
+flow autosave-pdfs
+wait_for_file "/sdcard/Documents/OpenNotesPDFs/Android smoke.pdf" 120 || fail "auto-save did not write Android smoke.pdf"
+wait_for_file "/sdcard/Documents/OpenNotesPDFs/opennotes-smoke.pdf" 120 || fail "auto-save did not write opennotes-smoke.pdf"
+
+# 8. Import a library export (.zip); its folder appears in the library, and
+# auto-save mirrors the imported note into the same folder on disk.
+flow import-library
+wait_for_file "/sdcard/Documents/OpenNotesPDFs/Smoke folder/Imported from zip.pdf" 180 \
+  || fail "auto-save did not mirror the imported note into its folder"
+adb shell ls -lR /sdcard/Documents/OpenNotesPDFs > "$OUT/autosave-listing.txt"
+for pdf in "Android smoke.pdf" "opennotes-smoke.pdf" "Smoke folder/Imported from zip.pdf"; do
+  adb shell "head -c 5 \"/sdcard/Documents/OpenNotesPDFs/$pdf\"" | grep -q '%PDF-' || fail "$pdf is not a PDF"
+done
+
+# 9. Export all notes (.zip) to the sharesheet.
+flow export-library
 
 echo "Android smoke test passed ($INPUT input)."

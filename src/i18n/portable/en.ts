@@ -1,0 +1,66 @@
+// Strings for saving PDFs, exporting and importing notes. Every other locale
+// in this folder is typed as PortableStrings, so no key can go missing.
+export const portable = {
+  section: 'Files & export',
+  autoSave: 'Auto-save PDFs',
+  autoSaveDetail: 'Keep an up-to-date PDF of every note in a folder you choose, organized like your library.',
+  chooseFolder: 'Choose folder',
+  chooseFolderAgain: 'Choose folder again',
+  savingTo: (folder: string) => `Saving to “${folder}”`,
+  saveNow: 'Save PDFs now',
+  saving: 'Saving PDFs…',
+  waiting: (count: number) => (count === 1 ? '1 PDF waiting to be saved' : `${count} PDFs waiting to be saved`),
+  lastSaved: (time: string) => `Up to date as of ${time}`,
+  notSavedYet: 'No PDFs saved yet',
+  offDetail: 'PDFs already saved stay in the folder.',
+  errorPermission: 'OpenNotes can no longer save to this folder. Choose it again to continue.',
+  errorMissing: 'The folder can’t be found. It may have been moved or deleted. Choose a folder to continue.',
+  errorFull: 'There isn’t enough space to save PDFs. Free up space, then tap Save PDFs now.',
+  errorUnavailable: 'The folder isn’t available right now. OpenNotes will try again.',
+  errorIo: 'Some PDFs couldn’t be saved. OpenNotes will try again.',
+  failedNotes: (titles: string) => `Couldn’t create a PDF for: ${titles}`,
+  keptEdited: (count: number) => (count === 1
+    ? '1 PDF was changed outside OpenNotes, so it was kept and the update was saved beside it.'
+    : `${count} PDFs were changed outside OpenNotes, so they were kept and the updates were saved beside them.`),
+  andMore: (count: number) => `and ${count} more`,
+  icloudToggle: 'Also save PDFs to iCloud Drive',
+  icloudDetail: 'A PDF of every note in Files › iCloud Drive › OpenNotes › PDFs. These are copies for reading; they are not imported back.',
+  icloudFolder: (folder: string) => `Saving to Files › iCloud Drive › OpenNotes › ${folder}`,
+  exportAll: 'Export all notes (.zip)',
+  exportAllDetail: 'Every note as a PDF plus a lossless OpenNotes copy (.opennotes), in your folders.',
+  importNotes: 'Import notes (.zip or .opennotes)',
+  importNotesZip: 'Import notes (.zip)',
+  importDetail: 'Restore an OpenNotes export. Notes you already have are not duplicated.',
+  exportTitle: 'Exporting all notes',
+  importTitle: 'Importing notes',
+  preparing: 'Preparing…',
+  finishing: 'Finishing…',
+  sharing: 'Opening the share sheet',
+  progressCount: (done: number, total: number) => `${done} of ${total} notes`,
+  elapsed: (time: string) => `${time} elapsed`,
+  exportDoneTitle: 'Export finished',
+  exportDone: (count: number) => (count === 1 ? '1 note was exported.' : `${count} notes were exported.`),
+  exportNoShare: 'Sharing isn’t available on this device, so the file couldn’t be handed over.',
+  exportSkipped: (titles: string) => `Couldn’t be read and were left out: ${titles}`,
+  exportWithoutPdf: (titles: string) => `Exported without a PDF (the lossless copy is included): ${titles}`,
+  exportEmpty: 'There are no notes to export.',
+  exportFailedTitle: 'Export failed',
+  importDoneTitle: 'Import finished',
+  importDone: (imported: number, unchanged: number) => {
+    const added = imported === 1 ? '1 note was imported.' : `${imported} notes were imported.`;
+    if (!unchanged) return added;
+    return `${added} ${unchanged === 1 ? '1 note was already in your library.' : `${unchanged} notes were already in your library.`}`;
+  },
+  importFailedList: (titles: string) => `Couldn’t be imported: ${titles}`,
+  importFailedTitle: 'Import failed',
+  archiveUnsafe: 'This file contains unsafe paths, so nothing was imported.',
+  archiveTooLarge: 'This file is too large to import.',
+  archiveEmpty: 'This file contains no OpenNotes notes.',
+  archiveMalformed: 'This file is damaged or isn’t an OpenNotes export.',
+  notEnoughSpace: 'There isn’t enough free space on this device.',
+  exportPdf: 'Export PDF (.pdf)',
+  extractPages: 'Extract pages (.pdf)',
+  exportPagesTitle: (count: number) => `Export PDF (.pdf) · Pages 1–${count}`,
+};
+
+export type PortableStrings = typeof portable;

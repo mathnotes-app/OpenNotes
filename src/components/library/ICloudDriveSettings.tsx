@@ -8,8 +8,13 @@ import { driveSupported, isDriveEnabled, setDriveEnabled } from '../../services/
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
-/** `bordered` draws the top divider; Settings sections draw their own. */
-export function ICloudDriveSettings({ visible, bordered = true }: { visible: boolean; bordered?: boolean }) {
+/**
+ * `bordered` draws the top divider; Settings sections draw their own.
+ * `onEnabledChange` reports whether iCloud Drive sync is on once known.
+ */
+export function ICloudDriveSettings({ visible, bordered = true, onEnabledChange }: {
+  visible: boolean; bordered?: boolean; onEnabledChange?: (enabled: boolean) => void;
+}) {
   const theme = useTheme();
   const status = useDriveStatus();
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -21,6 +26,9 @@ export function ICloudDriveSettings({ visible, bordered = true }: { visible: boo
       .catch(() => { if (active) setEnabled(null); });
     return () => { active = false; };
   }, [visible]);
+  useEffect(() => {
+    if (enabled !== null) onEnabledChange?.(enabled);
+  }, [enabled, onEnabledChange]);
   if (!driveSupported) return null;
 
   const toggle = async (next: boolean) => {

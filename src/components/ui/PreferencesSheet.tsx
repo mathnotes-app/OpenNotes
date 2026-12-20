@@ -9,6 +9,7 @@ import { BackupSection } from '../settings/BackupSection';
 import { LibrarySettingsSection } from '../settings/LibrarySettingsSection';
 import { PagesPaperSection, type NoteLineSpacingControl } from '../settings/PagesPaperSection';
 import { PencilSection } from '../settings/PencilSection';
+import { PortabilitySection } from '../settings/PortabilitySection';
 import { WritingSection } from '../settings/WritingSection';
 
 /**
@@ -34,6 +35,7 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing }: {
       <PagesPaperSection noteLineSpacing={noteLineSpacing} />
       <LibrarySettingsSection />
       <BackupSection visible={visible} />
+      <PortabilitySection />
       <AboutSection />
     </ScrollView>
   </Sheet>;
