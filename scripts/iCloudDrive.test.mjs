@@ -39,11 +39,14 @@ function device(label, remote, notes = []) {
   let counter = 0;
   let account = 'my-account';
   let loseAcknowledgment = false;
+  const extraListing = [];
+  const reads = [];
   const newId = () => label + '-' + ++counter;
   const native = {
     getAccount: async () => account,
-    listNotebooks: async () => [...remote.keys()],
+    listNotebooks: async () => [...remote.keys(), ...extraListing],
     readNotebook: async (name, _account, revision, stageId) => {
+      reads.push(name);
       const file = remote.get(name);
       if (!file || file.pending) return { state: 'pending' };
       const current = file.revision !== revision;
@@ -115,6 +118,8 @@ function device(label, remote, notes = []) {
     deleteLocally: () => { catalog.notes = []; },
     changeAccount: next => { account = next; },
     loseAcknowledgment: next => { loseAcknowledgment = next; },
+    listAlso: (...names) => extraListing.push(...names),
+    reads,
   };
 }
 
@@ -211,6 +216,7 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     deleteAsync: uri => fs.rm(fileURLToPath(uri), { recursive: true, force: true }),
     writeAsStringAsync: (uri, contents) => fs.writeFile(fileURLToPath(uri), contents),
     readAsStringAsync: uri => fs.readFile(fileURLToPath(uri), 'utf8'),
+    readDirectoryAsync: uri => fs.readdir(fileURLToPath(uri)),
     getInfoAsync: async (uri, options) => {
       try {
         const stat = await fs.stat(fileURLToPath(uri));
@@ -253,8 +259,10 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
       writeBody: async (id, body) => { bodies.set(id, body); return true; },
     };
     if (name === './iCloudNotebookFormat') return format;
+    if (name === '../notebookTools/voiceStorage') return { voiceDirectory: scope => root + 'voice-notes/v1-' + encodeURIComponent(scope) + '/' };
     throw Error('Unexpected import: ' + name);
   } });
+  const voiceBytes = Buffer.from('fake m4a audio');
   try {
     await FS.makeDirectoryAsync(root + 'pdfs/', { intermediates: true });
     await FS.makeDirectoryAsync(images, { intermediates: true });
@@ -273,7 +281,36 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     assert.equal(received.customCoverUri, second.customCoverUri);
     assert.equal(bodies.get(received.id).pages[0].data, ink);
     assert.equal(bodies.get(received.id).pages[0].insertedElements[0].sourceUri, received.customCoverUri);
+    assert.equal(manifest.voice, undefined, 'iCloud Drive packages stay readable by earlier releases');
+
+    await FS.makeDirectoryAsync(root + 'voice-notes/v1-' + note.id + '/', { intermediates: true });
+    await fs.writeFile(fileURLToPath(root + 'voice-notes/v1-' + note.id + '/1734000000000.m4a'), voiceBytes);
+    await fs.writeFile(fileURLToPath(root + 'voice-notes/v1-' + note.id + '/notes.txt'), 'not a clip');
+    const exported = exports.newStage();
+    const withVoice = await exports.stageLocalNotebook(exported.uri, { ...note, pdfUri: pdf(note.id) }, note.id, { includeVoice: true });
+    assert.equal(JSON.stringify(withVoice.voice), '["voice-1734000000000.m4a"]');
+    const parsed = await exports.readDriveManifest(exported.uri);
+    assert.deepEqual(parsed.voice, ['voice-1734000000000.m4a']);
+    await exports.installStagedNotebook(exported.uri, parsed, 'restored');
+    assert.deepEqual(await fs.readFile(fileURLToPath(root + 'voice-notes/v1-restored/1734000000000.m4a')), voiceBytes);
+    assert.throws(() => format.parseDriveManifest(JSON.stringify({ ...parsed, voice: ['../x.m4a'] })), /Invalid/);
+    assert.throws(() => format.parseDriveManifest(JSON.stringify({ ...parsed, voice: ['voice-1.m4a', 'voice-1.m4a'] })), /Invalid/);
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }
+});
+
+test('sync ignores the PDF mirror folder and anything that is not a top-level package', async () => {
+  const cloud = new Map();
+  const ipad = device('ipad', cloud, [note]);
+  await ipad.addNoteToDrive(note.id);
+  ipad.listAlso('PDFs', 'PDFs/School/Lecture.pdf', 'PDFs/Old.opennotes', 'Design drawings.pdf', '.hidden.opennotes', '.opennotes');
+  assert.equal(await ipad.sync(), 'complete');
+  assert.deepEqual(ipad.reads, [...cloud.keys()]);
+  assert.equal(ipad.notes().length, 1, 'no PDF became a note or a conflict copy');
+  assert.equal(format.DRIVE_PDF_FOLDER, 'PDFs');
+  for (const name of ['PDFs', 'PDFs/a.opennotes', 'a.pdf', '.a.opennotes', '.opennotes', 'a\\b.opennotes']) {
+    assert.equal(format.isSyncedNotebookName(name), false, name);
+  }
+  assert.equal(format.isSyncedNotebookName('Lecture — note-1-abc.opennotes'), true);
 });
