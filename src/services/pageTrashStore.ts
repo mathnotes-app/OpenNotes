@@ -77,6 +77,14 @@ export async function listTrashedPages(): Promise<TrashedPage[]> {
   return sortTrashedPages(entries.filter((entry): entry is TrashedPage => entry !== null));
 }
 
+/** The readable trashed pages of one note, newest first. Damaged files are reported and skipped. */
+export async function listTrashedPagesForNote(noteId: string): Promise<TrashedPage[]> {
+  const directory = noteDirectory(noteId);
+  const names = (await listDirectory(directory)).filter(name => name.endsWith(EXTENSION));
+  const entries = await Promise.all(names.map(name => readEntry(directory + name)));
+  return sortTrashedPages(entries.filter((entry): entry is TrashedPage => entry !== null && entry.noteId === noteId));
+}
+
 export async function deleteTrashedPage(ref: TrashedPageRef): Promise<void> {
   await FileSystem.deleteAsync(entryPath(ref), { idempotent: true });
 }

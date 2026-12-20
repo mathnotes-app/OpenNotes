@@ -119,6 +119,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
   });
   return {
     exportNotebookAsPdf: exports.exportNotebookAsPdf,
+    renderNotebookPdf: exports.renderNotebookPdf,
     printCalls,
     batchCalls,
     projectionCalls,
@@ -626,6 +627,18 @@ test('an A4 note prints on exact A4 sheets with its taller page layout', async (
   assert.match(h.printCalls[0].html, /@page\{size:8\.2678in 11\.6929in;margin:0\}/);
   assert.match(h.printCalls[0].html, /\.content\{position:absolute;width:820px;height:1160px/);
   assert.deepEqual(h.pageSizeReads, []);
+});
+
+test('the PDF mirror and library export render an A4 note on A4 sheets without sharing', async () => {
+  const h = harness();
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const uri = await h.renderNotebookPdf({ data: notebook([{}, {}, {}]), backgroundType: 'lined', pageSize: a4 });
+  assert.equal(typeof uri, 'string');
+  assert.deepEqual(h.printCalls.map(call => [call.width, call.height]), [[595.28, 841.89]]);
+  assert.equal(h.projectionCalls[0].height, 2320);
+  const letter = harness();
+  await letter.renderNotebookPdf({ data: notebook([{}]), backgroundType: 'plain' });
+  assert.deepEqual(letter.printCalls.map(call => [call.width, call.height]), [[612, 792]], 'a note without a size stays Letter');
 });
 
 test('imported PDF pages keep their own sheet and blank pages use the note paper', async () => {

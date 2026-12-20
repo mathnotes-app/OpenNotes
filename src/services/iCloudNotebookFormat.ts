@@ -7,6 +7,8 @@ const ASSET = /^asset-[0-9]+\.(?:png|jpe?g|gif|heic|heif|webp|tiff?|bmp|avif)$/;
 const ID = /^[a-zA-Z0-9_-]{1,120}$/;
 const VOICE = /^voice-[0-9]{1,16}\.m4a$/;
 const MAX_VOICE_CLIPS = 10000;
+const TRASHED_PAGE = /^trashed-page-[0-9]{1,6}\.json$/;
+const MAX_TRASHED_PAGES = 10000;
 
 export interface DriveManifest {
   version: 1;
@@ -17,6 +19,8 @@ export interface DriveManifest {
   cover?: string;
   /** Voice recordings, "voice-<milliseconds>.m4a". Absent in older packages. */
   voice?: string[];
+  /** Deleted pages in Trash, "trashed-page-<n>.json". Library exports only. */
+  trashedPages?: string[];
 }
 
 export function packageName(title: string, id: string): string {
@@ -54,7 +58,8 @@ export function parseDriveManifest(raw: string): DriveManifest {
       (value.cover !== undefined && (typeof value.cover !== 'string' || !ASSET.test(value.cover))) ||
       (value.voice !== undefined && (!Array.isArray(value.voice) || value.voice.length > MAX_VOICE_CLIPS ||
         new Set(value.voice).size !== value.voice.length ||
-        value.voice.some((name: unknown) => typeof name !== 'string' || !VOICE.test(name))))) {
+        value.voice.some((name: unknown) => typeof name !== 'string' || !VOICE.test(name)))) ||
+      (value.trashedPages !== undefined && !isNameList(value.trashedPages, TRASHED_PAGE, MAX_TRASHED_PAGES))) {
     throw new Error('Invalid OpenNotes notebook');
   }
   const normalized = parseCatalog(JSON.stringify({ notes: [value.note], folders: [] }))?.notes[0];
@@ -69,7 +74,20 @@ export function parseDriveManifest(raw: string): DriveManifest {
     hasPdf: value.hasPdf,
     cover: value.cover,
     ...(value.voice?.length ? { voice: [...value.voice] } : {}),
+    ...(value.trashedPages?.length ? { trashedPages: [...value.trashedPages] } : {}),
   };
+}
+
+function isNameList(value: unknown, pattern: RegExp, max: number): value is string[] {
+  return Array.isArray(value) && value.length <= max && new Set(value).size === value.length &&
+    value.every(name => typeof name === 'string' && pattern.test(name));
+}
+
+/** Name of the n-th deleted page inside a package. */
+export function trashedPagePackageName(index: number): string {
+  const name = `trashed-page-${index}.json`;
+  if (!Number.isSafeInteger(index) || index < 0 || !TRASHED_PAGE.test(name)) throw new Error('Too many deleted pages');
+  return name;
 }
 
 /** "<digits>.m4a" as recorded in the app <-> "voice-<digits>.m4a" inside a package. */

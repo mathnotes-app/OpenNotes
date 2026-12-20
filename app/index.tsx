@@ -93,7 +93,17 @@ export default function LibraryScreen() {
   }, []);
   const { preset, chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
-  useLibraryChangeRefresh(refresh);
+  // An open Trash list follows library changes too (an import with deleted
+  // pages, iCloud sync, a backup restore); it keeps showing until the new list is read.
+  const trashOpen = useRef(false);
+  trashOpen.current = trash !== null;
+  const refreshLibraryAndTrash = useCallback(async () => {
+    await refresh();
+    if (!trashOpen.current) return;
+    const next = await listTrash();
+    setTrash(old => old ? next : null);
+  }, [refresh]);
+  useLibraryChangeRefresh(refreshLibraryAndTrash);
 
   useEffect(() => {
     void refresh();

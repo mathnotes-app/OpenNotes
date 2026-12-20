@@ -11,14 +11,14 @@ export const LIBRARY_MANIFEST = 'library.json';
 export const PDF_DIRECTORY = 'PDF';
 export const NOTEBOOK_DIRECTORY = 'Notebooks';
 /** Files allowed inside a notebook package. Anything else is ignored on import. */
-export const PACKAGE_FILE = /^(?:manifest\.json|body\.json|source\.pdf|asset-[0-9]{1,6}\.(?:png|jpe?g|gif|heic|heif|webp|tiff?|bmp|avif)|voice-[0-9]{1,16}\.m4a)$/;
+export const PACKAGE_FILE = /^(?:manifest\.json|body\.json|source\.pdf|asset-[0-9]{1,6}\.(?:png|jpe?g|gif|heic|heif|webp|tiff?|bmp|avif)|voice-[0-9]{1,16}\.m4a|trashed-page-[0-9]{1,6}\.json)$/;
 
 export interface ArchiveLimits {
   maxEntries: number;
   maxNotebooks: number;
   maxFolders: number;
   maxManifestBytes: number;
-  /** body.json is parsed in memory, so it gets a far smaller cap than other files. */
+  /** body.json and deleted pages are parsed in memory, so they get a far smaller cap than other files. */
   maxBodyBytes: number;
   maxEntryBytes: number;
   maxTotalBytes: number;
@@ -174,7 +174,7 @@ export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits
     if (leaf === 'manifest.json' && entry.size > limits.maxManifestBytes) {
       throw new ArchiveError('too-large', 'A notebook description is too large');
     }
-    if (leaf === 'body.json' && entry.size > limits.maxBodyBytes) {
+    if ((leaf === 'body.json' || leaf.startsWith('trashed-page-')) && entry.size > limits.maxBodyBytes) {
       throw new ArchiveError('too-large', 'A notebook is too large');
     }
     const path = directory.join('/');
@@ -301,8 +301,9 @@ export function libraryReadme(exportedAt: string, app: string): string {
     '      Open these in any PDF reader. They are a copy for reading and printing.',
     '',
     `${NOTEBOOK_DIRECTORY}/  Every notebook as a lossless .opennotes package (a folder of`,
-    '      JSON, images, the original PDF and voice recordings). Import this .zip',
-    '      in OpenNotes (Settings > Library > Import) to restore everything.',
+    '      JSON, images, the original PDF, voice recordings and the deleted pages',
+    '      in its Trash). Import this .zip in OpenNotes (Settings > Library >',
+    '      Import) to restore everything.',
     '',
     `${LIBRARY_MANIFEST}  Folder structure and the list of notebooks.`,
     '',

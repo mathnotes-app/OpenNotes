@@ -11,6 +11,7 @@ import ts from 'typescript';
 import * as format from '../src/services/iCloudNotebookFormat.ts';
 import * as catalogFormat from '../src/services/catalogStore.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
+import * as pageTrash from '../src/utils/pageTrash.ts';
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/iCloudDrive.ts', import.meta.url), 'utf8'),
@@ -266,6 +267,8 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     if (name === './iCloudNotebookFormat') return format;
     if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
     if (name === '../notebookTools/voiceStorage') return { voiceDirectory: scope => root + 'voice-notes/v1-' + encodeURIComponent(scope) + '/' };
+    if (name === './pageTrashStore') return { listTrashedPagesForNote: async () => [], saveTrashedPage: async () => {} };
+    if (name === '../utils/pageTrash') return pageTrash;
     throw Error('Unexpected import: ' + name);
   } });
   const voiceBytes = Buffer.from('fake m4a audio');

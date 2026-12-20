@@ -207,10 +207,10 @@ export async function setNotePageSize(id: string, pageSize: NotePageSize): Promi
   return updateMetadata(id, { pageSize, thumbnailVersion: undefined });
 }
 
-/** Removes every file stored for a note. Callers serialize through noteIO. */
+/** Removes every file stored for a note, its deleted pages in Trash included. Callers serialize through noteIO. */
 export async function deleteNoteFiles(id: string): Promise<void> {
   await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id),
-    forgetZoomLock(id)]);
+    forgetZoomLock(id), deleteTrashedPagesForNotes([id])]);
 }
 
 export async function deleteNote(id: string): Promise<void> {
@@ -236,5 +236,4 @@ export async function deleteNotes(ids: string[], alsoApply?: (catalog: Catalog) 
     return alsoApply?.(next) ?? next;
   });
   for (const id of ids) await noteIO.enqueue(() => deleteNoteFiles(id));
-  await noteIO.enqueue(() => deleteTrashedPagesForNotes(ids));
 }
