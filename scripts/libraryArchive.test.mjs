@@ -8,6 +8,8 @@ import { LibraryCancelled, LibraryJob } from '../src/services/portable/libraryJo
 import { decideNoteId, mapImportFolders } from '../src/services/portable/importMapping.ts';
 
 const T = '2026-12-01T10:00:00.000Z';
+/** A large archive, so the expansion cap only bites in the test that checks it. */
+const ARCHIVE_BYTES = 2 ** 40;
 const note = (id, title, folderId = null, extra = {}) => ({
   id, title, folderId, createdAt: extra.createdAt ?? T, updatedAt: extra.updatedAt ?? T,
   backgroundType: 'plain', pdfUri: null, thumbnailUri: null, ...extra,
@@ -50,7 +52,7 @@ test('round trip: an exported layout plans back to the same packages and folders
     }
     entries.push(file(prefix + item.pdf, 1000));
   }
-  const plan = planImport(entries);
+  const plan = planImport(entries, ARCHIVE_BYTES);
   assert.equal(plan.manifestEntry, prefix + 'library.json');
   assert.equal(plan.root, prefix);
   assert.deepEqual(plan.packages.map(p => p.path.slice(prefix.length)).sort(), layout.map(item => item.package).sort());
@@ -70,28 +72,46 @@ test('round trip: an exported layout plans back to the same packages and folders
 
 test('unsafe archives are rejected before anything is extracted', () => {
   for (const name of ['../evil.json', 'a/../../b/manifest.json', '/abs/manifest.json', 'C:/x/manifest.json', 'a\\b.opennotes\\manifest.json', 'x/\u0000/manifest.json']) {
-    assert.throws(() => planImport([file('n.opennotes/manifest.json'), file(name)]),
+    assert.throws(() => planImport([file('n.opennotes/manifest.json'), file(name)], ARCHIVE_BYTES),
       error => error instanceof ArchiveError && error.reason === 'unsafe', name);
   }
-  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 1, { isSymlink: true })]),
+  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 1, { isSymlink: true })], ARCHIVE_BYTES),
     error => error.reason === 'unsafe');
 });
 
 test('size bombs and absurd archives are rejected from declared sizes', () => {
-  const limits = { maxEntries: 5, maxNotebooks: 1, maxFolders: 5, maxManifestBytes: 100, maxEntryBytes: 1000, maxTotalBytes: 1500 };
-  assert.throws(() => planImport(Array.from({ length: 6 }, (_, i) => file(`n${i}.opennotes/manifest.json`)), limits), e => e.reason === 'too-large');
-  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 1001)], limits), e => e.reason === 'too-large');
-  assert.throws(() => planImport([file('n.opennotes/manifest.json', 101)], limits), e => e.reason === 'too-large');
-  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 900), file('n.opennotes/source.pdf', 900)], limits), e => e.reason === 'too-large');
-  assert.throws(() => planImport([file('a.opennotes/manifest.json'), file('b.opennotes/manifest.json')], limits), e => e.reason === 'too-large');
-  assert.throws(() => planImport([file('n.opennotes/manifest.json', -1)]), e => e.reason === 'too-large');
+  const limits = {
+    maxEntries: 5, maxNotebooks: 1, maxFolders: 5, maxManifestBytes: 100, maxBodyBytes: 950,
+    maxEntryBytes: 1000, maxTotalBytes: 1500, maxExpansion: 10, minExpansionAllowance: 100,
+  };
+  assert.throws(() => planImport(Array.from({ length: 6 }, (_, i) => file(`n${i}.opennotes/manifest.json`)), ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 1001)], ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+  assert.throws(() => planImport([file('n.opennotes/manifest.json', 101)], ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 900), file('n.opennotes/source.pdf', 900)], ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+  assert.throws(() => planImport([file('a.opennotes/manifest.json'), file('b.opennotes/manifest.json')], ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+  assert.throws(() => planImport([file('n.opennotes/manifest.json', -1)], ARCHIVE_BYTES), e => e.reason === 'too-large');
+  // body.json is parsed in memory, so it has its own, smaller cap.
+  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('n.opennotes/body.json', 960)], ARCHIVE_BYTES, limits), e => e.reason === 'too-large');
+});
+
+test('an archive that declares far more data than its own size is rejected as a zip bomb', () => {
+  const limits = {
+    maxEntries: 50, maxNotebooks: 10, maxFolders: 5, maxManifestBytes: 100, maxBodyBytes: 1000,
+    maxEntryBytes: 1000, maxTotalBytes: 100_000, maxExpansion: 10, minExpansionAllowance: 500,
+  };
+  // Entries that share one compressed stream each declare the full size.
+  const shared = Array.from({ length: 5 }, (_, i) => [file(`n${i}.opennotes/manifest.json`, 10), file(`n${i}.opennotes/source.pdf`, 900)]).flat();
+  assert.throws(() => planImport(shared, 400, limits), e => e.reason === 'too-large');
+  assert.equal(planImport(shared, 460, limits).packages.length, 5);
+  // Small archives always get the fixed allowance.
+  assert.equal(planImport([file('n.opennotes/manifest.json', 10), file('n.opennotes/body.json', 400)], 1, limits).packages.length, 1);
 });
 
 test('archives without notebooks, with duplicates or two libraries are refused', () => {
-  assert.throws(() => planImport([file('photo.jpg')]), e => e.reason === 'empty');
-  assert.throws(() => planImport([file('n.opennotes/body.json')]), e => e.reason === 'empty');
-  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('N.opennotes/MANIFEST.json')]), e => e.reason === 'malformed');
-  assert.throws(() => planImport([file('library.json'), file('x/library.json'), file('n.opennotes/manifest.json')]), e => e.reason === 'malformed');
+  assert.throws(() => planImport([file('photo.jpg')], ARCHIVE_BYTES), e => e.reason === 'empty');
+  assert.throws(() => planImport([file('n.opennotes/body.json')], ARCHIVE_BYTES), e => e.reason === 'empty');
+  assert.throws(() => planImport([file('n.opennotes/manifest.json'), file('N.opennotes/MANIFEST.json')], ARCHIVE_BYTES), e => e.reason === 'malformed');
+  assert.throws(() => planImport([file('library.json'), file('x/library.json'), file('n.opennotes/manifest.json')], ARCHIVE_BYTES), e => e.reason === 'malformed');
 });
 
 test('a zipped single package, macOS metadata and stray files are handled', () => {
@@ -103,7 +123,7 @@ test('a zipped single package, macOS metadata and stray files are handled', () =
     file('__MACOSX/Lecture.opennotes/._manifest.json'),
     file('__MACOSX/x.opennotes/manifest.json'),
     { name: 'Lecture.opennotes/', size: 0, isDirectory: true, isSymlink: false },
-  ]);
+  ], ARCHIVE_BYTES);
   assert.equal(plan.manifestEntry, null);
   assert.equal(plan.packages.length, 1);
   assert.deepEqual([...plan.packages[0].files.values()].sort(), ['body.json', 'manifest.json']);
@@ -111,7 +131,7 @@ test('a zipped single package, macOS metadata and stray files are handled', () =
 });
 
 test('nested packages inside a package are ignored', () => {
-  const plan = planImport([file('A.opennotes/manifest.json'), file('A.opennotes/B.opennotes/manifest.json')]);
+  const plan = planImport([file('A.opennotes/manifest.json'), file('A.opennotes/B.opennotes/manifest.json')], ARCHIVE_BYTES);
   assert.deepEqual(plan.packages.map(p => p.path), ['A.opennotes']);
 });
 
@@ -162,6 +182,15 @@ test('path-derived folders reuse matching live folders and survive parent cycles
   const cyclic = mapImportFolders(catalog(), [folder('a', 'A', 'b'), folder('b', 'B', 'a')], counter('c'));
   assert.equal(cyclic.create.length, 2);
   assert.ok(cyclic.create.some(f => f.parentId === null), 'the cycle is cut');
+});
+
+test('a very deep folder chain maps without overflowing the stack', () => {
+  const depth = 50_000;
+  const chain = Array.from({ length: depth }, (_, i) => folder(`d${i}`, `D${i}`, i ? `d${i - 1}` : null));
+  const result = mapImportFolders(catalog(), chain.reverse(), counter('n'));
+  assert.equal(result.create.length, depth);
+  assert.equal(result.idMap.get(`d${depth - 1}`), `d${depth - 1}`);
+  assert.equal(result.create.find(f => f.id === 'd1').parentId, 'd0');
 });
 
 test('identical notes are skipped, conflicting or deleted ids get new ids', () => {

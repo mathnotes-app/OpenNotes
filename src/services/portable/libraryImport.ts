@@ -7,6 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FS from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import type { NoteMetadata } from '../../types/note';
+import type { Catalog } from '../catalogStore';
 import { noteId } from '../../utils/id';
 import { catalogStore } from '../catalogEnv';
 import { holdBackgroundPdfWork } from '../exportService';
@@ -14,7 +15,7 @@ import { installStagedNotebook, readDriveManifest } from '../iCloudNotebookFiles
 import { deleteNoteFiles, noteIO } from '../notesRepo';
 import { decideNoteId, mapImportFolders } from './importMapping';
 import {
-  DEFAULT_LIMITS, extractionBatches, foldersFromPaths, LIBRARY_MANIFEST, parseLibraryManifest, planImport,
+  ArchiveError, DEFAULT_LIMITS, extractionBatches, foldersFromPaths, LIBRARY_MANIFEST, parseLibraryManifest, planImport,
   type LibraryFolderRecord, type PlannedPackage,
 } from './libraryArchive';
 import type { LibraryJob } from './libraryJob';
@@ -73,7 +74,9 @@ function packageLabel(path: string): string {
 
 async function stageArchive(native: PortableFilesNative, picked: PickedImport, root: string): Promise<Staging> {
   const entries = await native.zipList(picked.uri, DEFAULT_LIMITS.maxEntries + 1);
-  const plan = planImport(entries);
+  const info = await FS.getInfoAsync(picked.uri);
+  if (!info.exists || info.isDirectory) throw new ArchiveError('malformed', 'The archive could not be read');
+  const plan = planImport(entries, info.size);
   let manifest = null;
   if (plan.manifestEntry) {
     await native.zipExtract(picked.uri, root, [{ entry: plan.manifestEntry, path: LIBRARY_MANIFEST }], DEFAULT_LIMITS.maxManifestBytes * 64);
@@ -124,15 +127,36 @@ async function createFolders(records: LibraryFolderRecord[]): Promise<Map<string
 
 interface InstallOutcome { imported: number; unchanged: number; failed: string[] }
 
+/** The JSON files a staged notebook parses in memory must fit their caps first. */
+async function checkStagedSizes(stage: string): Promise<void> {
+  const caps: Array<[string, number]> = [['manifest.json', DEFAULT_LIMITS.maxManifestBytes], ['body.json', DEFAULT_LIMITS.maxBodyBytes]];
+  for (const [name, cap] of caps) {
+    const info = await FS.getInfoAsync(stage + name);
+    if (info.exists && (info.isDirectory || info.size > cap)) throw new ArchiveError('too-large', `${name} is too large`);
+  }
+}
+
 /** Installs staged notebooks into the library in one catalog write. */
 async function installBatch(items: StagedPackage[], folderIds: Map<string, string>, job: LibraryJob): Promise<InstallOutcome> {
   const outcome: InstallOutcome = { imported: 0, unchanged: 0, failed: [] };
-  await noteIO.enqueue(() => catalogStore.mutate(async catalog => {
+  const added: NoteMetadata[] = [];
+  try {
+    await noteIO.enqueue(() => catalogStore.mutate(async catalog => installInto(catalog)));
+  } catch (error) {
+    // The catalog never listed these notes, so their files would be orphaned.
+    for (const note of added) {
+      await deleteNoteFiles(note.id).catch(cleanup => console.warn('[libraryImport] cleanup failed', cleanup));
+    }
+    throw error;
+  }
+  return outcome;
+
+  async function installInto(catalog: Catalog): Promise<Catalog | null> {
     const reserved = new Set<string>();
-    const added: NoteMetadata[] = [];
     for (const item of items) {
       if (job.cancelled) break;
       try {
+        await checkStagedSizes(item.stage);
         const manifest = await readDriveManifest(item.stage);
         const decision = decideNoteId(catalog, manifest.note, reserved, noteId);
         if (decision.kind === 'skip') {
@@ -156,8 +180,7 @@ async function installBatch(items: StagedPackage[], folderIds: Map<string, strin
       }
     }
     return added.length ? { ...catalog, notes: [...added, ...catalog.notes] } : null;
-  }));
-  return outcome;
+  }
 }
 
 /**

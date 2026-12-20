@@ -18,8 +18,18 @@ export interface ArchiveLimits {
   maxNotebooks: number;
   maxFolders: number;
   maxManifestBytes: number;
+  /** body.json is parsed in memory, so it gets a far smaller cap than other files. */
+  maxBodyBytes: number;
   maxEntryBytes: number;
   maxTotalBytes: number;
+  /**
+   * Declared bytes per archive byte. Real libraries are mostly PDFs, images
+   * and audio that barely compress; a zip bomb (including one whose entries
+   * share compressed data) declares far more than this.
+   */
+  maxExpansion: number;
+  /** Total any archive may declare regardless of its own size. */
+  minExpansionAllowance: number;
 }
 
 export const DEFAULT_LIMITS: ArchiveLimits = {
@@ -27,8 +37,11 @@ export const DEFAULT_LIMITS: ArchiveLimits = {
   maxNotebooks: 20_000,
   maxFolders: 20_000,
   maxManifestBytes: 128 * 1024,
+  maxBodyBytes: 256 * 1024 * 1024,
   maxEntryBytes: 4 * 1024 * 1024 * 1024,
   maxTotalBytes: 64 * 1024 * 1024 * 1024,
+  maxExpansion: 100,
+  minExpansionAllowance: 64 * 1024 * 1024,
 };
 
 export interface LibraryFolderRecord {
@@ -121,7 +134,7 @@ export class ArchiveError extends Error {
  * an archive with absolute paths, "..", backslashes or links is rejected
  * outright, and only package files and library.json are ever extracted.
  */
-export function planImport(entries: ArchiveEntry[], limits: ArchiveLimits = DEFAULT_LIMITS): ImportPlan {
+export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits: ArchiveLimits = DEFAULT_LIMITS): ImportPlan {
   if (entries.length > limits.maxEntries) throw new ArchiveError('too-large', 'The archive has too many files');
   const files = entries.filter(entry => !entry.isDirectory && !entry.name.endsWith('/'));
   for (const entry of entries) {
@@ -161,6 +174,9 @@ export function planImport(entries: ArchiveEntry[], limits: ArchiveLimits = DEFA
     if (leaf === 'manifest.json' && entry.size > limits.maxManifestBytes) {
       throw new ArchiveError('too-large', 'A notebook description is too large');
     }
+    if (leaf === 'body.json' && entry.size > limits.maxBodyBytes) {
+      throw new ArchiveError('too-large', 'A notebook is too large');
+    }
     const path = directory.join('/');
     let planned = packages.get(path);
     if (!planned) {
@@ -175,6 +191,9 @@ export function planImport(entries: ArchiveEntry[], limits: ArchiveLimits = DEFA
   const complete = [...packages.values()].filter(item => [...item.files.values()].includes('manifest.json'));
   if (complete.length > limits.maxNotebooks) throw new ArchiveError('too-large', 'The archive has too many notebooks');
   if (totalBytes > limits.maxTotalBytes) throw new ArchiveError('too-large', 'The archive is too large');
+  if (totalBytes > Math.max(limits.minExpansionAllowance, archiveBytes * limits.maxExpansion)) {
+    throw new ArchiveError('too-large', 'The archive expands to more data than it can contain');
+  }
   if (!complete.length) throw new ArchiveError('empty', 'The archive contains no OpenNotes notebooks');
   complete.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { manifestEntry: manifestEntry?.name ?? null, root, packages: complete, totalBytes };

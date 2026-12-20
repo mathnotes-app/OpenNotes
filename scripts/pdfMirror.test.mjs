@@ -21,6 +21,7 @@ function fakeDestination(key = 'folder:test') {
   const dirs = new Set();
   const log = [];
   let failWith = null;
+  let partialWrite = null;
   const lower = path => path.normalize('NFC').toLowerCase();
   const identity = file => ({ size: file.size, modified: file.modified });
   const ensureDirs = path => {
@@ -39,6 +40,12 @@ function fakeDestination(key = 'folder:test') {
     async write(path, source) {
       guard();
       const createdDirectories = ensureDirs(path);
+      if (partialWrite !== null) {
+        // The disk filled up halfway: a truncated file is left behind.
+        files.set(lower(path), { path, size: partialWrite.length, modified: ++clock, data: partialWrite });
+        partialWrite = null;
+        throw new DestinationError('full');
+      }
       const file = { path, size: source.length, modified: ++clock, data: source };
       files.delete(lower(path));
       files.set(lower(path), file);
@@ -79,6 +86,7 @@ function fakeDestination(key = 'folder:test') {
     names: () => [...files.values()].map(file => file.path).sort(),
     userWrite(path, data) { ensureDirs(path); files.set(lower(path), { path, size: data.length, modified: ++clock, data }); },
     fail(code) { failWith = code; },
+    failNextWrite(leftBehind) { partialWrite = leftBehind; },
   };
 }
 
@@ -247,6 +255,34 @@ test('an interrupted write is owned and finished on the next run', async () => {
   await sync(env, fake.destination);
   assert.deepEqual(fake.names(), ['Notes.pdf']);
   assert.equal(fake.files.get('notes.pdf').data, 'pdf:n1:Notes:body-1');
+});
+
+test('a write that failed halfway is finished in place while its leftover is untouched', async () => {
+  const library = { folders: [], notes: [note('n1', 'Notes')] };
+  const { env } = fakeEnv(library);
+  const fake = fakeDestination();
+  fake.failNextWrite('trunc');
+  await assert.rejects(sync(env, fake.destination), error => error.code === 'full');
+  await sync(env, fake.destination);
+  assert.deepEqual(fake.names(), ['Notes.pdf']);
+  assert.equal(fake.files.get('notes.pdf').data, 'pdf:n1:Notes:body-1');
+});
+
+test('a file someone puts where a write failed is never overwritten or deleted', async () => {
+  const library = { folders: [], notes: [note('n1', 'Notes')] };
+  const { env } = fakeEnv(library);
+  const fake = fakeDestination();
+  fake.failNextWrite('trunc');
+  await assert.rejects(sync(env, fake.destination), error => error.code === 'full');
+  fake.userWrite('Notes.pdf', 'a different file from a sync client');
+  await sync(env, fake.destination);
+  assert.equal(fake.files.get('notes.pdf').data, 'a different file from a sync client');
+  assert.equal(fake.files.get('notes (2).pdf').data, 'pdf:n1:Notes:body-1');
+  // Trashing the note removes only the PDF OpenNotes wrote.
+  library.notes[0].trashedAt = T0;
+  await sync(env, fake.destination);
+  assert.deepEqual(fake.names(), ['Notes.pdf']);
+  assert.equal(fake.files.get('notes.pdf').data, 'a different file from a sync client');
 });
 
 test('a note that fails to render is reported and the others still sync', async () => {

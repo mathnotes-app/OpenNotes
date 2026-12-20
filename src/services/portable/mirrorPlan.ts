@@ -23,14 +23,19 @@ export interface MirrorEntry extends FileIdentity {
 export interface MirrorManifest {
   version: 1;
   entries: Record<string, MirrorEntry>;
-  /** Paths being written when the app last stopped; owned by OpenNotes. */
+  /**
+   * Paths being written when the app last stopped. Owned by OpenNotes; a write
+   * that failed also records what it left behind in `partial`.
+   */
   pending: Record<string, string>;
+  /** What a failed write left at its pending path; owned only while it still matches. */
+  partial: Record<string, FileIdentity>;
   /** Directories OpenNotes created. Only these are removed, and only when empty. */
   directories: string[];
 }
 
 export function emptyManifest(): MirrorManifest {
-  return { version: 1, entries: {}, pending: {}, directories: [] };
+  return { version: 1, entries: {}, pending: {}, partial: {}, directories: [] };
 }
 
 export type MirrorAction =
@@ -174,7 +179,14 @@ export function parseManifest(raw: string | null): MirrorManifest {
   }
   const pending: Record<string, string> = {};
   for (const [id, path] of Object.entries(source.pending ?? {})) if (typeof path === 'string') pending[id] = path;
+  const partial: Record<string, FileIdentity> = {};
+  for (const [id, value] of Object.entries(source.partial ?? {})) {
+    const left = value as Partial<FileIdentity> | null;
+    if (pending[id] && Number.isFinite(left?.size) && (left!.modified === null || Number.isFinite(left!.modified))) {
+      partial[id] = { size: left!.size as number, modified: left!.modified as number | null };
+    }
+  }
   const directories = Array.isArray(source.directories)
     ? source.directories.filter((dir): dir is string => typeof dir === 'string') : [];
-  return { version: 1, entries, pending, directories };
+  return { version: 1, entries, pending, partial, directories };
 }

@@ -22,16 +22,8 @@ export function mapImportFolders(
   const named = new Map(catalog.folders.filter(folder => !folder.trashedAt)
     .map(folder => [`${folder.parentId}\n${folder.name}`, folder.id]));
   const byId = new Map(records.map(record => [record.id, record]));
-  const resolving = new Set<string>();
 
-  const resolve = (record: LibraryFolderRecord): string => {
-    const known = idMap.get(record.id);
-    if (known) return known;
-    // A parent cycle in a damaged archive is cut at the folder that closes it.
-    resolving.add(record.id);
-    const parentRecord = record.parentId && !resolving.has(record.parentId) ? byId.get(record.parentId) : undefined;
-    const parentId = parentRecord ? resolve(parentRecord) : null;
-    resolving.delete(record.id);
+  const assign = (record: LibraryFolderRecord, parentId: string | null): void => {
     let target: string;
     if (record.id.startsWith('path:')) {
       const slot = `${parentId}\n${record.name}`;
@@ -49,7 +41,24 @@ export function mapImportFolders(
     }
     used.add(target);
     idMap.set(record.id, target);
-    return target;
+  };
+
+  // Iterative, so a damaged archive with a very deep chain cannot overflow the stack.
+  const resolve = (record: LibraryFolderRecord): void => {
+    const chain: LibraryFolderRecord[] = [];
+    const onChain = new Set<string>();
+    let current: LibraryFolderRecord | undefined = record;
+    while (current && !idMap.has(current.id) && !onChain.has(current.id)) {
+      chain.push(current);
+      onChain.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    // A parent cycle in a damaged archive is cut at the folder that closes it.
+    let parentId = current && idMap.has(current.id) ? idMap.get(current.id)! : null;
+    for (let index = chain.length - 1; index >= 0; index--) {
+      assign(chain[index], parentId);
+      parentId = idMap.get(chain[index].id)!;
+    }
   };
   for (const record of records) resolve(record);
   return { create, idMap };

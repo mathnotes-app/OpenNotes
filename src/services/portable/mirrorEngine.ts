@@ -138,7 +138,16 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     lastSave = Date.now();
   };
   const saveSoon = async () => { if (Date.now() - lastSave >= SAVE_INTERVAL_MS) await save(); };
-  const pendingAt = (noteId: string, path: string) => manifest.pending[noteId] === path;
+  /** Whether the file at a pending path is still the one OpenNotes was writing. */
+  const ownsPending = (noteId: string, path: string, current: FileIdentity): boolean => {
+    if (manifest.pending[noteId] !== path) return false;
+    const left = manifest.partial[noteId];
+    return !left || sameIdentity(left, current);
+  };
+  const clearPending = (noteId: string) => {
+    delete manifest.pending[noteId];
+    delete manifest.partial[noteId];
+  };
 
   /** The note whose recorded file sits at `path` (OpenNotes owns it), if any. */
   const ownerOf = (path: string): string | undefined => {
@@ -162,7 +171,8 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
   }
 
   async function occupied(noteId: string, path: string, deferred: boolean): Promise<Step | null> {
-    if (!await destination.stat(path) || pendingAt(noteId, path)) return null;
+    const current = await destination.stat(path);
+    if (!current || ownsPending(noteId, path, current)) return null;
     const owner = ownerOf(path);
     if (owner && owner !== noteId) {
       // Another note's PDF is still here; it moves away later in this plan.
@@ -179,6 +189,23 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     const uri = await env.exportPdf(note, context.isCancelled);
     context.rendered.set(key, uri);
     return uri;
+  }
+
+  /**
+   * Remembers exactly what a failed write left behind, so a file someone puts
+   * at that path later is never mistaken for it.
+   */
+  async function recordFailedWrite(noteId: string, path: string): Promise<void> {
+    let left: FileIdentity | null;
+    try {
+      left = await destination.stat(path);
+    } catch {
+      // The destination itself is failing; the pending path stays owned as is.
+      return;
+    }
+    if (left) manifest.partial[noteId] = identityOf(left);
+    else clearPending(noteId);
+    await save().catch(() => undefined);
   }
 
   async function apply(action: MirrorAction, deferred: boolean): Promise<Step> {
@@ -218,7 +245,7 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     if (context.failed.get(noteId) === content) return 'done';
     const target = await destination.stat(path);
     const replacingHere = replacing && pathKey(replacing.path) === pathKey(path);
-    if (target && !pendingAt(noteId, path) && !(replacingHere && sameIdentity(replacing, target))) {
+    if (target && !ownsPending(noteId, path, target) && !(replacingHere && sameIdentity(replacing, target))) {
       if (replacingHere) {
         // Edited outside OpenNotes: keep the edit, write the update beside it.
         keptEdited.add(replacing.path);
@@ -241,14 +268,22 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     }
     if (context.isCancelled()) throw new MirrorCancelled();
     manifest.pending[noteId] = path;
+    delete manifest.partial[noteId];
     await save();
-    const written = await destination.write(path, uri);
+    let written: WriteResult;
+    try {
+      written = await destination.write(path, uri);
+    } catch (error) {
+      await recordFailedWrite(noteId, path);
+      throw error;
+    }
     recordDirectories(written.createdDirectories);
     manifest.entries[noteId] = { path, content, ...written.identity };
-    delete manifest.pending[noteId];
+    clearPending(noteId);
     keptEdited.delete(path);
     if (replacing && !replacingHere) await removeOwned(noteId, replacing);
-    await saveSoon();
+    // Saved at once: an unsaved write would leave the new file unowned.
+    await save();
     return 'done';
   }
 
@@ -284,10 +319,12 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     // A write the app never finished, for a note that now has another path.
     for (const [noteId, path] of Object.entries(manifest.pending)) {
       const entry = manifest.entries[noteId];
-      if (entry && pathKey(entry.path) === pathKey(path)) { delete manifest.pending[noteId]; continue; }
+      if (entry && pathKey(entry.path) === pathKey(path)) { clearPending(noteId); continue; }
       const current = await destination.stat(path);
-      if (current && ownerOf(path) === undefined) await destination.remove(path, current);
-      delete manifest.pending[noteId];
+      if (current && ownerOf(path) === undefined && ownsPending(noteId, path, current)) {
+        await destination.remove(path, manifest.partial[noteId] ?? current);
+      }
+      clearPending(noteId);
     }
     const used = new Set(Object.values(manifest.entries).flatMap(entry => parentDirectories(pathKey(entry.path))));
     const deepestFirst = [...manifest.directories].sort((a, b) => b.split('/').length - a.split('/').length);
