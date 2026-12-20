@@ -246,3 +246,76 @@ export function foldersFromPaths(paths: string[][], now: string): { folders: Lib
   }
   return { folders: [...byKey.values()], idFor: path => (path.length ? `path:${keyOf(path)}` : null) };
 }
+
+export const LIBRARY_README = 'README.txt';
+
+/** library.json for an export. `written` holds the notes whose package made it into the archive. */
+export function libraryManifest(
+  written: Array<{ item: ExportLayoutItem; hasPdf: boolean }>, folders: FolderMetadata[], exportedAt: string, app: string,
+): LibraryManifest {
+  const records = folderRecords(folders);
+  const live = new Set(records.map(folder => folder.id));
+  return {
+    format: LIBRARY_FORMAT,
+    version: 1,
+    exportedAt,
+    app,
+    folders: records,
+    notes: written.map(({ item, hasPdf }) => ({
+      id: item.note.id,
+      // A note in a trashed folder sits at the root, as its file paths do.
+      folderId: item.note.folderId && live.has(item.note.folderId) ? item.note.folderId : null,
+      package: item.package,
+      ...(hasPdf ? { pdf: item.pdf } : {}),
+    })),
+  };
+}
+
+/** Plain-text guide placed at the top of every library export. */
+export function libraryReadme(exportedAt: string, app: string): string {
+  return [
+    'OpenNotes library export',
+    '',
+    `Exported ${exportedAt} by ${app}.`,
+    '',
+    `${PDF_DIRECTORY}/  Every notebook as a PDF, in the same folders as in the app.`,
+    '      Open these in any PDF reader. They are a copy for reading and printing.',
+    '',
+    `${NOTEBOOK_DIRECTORY}/  Every notebook as a lossless .opennotes package (a folder of`,
+    '      JSON, images, the original PDF and voice recordings). Import this .zip',
+    '      in OpenNotes (Settings > Library > Import) to restore everything.',
+    '',
+    `${LIBRARY_MANIFEST}  Folder structure and the list of notebooks.`,
+    '',
+    'The format is documented openly:',
+    'https://github.com/mathnotes-app/OpenNotes/blob/main/docs/opennotes-format.md',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Index ranges of packages to extract together, bounded by count and declared
+ * size, so cancel stays responsive without re-reading a huge archive too often.
+ */
+export function extractionBatches(sizes: number[], maxPackages = 40, maxBytes = 512 * 1024 * 1024): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let from = 0;
+  let bytes = 0;
+  for (let index = 0; index < sizes.length; index++) {
+    const full = index - from >= maxPackages || (index > from && bytes + sizes[index] > maxBytes);
+    if (full) {
+      out.push([from, index]);
+      from = index;
+      bytes = 0;
+    }
+    bytes += sizes[index];
+  }
+  if (from < sizes.length) out.push([from, sizes.length]);
+  return out;
+}
+
+/** "OpenNotes Library 2026-12-20.zip", in local time. */
+export function libraryArchiveName(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `OpenNotes Library ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.zip`;
+}

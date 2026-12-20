@@ -9,6 +9,7 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
   private let queue = DispatchQueue(label: "OpenNotes.PortableFiles", qos: .utility)
   private let archiveQueue = DispatchQueue(label: "OpenNotes.PortableFiles.archive", qos: .userInitiated)
   private var pickResolve: RCTPromiseResolveBlock?
+  private var importPromise: (resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock)?
   private var writers: [String: ZipWriter] = [:]
   private var cancelledJobs = Set<String>()
   private let lock = NSLock()
@@ -42,7 +43,7 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
   // MARK: Folder picker
 
   @objc func pickFolder(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    #if DEBUG
+    #if targetEnvironment(simulator)
     if PortableDestinations.uiTestFolder != nil {
       PortableDestinations.forgetFolder()
       queue.async { resolve(PortableDestinations.pickedFolderInfo()) }
@@ -50,7 +51,7 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
     }
     #endif
     DispatchQueue.main.async {
-      guard self.pickResolve == nil, let presenter = RCTPresentedViewController() else {
+      guard self.pickResolve == nil, self.importPromise == nil, let presenter = RCTPresentedViewController() else {
         reject("E_PICKER", "Cannot show the folder picker", nil)
         return
       }
@@ -62,7 +63,68 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
     }
   }
 
+  // MARK: Import picker
+
+  /// Picks a library .zip or a .opennotes package as a copy, moved into
+  /// Caches/portable-import/<uuid>/ so the caller can delete it afterwards.
+  @objc func pickImport(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    #if targetEnvironment(simulator)
+    // UI tests import a fixture the CI job placed in the app's tmp directory.
+    // Simulator builds only, and only when OPENNOTES_UITEST_IMPORT names it.
+    if let name = ProcessInfo.processInfo.environment["OPENNOTES_UITEST_IMPORT"],
+       name.range(of: #"^[A-Za-z0-9_-]{1,64}\.(zip|opennotes)$"#, options: .regularExpression) != nil {
+      let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+      let copy = FileManager.default.temporaryDirectory.appendingPathComponent("uitest-\(UUID().uuidString)-\(name)")
+      do {
+        try FileManager.default.copyItem(at: fixture, to: copy)
+        receiveImport(copy, resolve, reject)
+      } catch {
+        reject("E_PICKER", "UI test import fixture is missing", error)
+      }
+      return
+    }
+    #endif
+    DispatchQueue.main.async {
+      guard self.pickResolve == nil, self.importPromise == nil, let presenter = RCTPresentedViewController() else {
+        reject("E_PICKER", "Cannot show the file picker", nil)
+        return
+      }
+      var types: [UTType] = [.zip]
+      if let notebook = UTType("com.builderpro.opennotes.notebook") { types.append(notebook) }
+      self.importPromise = (resolve, reject)
+      let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+      picker.allowsMultipleSelection = false
+      picker.delegate = self
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  private func receiveImport(_ url: URL, _ resolve: @escaping RCTPromiseResolveBlock, _ reject: @escaping RCTPromiseRejectBlock) {
+    queue.async {
+      do {
+        let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let directory = caches.appendingPathComponent("portable-import", isDirectory: true)
+          .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let target = directory.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: target)
+        let isPackage = (try? target.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        resolve(["uri": target.absoluteString, "directory": directory.absoluteString,
+                 "name": url.lastPathComponent, "kind": isPackage ? "package" : "zip"])
+      } catch {
+        try? FileManager.default.removeItem(at: url)
+        let failure = DestinationError.from(error)
+        reject(failure.code, "\(failure)", nil)
+      }
+    }
+  }
+
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    if let promise = importPromise {
+      importPromise = nil
+      if let url = urls.first { receiveImport(url, promise.resolve, promise.reject) } else { promise.resolve(nil) }
+      return
+    }
     guard let resolve = pickResolve else { return }
     pickResolve = nil
     guard let url = urls.first else { resolve(nil); return }
@@ -79,6 +141,8 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    importPromise?.resolve(nil)
+    importPromise = nil
     pickResolve?(nil)
     pickResolve = nil
   }

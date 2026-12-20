@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ArchiveError, exportLayout, folderRecords, foldersFromPaths, parseLibraryManifest, planImport,
+  ArchiveError, exportLayout, extractionBatches, folderRecords, foldersFromPaths, libraryArchiveName, libraryManifest,
+  libraryReadme, parseLibraryManifest, planImport,
 } from '../src/services/portable/libraryArchive.ts';
+import { LibraryCancelled, LibraryJob } from '../src/services/portable/libraryJob.ts';
 import { decideNoteId, mapImportFolders } from '../src/services/portable/importMapping.ts';
 
 const T = '2026-12-01T10:00:00.000Z';
@@ -172,4 +174,62 @@ test('identical notes are skipped, conflicting or deleted ids get new ids', () =
   assert.deepEqual(decideNoteId(existing, note('deleted', 'D'), reserved, next), { kind: 'import', id: 'new-3' });
   assert.deepEqual(decideNoteId(existing, note('fresh', 'E'), reserved, next), { kind: 'import', id: 'fresh' });
   assert.deepEqual(decideNoteId(existing, note('fresh', 'E twice in one archive'), reserved, next), { kind: 'import', id: 'new-4' });
+});
+
+test('library.json written on export parses back to the same folders and notes', () => {
+  const folders = [folder('f1', 'School'), folder('f2', 'Math', 'f1'), folder('t', 'Gone', null, { trashedAt: T })];
+  const notes = [note('n1', 'Algebra', 'f2'), note('n2', 'In trash folder', 't'), note('n3', 'Root')];
+  const layout = exportLayout(notes, folders);
+  const written = layout.map((item, index) => ({ item, hasPdf: index !== 2 }));
+  const manifest = libraryManifest(written, folders, T, 'OpenNotes 1.4.0');
+  const parsed = parseLibraryManifest(JSON.stringify(manifest));
+  assert.deepEqual(parsed.folders.map(f => [f.id, f.name, f.parentId]), [['f1', 'School', null], ['f2', 'Math', 'f1']]);
+  const byId = Object.fromEntries(parsed.notes.map(n => [n.id, n]));
+  assert.equal(byId.n1.folderId, 'f2');
+  assert.equal(byId.n1.package, 'Notebooks/School/Math/Algebra.opennotes');
+  assert.equal(byId.n1.pdf, 'PDF/School/Math/Algebra.pdf');
+  // A note inside a trashed folder is exported at the root, in the paths and in the manifest.
+  assert.equal(byId.n2.folderId, null);
+  assert.equal(byId.n2.package, 'Notebooks/In trash folder.opennotes');
+  const withoutPdf = layout[2].note.id;
+  assert.equal(byId[withoutPdf].pdf, undefined);
+  assert.match(libraryReadme(T, 'OpenNotes 1.4.0'), /opennotes-format\.md/);
+});
+
+test('extraction batches respect package count and byte limits and cover every package once', () => {
+  assert.deepEqual(extractionBatches([]), []);
+  assert.deepEqual(extractionBatches([1, 1, 1, 1, 1], 2, 100), [[0, 2], [2, 4], [4, 5]]);
+  assert.deepEqual(extractionBatches([60, 60, 10, 200, 1], 10, 100), [[0, 1], [1, 3], [3, 4], [4, 5]]);
+  const sizes = Array.from({ length: 1000 }, (_, i) => (i * 7919) % 300);
+  const batches = extractionBatches(sizes, 37, 2000);
+  assert.equal(batches[0][0], 0);
+  assert.equal(batches.at(-1)[1], sizes.length);
+  for (let i = 1; i < batches.length; i++) assert.equal(batches[i][0], batches[i - 1][1]);
+  for (const [from, to] of batches) {
+    assert.ok(to - from <= 37);
+    const bytes = sizes.slice(from, to).reduce((a, b) => a + b, 0);
+    assert.ok(to - from === 1 || bytes <= 2000);
+  }
+});
+
+test('archive names carry the local date and a .zip extension', () => {
+  assert.equal(libraryArchiveName(new Date(2026, 0, 5, 23, 59)), 'OpenNotes Library 2026-01-05.zip');
+});
+
+test('a cancelled library job stops at the next step and runs cancel handlers once', () => {
+  const job = new LibraryJob();
+  const seen = [];
+  job.subscribe(state => seen.push(state.phase));
+  let interrupted = 0;
+  const remove = job.onCancel(() => { interrupted++; });
+  job.onCancel(() => { throw new Error('handler failure is contained'); });
+  job.report({ phase: 'notebooks', done: 1, total: 3, current: 'A' });
+  assert.deepEqual(job.progress, { phase: 'notebooks', done: 1, total: 3, current: 'A' });
+  job.cancel();
+  job.cancel();
+  assert.equal(interrupted, 1);
+  assert.throws(() => job.check(), LibraryCancelled);
+  assert.throws(() => job.report({ done: 2 }), LibraryCancelled);
+  assert.deepEqual(seen, ['notebooks']);
+  remove();
 });

@@ -60,6 +60,18 @@ async function savedNotebook(note: NoteMetadata): Promise<SerializedNotebookData
   return createPdfNotebookData(count);
 }
 
+/** Renders the last saved state of a note to a temporary PDF the caller deletes. */
+export async function renderSavedNotePdf(note: NoteMetadata, isCancelled: () => boolean): Promise<string> {
+  const data = await savedNotebook(note);
+  if (isCancelled()) throw new Error('Export cancelled');
+  return renderNotebookPdf({
+    data,
+    pdfBackgroundUri: note.pdfUri,
+    backgroundType: paperBackgroundType(note.backgroundType, note.lineSpacing),
+    progress: new MirrorProgress(data.pages.length, isCancelled),
+  });
+}
+
 export const mirrorEnv: MirrorEnv = {
   async readLibrary() {
     const catalog = await catalogStore.getCatalog();
@@ -77,14 +89,7 @@ export const mirrorEnv: MirrorEnv = {
       if (isCancelled()) throw new Error('Export cancelled');
       await delay(1000);
     }
-    const data = await savedNotebook(note);
-    if (isCancelled()) throw new Error('Export cancelled');
-    return renderNotebookPdf({
-      data,
-      pdfBackgroundUri: note.pdfUri,
-      backgroundType: paperBackgroundType(note.backgroundType, note.lineSpacing),
-      progress: new MirrorProgress(data.pages.length, isCancelled),
-    });
+    return renderSavedNotePdf(note, isCancelled);
   },
 
   async discard(uri) {

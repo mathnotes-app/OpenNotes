@@ -14,8 +14,13 @@ export interface NativeWrite extends NativeIdentity { createdDirectories: string
 
 export interface NativeArchiveEntry { name: string; size: number; isDirectory: boolean; isSymlink: boolean }
 
+/** A file picked for import, copied into the app's caches. Delete `directory` when done. */
+export interface PickedImport { uri: string; directory: string; name: string; kind: 'zip' | 'package' }
+
 export interface PortableFilesNative {
   pickFolder(): Promise<FolderInfo | null>;
+  /** iOS only: Android picks archives through expo-document-picker. */
+  pickImport?(): Promise<PickedImport | null>;
   folderInfo(): Promise<FolderInfo>;
   forgetFolder(): Promise<null>;
   driveInfo(): Promise<DriveInfo>;

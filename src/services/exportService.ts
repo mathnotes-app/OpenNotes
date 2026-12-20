@@ -437,3 +437,14 @@ let foregroundExports = 0;
 export function isForegroundExportActive(): boolean {
   return foregroundExports > 0;
 }
+
+/** Marks a long foreground job (library export or import). Call the result once when it ends. */
+export function holdBackgroundPdfWork(): () => void {
+  foregroundExports++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    foregroundExports--;
+  };
+}
