@@ -92,7 +92,8 @@ import { insertImagePosition } from '../../src/utils/insertImagePosition';
 import { paperBackgroundType, resolveLineSpacing } from '../../src/utils/paperSpacing';
 import { textBoxId, insertedElementId } from '../../src/utils/id';
 import { trashedPageEntry } from '../../src/components/editor/trashedPageEntry';
-import { deleteTrashedPage, saveTrashedPage } from '../../src/services/pageTrashStore';
+import { saveTrashedPage } from '../../src/services/pageTrashStore';
+import { removeTrashedPage } from '../../src/services/trash';
 import { spacing } from '../../src/theme/spacing';
 import { t } from '../../src/i18n';
 import { typography } from '../../src/theme/typography';
@@ -573,7 +574,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         await canvas.loadNotebookData(next);
         if (!(await saveNoteBody(id, next)).ok) throw Error('Page deletion failed');
       } catch (error) {
-        await deleteTrashedPage(entry.id).catch(discardError =>
+        await removeTrashedPage(entry).catch(discardError =>
           console.warn('[NoteScreen] could not take the page back out of Trash', discardError));
         await canvas.loadNotebookData({ ...data, pages }).catch(handleCanvasLoadError);
         throw error;

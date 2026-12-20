@@ -3,65 +3,85 @@ import { writeStringAtomic } from './atomicFile';
 import { parseTrashedPage, sortTrashedPages, type TrashedPage } from '../utils/pageTrash';
 
 /**
- * Deleted pages live one per file in trashed-pages/, outside note bodies, so
- * a deleted page never weighs on its note's saves and survives the note being
- * edited further. Writes are atomic: a crash leaves the old file or the new one.
+ * Deleted pages live one per file in trashed-pages/<note id>/<page id>.json,
+ * outside note bodies, so a deleted page never weighs on its note's saves and
+ * survives the note being edited further. Grouping by note lets the iCloud
+ * backup tie each file to its note (as it does for images/<note id>/) and
+ * lets deleting a note drop its trashed pages in one directory delete.
+ * Writes are atomic: a crash leaves the old file or the new one.
  */
-const SUBDIR = 'trashed-pages/';
+export const TRASHED_PAGES_DIR = 'trashed-pages';
 const EXTENSION = '.json';
 
-function directory(): string {
-  return `${FileSystem.documentDirectory ?? ''}${SUBDIR}`;
+/** Identifies one trashed page on disk. */
+export interface TrashedPageRef {
+  noteId: string;
+  id: string;
 }
 
-function entryPath(id: string): string {
-  return `${directory()}${encodeURIComponent(id)}${EXTENSION}`;
+function root(): string {
+  return `${FileSystem.documentDirectory ?? ''}${TRASHED_PAGES_DIR}/`;
+}
+
+function noteDirectory(noteId: string): string {
+  return `${root()}${encodeURIComponent(noteId)}/`;
+}
+
+function entryPath(ref: TrashedPageRef): string {
+  return `${noteDirectory(ref.noteId)}${encodeURIComponent(ref.id)}${EXTENSION}`;
 }
 
 export async function saveTrashedPage(entry: TrashedPage): Promise<void> {
-  const dir = directory();
-  const info = await FileSystem.getInfoAsync(dir);
-  if (!info.exists) await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-  if (!await writeStringAtomic(entryPath(entry.id), JSON.stringify(entry))) {
+  // makeDirectoryAsync with intermediates does nothing when the directory exists.
+  await FileSystem.makeDirectoryAsync(noteDirectory(entry.noteId), { intermediates: true });
+  if (!await writeStringAtomic(entryPath(entry), JSON.stringify(entry))) {
     throw new Error('The deleted page could not be written to Trash');
   }
 }
 
-export async function readTrashedPage(id: string): Promise<TrashedPage | null> {
-  const path = entryPath(id);
+export async function readTrashedPage(ref: TrashedPageRef): Promise<TrashedPage | null> {
+  const path = entryPath(ref);
   const info = await FileSystem.getInfoAsync(path);
   if (!info.exists) return null;
   const entry = parseTrashedPage(await FileSystem.readAsStringAsync(path));
-  if (!entry || entry.id !== id) throw new Error('The deleted page in Trash is damaged');
+  if (!entry || entry.id !== ref.id || entry.noteId !== ref.noteId) {
+    throw new Error('The deleted page in Trash is damaged');
+  }
   return entry;
+}
+
+async function readEntry(path: string): Promise<TrashedPage | null> {
+  try {
+    const entry = parseTrashedPage(await FileSystem.readAsStringAsync(path));
+    if (!entry) console.warn('[pageTrashStore] skipped an unreadable trashed page', path);
+    return entry;
+  } catch (error) {
+    console.warn('[pageTrashStore] could not read a trashed page', path, error);
+    return null;
+  }
+}
+
+async function listDirectory(path: string): Promise<string[]> {
+  const info = await FileSystem.getInfoAsync(path);
+  return info.exists && info.isDirectory ? FileSystem.readDirectoryAsync(path) : [];
 }
 
 /** Every readable trashed page, newest first. Damaged files are reported and skipped, never deleted. */
 export async function listTrashedPages(): Promise<TrashedPage[]> {
-  const dir = directory();
-  const info = await FileSystem.getInfoAsync(dir);
-  if (!info.exists) return [];
-  const names = (await FileSystem.readDirectoryAsync(dir)).filter(name => name.endsWith(EXTENSION));
-  const entries = await Promise.all(names.map(async name => {
-    try {
-      const entry = parseTrashedPage(await FileSystem.readAsStringAsync(`${dir}${name}`));
-      if (!entry) console.warn('[pageTrashStore] skipped an unreadable trashed page', name);
-      return entry;
-    } catch (error) {
-      console.warn('[pageTrashStore] could not read a trashed page', name, error);
-      return null;
-    }
-  }));
+  const noteDirs = await listDirectory(root());
+  const paths = (await Promise.all(noteDirs.map(async dir => {
+    const names = await listDirectory(`${root()}${dir}/`);
+    return names.filter(name => name.endsWith(EXTENSION)).map(name => `${root()}${dir}/${name}`);
+  }))).flat();
+  const entries = await Promise.all(paths.map(readEntry));
   return sortTrashedPages(entries.filter((entry): entry is TrashedPage => entry !== null));
 }
 
-export async function deleteTrashedPage(id: string): Promise<void> {
-  await FileSystem.deleteAsync(entryPath(id), { idempotent: true });
+export async function deleteTrashedPage(ref: TrashedPageRef): Promise<void> {
+  await FileSystem.deleteAsync(entryPath(ref), { idempotent: true });
 }
 
-/** Removes every trashed page of notes that are being deleted permanently, reading Trash once. */
+/** Removes every trashed page of notes that are being deleted permanently. */
 export async function deleteTrashedPagesForNotes(noteIds: readonly string[]): Promise<void> {
-  const removed = new Set(noteIds);
-  const entries = await listTrashedPages();
-  await Promise.all(entries.filter(entry => removed.has(entry.noteId)).map(entry => deleteTrashedPage(entry.id)));
+  await Promise.all(noteIds.map(noteId => FileSystem.deleteAsync(noteDirectory(noteId), { idempotent: true })));
 }

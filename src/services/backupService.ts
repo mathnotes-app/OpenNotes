@@ -148,6 +148,8 @@ const env: BackupEnv = {
   },
 
   async listLocalDataFiles(): Promise<BackupFileInfo[]> {
+    // DATA_DIRS includes trashed-pages/<note id>/, so Trash is mirrored with
+    // the notes. A directory that does not exist yet lists as empty.
     const out: BackupFileInfo[] = [];
     for (const dir of DATA_DIRS) {
       // The native walk returns every file with its stat in ONE bridge call;

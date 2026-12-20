@@ -80,6 +80,9 @@ export async function stageLocalNotebook(
   // iCloud Drive folder (which Files lets people reorganize freely), and folder
   // ids are local to one device's catalog. On import, a notebook that replaces
   // a linked copy keeps its local folder; a new one arrives at the root.
+  // Deleted pages in Trash are likewise left out: a Drive notebook mirrors the
+  // live notebook people open and share, not this device's Trash. Trash,
+  // including deleted pages, is covered by the iCloud backup (backupEngine.ts).
   const manifest: DriveManifest = {
     version: 1,
     revision: noteId(),

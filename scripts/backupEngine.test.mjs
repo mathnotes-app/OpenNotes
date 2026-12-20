@@ -11,8 +11,12 @@ import {
   restoreFromBackup,
   resumeRestoreIfIncomplete,
   syncBackup,
+  trashedPageIdForRel,
 } from '../src/services/backupEngine.ts';
-import { RECOVERED_NOTE_TITLE } from '../src/services/catalogStore.ts';
+import {
+  RECOVERED_NOTE_TITLE, TOMBSTONE_TTL_MS, parseCatalog, withTrashedPageTombstone,
+} from '../src/services/catalogStore.ts';
+import { createTrashedPage, parseTrashedPage, withPageRestored } from '../src/utils/pageTrash.ts';
 
 const CONTAINER = '/icloud/Documents';
 const BACKUP_DIR = `${CONTAINER}/${BACKUP_SUBDIR}`;
@@ -599,4 +603,162 @@ test('EDGE: an env that throws unexpectedly yields partial, not a crash', async 
   };
   const result = await syncBackup(env);
   assert.equal(result.status, 'partial');
+});
+
+// ---- Trash, including deleted pages, survives a backup restore exactly ----
+
+const TRASHED_AT = '2026-12-20T10:00:00.000Z';
+
+function trashedPageFile(id, noteId, pageNumber = 2) {
+  const page = (pageId, extra = {}) => ({ id: pageId, title: pageId, rotation: 0, data: '{"pages":{}}', ...extra });
+  const pages = [page('a'), page('b', {
+    textBoxes: [{ id: 'text', x: 10, y: 20, width: 200, content: 'Kinematics', color: '#111111' }],
+    insertedElements: [{ id: 'photo', type: 'image', x: 5, y: 6, width: 100, height: 80,
+      sourceUri: `file:///Documents/images/${noteId}/photo.jpg` }],
+    pdfPageNumber: 4, pageType: 'pdf',
+  }), page('c')];
+  const entry = createTrashedPage({
+    id, noteId, noteTitle: `Title ${noteId}`, pages, index: pageNumber - 1,
+    inkPayload: '{"pages":{"0":"AQAAAA=="}}', trashedAt: TRASHED_AT,
+    paper: { backgroundType: 'pdf', pageSize: { kind: 'pdf', widthPt: 612, heightPt: 792 } },
+  });
+  return JSON.stringify(entry);
+}
+
+function trashCatalogRaw({ trashedNoteIds = [], deletedNoteIds = {}, deletedTrashedPageIds } = {}) {
+  const catalog = JSON.parse(catalogRaw(['live-note', ...trashedNoteIds], deletedNoteIds));
+  catalog.notes = catalog.notes.map(note => trashedNoteIds.includes(note.id) ? { ...note, trashedAt: TRASHED_AT } : note);
+  if (deletedTrashedPageIds) catalog.deletedTrashedPageIds = deletedTrashedPageIds;
+  return JSON.stringify(catalog);
+}
+
+const LIVE_PAGE_REL = 'trashed-pages/live-note/page-1.json';
+const TRASHED_NOTE_PAGE_REL = 'trashed-pages/trashed-note/page-2.json';
+
+function trashLibrary() {
+  return {
+    'notebook-bodies/live-note.body': localFile('body-live'),
+    'pdfs/live-note.pdf': localFile('pdf-live'),
+    'images/live-note/photo.jpg': localFile('photo-live'),
+    'notebook-bodies/trashed-note.body': localFile('body-trashed'),
+    [LIVE_PAGE_REL]: localFile(trashedPageFile('page-1', 'live-note')),
+    [TRASHED_NOTE_PAGE_REL]: localFile(trashedPageFile('page-2', 'trashed-note', 3)),
+  };
+}
+
+test('trashed page files map to their note and page ids; anything else does not', () => {
+  assert.equal(noteIdForRel('trashed-pages/note%2Fx/page-1.json'), 'note/x');
+  assert.equal(trashedPageIdForRel('trashed-pages/note-a/page%201.json'), 'page 1');
+  assert.equal(noteIdForRel('trashed-pages/page-1.json'), null);
+  assert.equal(noteIdForRel('trashed-pages/note-a/page-1.json.tmp'), null);
+  assert.equal(trashedPageIdForRel('images/note-a/page-1.json'), null);
+  assert.equal(trashedPageIdForRel('trashed-pages/note-a/nested/page-1.json'), null);
+});
+
+test('a backup restore brings back Trash exactly, including deleted pages with ink, text, images and PDF page', async () => {
+  const catalog = trashCatalogRaw({ trashedNoteIds: ['trashed-note'] });
+  const device = makeEnv({ local: trashLibrary(), localCatalog: catalog });
+  assert.equal((await syncBackup(device)).status, 'ok');
+  assert.ok(manifestIn(device).files[LIVE_PAGE_REL], 'Deleted pages must be mirrored');
+
+  const fresh = makeEnv({ backup: Object.fromEntries(device.backupFiles), localCatalog: null });
+  const result = await restoreFromBackup(fresh);
+  assert.deepEqual(result, { status: 'ok', restored: 6 });
+  for (const [rel, file] of Object.entries(trashLibrary())) {
+    assert.equal(fresh.localFiles.get(rel)?.contents, file.contents, `${rel} must be restored byte for byte`);
+  }
+  const restoredCatalog = parseCatalog(fresh.localCatalog);
+  assert.equal(restoredCatalog.notes.find(note => note.id === 'trashed-note').trashedAt, TRASHED_AT,
+    'A note in Trash must come back in Trash');
+
+  const page = parseTrashedPage(fresh.localFiles.get(LIVE_PAGE_REL).contents);
+  assert.equal(page.noteId, 'live-note');
+  assert.equal(page.pageNumber, 2);
+  assert.equal(page.page.data, '{"pages":{"0":"AQAAAA=="}}');
+  assert.equal(page.page.textBoxes[0].content, 'Kinematics');
+  assert.equal(page.page.insertedElements[0].sourceUri, 'file:///Documents/images/live-note/photo.jpg');
+  assert.equal(page.page.pdfPageNumber, 4);
+  assert.ok(fresh.localFiles.has('images/live-note/photo.jpg'), "The page's image must come back with its note");
+  assert.ok(fresh.localFiles.has('pdfs/live-note.pdf'), "The page's PDF must come back with its note");
+
+  const back = withPageRestored({ version: '1.0', pages: [{ id: 'a', title: 'a', rotation: 0, data: '{"pages":{}}' },
+    { id: 'c', title: 'c', rotation: 0, data: '{"pages":{}}' }] }, page, () => 'fresh');
+  assert.deepEqual(back.data.pages.map(item => item.id), ['a', 'b', 'c'],
+    'A restored backup page must still return to its original position');
+});
+
+test('a page restored or deleted from Trash is removed from the backup by its tombstone', async () => {
+  const env = makeEnv({ local: trashLibrary(), localCatalog: trashCatalogRaw() });
+  await syncBackup(env);
+  env.localFiles.delete(LIVE_PAGE_REL);
+  env.localCatalog = trashCatalogRaw({ deletedTrashedPageIds: { 'page-1': '2026-12-20T11:00:00.000Z' } });
+  const result = await syncBackup(env);
+  assert.deepEqual(result, { status: 'ok', copied: 0, removed: 1 });
+  assert.equal(env.backupFiles.has(`${BACKUP_DIR}/${LIVE_PAGE_REL}`), false);
+  assert.equal(manifestIn(env).files[LIVE_PAGE_REL], undefined);
+  assert.ok(env.backupFiles.has(`${BACKUP_DIR}/${TRASHED_NOTE_PAGE_REL}`), 'Other deleted pages stay');
+});
+
+test('a deleted page merely missing locally is never removed from the backup', async () => {
+  const env = makeEnv({ local: trashLibrary(), localCatalog: trashCatalogRaw() });
+  await syncBackup(env);
+  env.localFiles.delete(LIVE_PAGE_REL);
+  const result = await syncBackup(env);
+  assert.deepEqual(result, { status: 'ok', copied: 0, removed: 0 });
+  assert.ok(env.backupFiles.has(`${BACKUP_DIR}/${LIVE_PAGE_REL}`));
+  assert.ok(manifestIn(env).files[LIVE_PAGE_REL]);
+});
+
+test("permanently deleting a note removes its deleted pages from the backup through the note's tombstone", async () => {
+  const env = makeEnv({ local: trashLibrary(), localCatalog: trashCatalogRaw({ trashedNoteIds: ['trashed-note'] }) });
+  await syncBackup(env);
+  env.localFiles.delete('notebook-bodies/trashed-note.body');
+  env.localFiles.delete(TRASHED_NOTE_PAGE_REL);
+  env.localCatalog = trashCatalogRaw({ deletedNoteIds: { 'trashed-note': '2026-12-20T12:00:00.000Z' } });
+  const result = await syncBackup(env);
+  assert.deepEqual(result, { status: 'ok', copied: 0, removed: 2 });
+  assert.equal(env.backupFiles.has(`${BACKUP_DIR}/${TRASHED_NOTE_PAGE_REL}`), false);
+  assert.ok(env.backupFiles.has(`${BACKUP_DIR}/${LIVE_PAGE_REL}`));
+});
+
+test('restore and resume skip a deleted page that already left Trash on this device', async () => {
+  const device = makeEnv({ local: trashLibrary(), localCatalog: trashCatalogRaw() });
+  await syncBackup(device);
+  // This device restored page-1 but the backup has not synced since: its copy is still mirrored.
+  const local = trashLibrary();
+  delete local[LIVE_PAGE_REL];
+  const env = makeEnv({
+    local,
+    backup: Object.fromEntries(device.backupFiles),
+    localCatalog: trashCatalogRaw({ deletedTrashedPageIds: { 'page-1': '2026-12-20T11:00:00.000Z' } }),
+  });
+  assert.equal(await resumeRestoreIfIncomplete(env), null, 'A tombstoned page must not look like an unfinished restore');
+  const result = await restoreFromBackup(env);
+  assert.deepEqual(result, { status: 'ok', restored: 0 });
+  assert.equal(env.localFiles.has(LIVE_PAGE_REL), false, 'The page must not reappear in Trash');
+});
+
+test('an interrupted restore resumes missing deleted pages', async () => {
+  const device = makeEnv({ local: trashLibrary(), localCatalog: trashCatalogRaw() });
+  await syncBackup(device);
+  const local = trashLibrary();
+  delete local[LIVE_PAGE_REL];
+  const env = makeEnv({ local, backup: Object.fromEntries(device.backupFiles), localCatalog: trashCatalogRaw() });
+  const result = await resumeRestoreIfIncomplete(env);
+  assert.deepEqual(result, { status: 'ok', restored: 1 });
+  assert.equal(env.localFiles.get(LIVE_PAGE_REL).contents, trashLibrary()[LIVE_PAGE_REL].contents);
+});
+
+test('page tombstones survive catalog parsing and a backup catalog merge, and expire like note tombstones', () => {
+  const now = '2026-12-20T12:00:00.000Z';
+  const old = new Date(Date.parse(now) - TOMBSTONE_TTL_MS - 1000).toISOString();
+  const base = parseCatalog(trashCatalogRaw({ deletedTrashedPageIds: { stale: old, kept: now } }));
+  assert.deepEqual(base.deletedTrashedPageIds, { stale: old, kept: now });
+  const next = withTrashedPageTombstone(base, 'page-9', now);
+  assert.deepEqual(next.deletedTrashedPageIds, { kept: now, 'page-9': now });
+  assert.equal(parseCatalog(catalogRaw(['a'])).deletedTrashedPageIds, undefined,
+    'Catalogs without page tombstones stay unchanged');
+
+  const merged = mergeBackupCatalog(JSON.stringify(next), catalogRaw(['from-backup']));
+  assert.deepEqual(merged.deletedTrashedPageIds, { kept: now, 'page-9': now });
 });
