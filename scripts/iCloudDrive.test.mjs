@@ -320,3 +320,17 @@ test('sync ignores the PDF mirror folder and anything that is not a top-level pa
   }
   assert.equal(format.isSyncedNotebookName('Lecture — note-1-abc.opennotes'), true);
 });
+
+test('the portable notebook format carries the note page size', () => {
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const manifest = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', hasBody: true, hasPdf: false,
+    note: { id: 'note-a4', title: 'A4', updatedAt: '2026-12-01T00:00:00.000Z', backgroundType: 'grid', pageSize: a4 },
+  }));
+  assert.deepEqual(manifest.note.pageSize, a4);
+  const legacy = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', hasBody: true, hasPdf: false,
+    note: { id: 'note-old', title: 'Old', updatedAt: '2026-12-01T00:00:00.000Z', backgroundType: 'grid' },
+  }));
+  assert.equal(legacy.note.pageSize, undefined);
+});

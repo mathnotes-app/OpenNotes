@@ -23,3 +23,11 @@ export function presetId(): string {
 export function imageId(): string {
   return `img-${Date.now()}-${rand()}`;
 }
+
+export function pageId(): string {
+  return `page-${Date.now()}-${rand()}`;
+}
+
+export function trashedPageId(): string {
+  return `trashed-page-${Date.now()}-${rand()}`;
+}

@@ -15,18 +15,23 @@ import UIKit
 final class PencilInteractionModule: RCTEventEmitter, UIPencilInteractionDelegate {
   static let tapEvent = "pencilTap"
   static let squeezeEvent = "pencilSqueeze"
+  static let longSqueezeEvent = "pencilLongSqueeze"
+  /// Holding a squeeze this long fires a long squeeze. Matches LONG_SQUEEZE_MS in pencilActions.ts.
+  static let longSqueezeDelay: TimeInterval = 0.5
 
   private var interaction: UIPencilInteraction?
   private weak var hostWindow: UIWindow?
   private var listening = false
   private var keyWindowObserver: NSObjectProtocol?
+  private var longSqueezeTimer: Timer?
+  private var squeezeHeldPastLong = false
 
   override static func requiresMainQueueSetup() -> Bool { true }
 
   override var methodQueue: DispatchQueue! { .main }
 
   override func supportedEvents() -> [String]! {
-    [Self.tapEvent, Self.squeezeEvent]
+    [Self.tapEvent, Self.squeezeEvent, Self.longSqueezeEvent]
   }
 
   override func startObserving() {
@@ -41,6 +46,7 @@ final class PencilInteractionModule: RCTEventEmitter, UIPencilInteractionDelegat
 
   override func stopObserving() {
     listening = false
+    cancelLongSqueeze()
     if let observer = keyWindowObserver {
       NotificationCenter.default.removeObserver(observer)
       keyWindowObserver = nil
@@ -103,19 +109,53 @@ final class PencilInteractionModule: RCTEventEmitter, UIPencilInteractionDelegat
     emit(Self.tapEvent, preferred: Self.preferredTapActionName())
   }
 
+  /// A squeeze starts a timer. Still held when it fires, the squeeze is a
+  /// long squeeze and is reported at that moment; the release then carries
+  /// heldPastLongSqueeze so JavaScript skips the short action when a long
+  /// action is chosen. A quick release is a plain squeeze, as before. The
+  /// 'system' palette preference is resolved in JavaScript for both.
   @available(iOS 17.5, *)
   func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
-    // Act once, when the squeeze completes; .began/.changed only signal intent.
-    guard squeeze.phase == .ended else { return }
-    emit(Self.squeezeEvent, preferred: Self.preferredSqueezeActionName())
+    switch squeeze.phase {
+    case .began:
+      startLongSqueeze()
+    case .ended:
+      let heldPastLong = squeezeHeldPastLong
+      cancelLongSqueeze()
+      emit(Self.squeezeEvent, preferred: Self.preferredSqueezeActionName(), extra: ["heldPastLongSqueeze": heldPastLong])
+    case .cancelled:
+      cancelLongSqueeze()
+    default:
+      break
+    }
   }
 
-  private func emit(_ name: String, preferred: String) {
+  private func startLongSqueeze() {
+    cancelLongSqueeze()
+    let timer = Timer(timeInterval: Self.longSqueezeDelay, repeats: false) { [weak self] _ in
+      guard let self else { return }
+      self.longSqueezeTimer = nil
+      self.squeezeHeldPastLong = true
+      self.emit(Self.longSqueezeEvent, preferred: Self.preferredSqueezeActionName())
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    longSqueezeTimer = timer
+  }
+
+  private func cancelLongSqueeze() {
+    longSqueezeTimer?.invalidate()
+    longSqueezeTimer = nil
+    squeezeHeldPastLong = false
+  }
+
+  private func emit(_ name: String, preferred: String, extra: [String: Any] = [:]) {
     guard listening else { return }
-    sendEvent(withName: name, body: [
+    var body: [String: Any] = [
       "preferredAction": preferred,
       "timestamp": Date().timeIntervalSince1970 * 1000,
-    ])
+    ]
+    body.merge(extra) { _, new in new }
+    sendEvent(withName: name, body: body)
   }
 
   // MARK: - System preferences

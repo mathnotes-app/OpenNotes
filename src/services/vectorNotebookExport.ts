@@ -6,7 +6,7 @@ import {
 import { indexAssetsByPage } from '../utils/continuousAssets';
 import { imageLayerOrder, textLayerOrder } from '../utils/visualLayerOrder';
 import { pageBackgroundType } from '../utils/paperSpacing';
-import { NOTE_PAGE_HEIGHT, NOTE_PAGE_WIDTH } from './pdfExportHtml';
+import { LEGACY_PAGE_SIZE, exportSheet, pageLayout, type NotePageSize } from '../utils/pageSize';
 
 export async function exportVectorNotebook(
   data: SerializedNotebookData,
@@ -16,12 +16,14 @@ export async function exportVectorNotebook(
   selected: number[],
   bookDrawings?: string[],
   progress?: ExportProgress,
+  pageSize: NotePageSize = LEGACY_PAGE_SIZE,
 ): Promise<string> {
   const label = bookDrawings ? 'Adding notes to marked pages' : 'Rendering PDF pages';
   progress?.update({ label, done: 0, total: selected.length });
-  const width = Math.round(NOTE_PAGE_WIDTH * density);
-  const height = Math.round(NOTE_PAGE_HEIGHT * density);
-  const assets = indexAssetsByPage(data.pages, NOTE_PAGE_HEIGHT);
+  const layout = pageLayout(pageSize);
+  const width = Math.round(layout.width * density);
+  const height = Math.round(layout.height * density);
+  const assets = indexAssetsByPage(data.pages, layout.height);
   const payloads = data.pages.map(page => page.data ?? '{"pages":{}}');
   // Each projection decodes the entire document to preserve strokes crossing
   // page boundaries. Batch selected pages by ink size, never by PDF file size.
@@ -84,6 +86,7 @@ export async function exportVectorNotebook(
     });
     return {
       width, height, density: 2, pageIndex: index, layers,
+      sheet: exportSheet(pageSize, paper === 'pdf'),
       ...(paper === 'pdf' ? { pdfPage: bookDrawings ? outputIndex + 1 : page.pdfPageNumber ?? index + 1 } : { paper }),
     };
   });

@@ -1,14 +1,14 @@
 import type { InkTextBox, InsertedElement } from '@mathnotes/mobile-ink';
 import { imageLayerOrder, textLayerOrder } from '../utils/visualLayerOrder.ts';
 
-export const NOTE_PAGE_WIDTH = 820;
-export const NOTE_PAGE_HEIGHT = 1061;
-export const PDF_PAGE_WIDTH = 612;
-export const PDF_PAGE_HEIGHT = 792;
 // expo-print uses PDF points for page size, while HTML uses 96 CSS pixels per inch.
 const CSS_PIXELS_PER_POINT = 96 / 72;
-const CSS_PAGE_WIDTH = PDF_PAGE_WIDTH * CSS_PIXELS_PER_POINT;
-const CSS_PAGE_HEIGHT = PDF_PAGE_HEIGHT * CSS_PIXELS_PER_POINT;
+
+/** Note page in layout units, and the sheet it prints on in PDF points. */
+export interface PrintGeometry {
+  layout: { width: number; height: number };
+  sheet: { width: number; height: number };
+}
 
 export interface PrintableImage {
   element: InsertedElement;
@@ -24,12 +24,20 @@ export interface PrintablePage {
   textBoxes: InkTextBox[];
 }
 
-const CONTENT_SCALE = Math.min(
-  CSS_PAGE_WIDTH / NOTE_PAGE_WIDTH,
-  CSS_PAGE_HEIGHT / NOTE_PAGE_HEIGHT,
-);
-const CONTENT_LEFT = (CSS_PAGE_WIDTH - NOTE_PAGE_WIDTH * CONTENT_SCALE) / 2;
-const CONTENT_TOP = (CSS_PAGE_HEIGHT - NOTE_PAGE_HEIGHT * CONTENT_SCALE) / 2;
+function contentPlacement({ layout, sheet }: PrintGeometry) {
+  const cssWidth = sheet.width * CSS_PIXELS_PER_POINT;
+  const cssHeight = sheet.height * CSS_PIXELS_PER_POINT;
+  const scale = Math.min(cssWidth / layout.width, cssHeight / layout.height);
+  return {
+    scale,
+    left: (cssWidth - layout.width * scale) / 2,
+    top: (cssHeight - layout.height * scale) / 2,
+  };
+}
+
+function inches(points: number): string {
+  return Number((points / 72).toFixed(4)) + 'in';
+}
 
 function finite(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -94,7 +102,10 @@ function textBoxHtml(box: InkTextBox, order: number): string {
     escapeHtml(box.content) + '</div>';
 }
 
-export function buildPdfHtml(pages: PrintablePage[]): string {
+/** Every page in one call prints on the same sheet: expo-print takes one paper size per job. */
+export function buildPdfHtml(pages: PrintablePage[], geometry: PrintGeometry): string {
+  const { layout, sheet } = geometry;
+  const placement = contentPlacement(geometry);
   const pageHtml = pages.map((page) => {
     const items = [
       ...page.images.map(image => ({ layer: imageLayerOrder(image.element), z: finite(image.element.zIndex, 1), image })),
@@ -119,8 +130,8 @@ export function buildPdfHtml(pages: PrintablePage[]): string {
         (++index) + '" src="' + imageSrc(page.inkUri) + '" />';
     }
     return '<section class="page"><div class="content" style="left:' +
-      CONTENT_LEFT + 'px;top:' + CONTENT_TOP + 'px;transform:scale(' +
-      CONTENT_SCALE + ')"><img class="raster" src="' +
+      placement.left + 'px;top:' + placement.top + 'px;transform:scale(' +
+      placement.scale + ')"><img class="raster" src="' +
       imageSrc(page.rasterUri) + '" />' + overlays +
       '</div></section>';
   }).join('');
@@ -129,15 +140,15 @@ export function buildPdfHtml(pages: PrintablePage[]): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1" />' +
     '<style>' +
     '*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}' +
-    '@page{size:letter;margin:0}' +
-    '.page{position:relative;width:' + PDF_PAGE_WIDTH / 72 +
-    'in;height:' + PDF_PAGE_HEIGHT / 72 + 'in;margin:0;' +
+    '@page{size:' + inches(sheet.width) + ' ' + inches(sheet.height) + ';margin:0}' +
+    '.page{position:relative;width:' + inches(sheet.width) +
+    ';height:' + inches(sheet.height) + ';margin:0;' +
     'overflow:hidden;page-break-inside:avoid;break-inside:avoid}' +
     '.page:not(:last-child){page-break-after:always;break-after:page}' +
-    '.content{position:absolute;width:' + NOTE_PAGE_WIDTH + 'px;height:' +
-    NOTE_PAGE_HEIGHT + 'px;transform-origin:top left}' +
-    '.raster{position:absolute;left:0;top:0;width:' + NOTE_PAGE_WIDTH +
-    'px;height:' + NOTE_PAGE_HEIGHT + 'px;' +
+    '.content{position:absolute;width:' + layout.width + 'px;height:' +
+    layout.height + 'px;transform-origin:top left}' +
+    '.raster{position:absolute;left:0;top:0;width:' + layout.width +
+    'px;height:' + layout.height + 'px;' +
     'object-fit:contain;display:block}' +
     '.inserted-image{position:absolute;overflow:hidden;border-radius:4px}' +
     '.inserted-image img{position:absolute;max-width:none;max-height:none;' +

@@ -95,7 +95,7 @@ function PresetChip({
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={t.penPresets.use(preset.name)}
-      accessibilityHint={t.penPresets.describe(descriptor.label, preset.width)}
+      accessibilityHint={presetDescription(preset)}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => [
         toolbarButtonStyles.button,
@@ -113,6 +113,12 @@ function PresetChip({
   );
 }
 
+/** "Highlighter, size 14, Chisel": the tool, width and, for a chisel highlighter, its tip. */
+export function presetDescription(preset: PenPreset): string {
+  const base = t.penPresets.describe(TOOL_BY_TYPE[preset.toolType].label, preset.width);
+  return preset.tip === 'chisel' ? `${base}, ${t.highlighterTip.chisel}` : base;
+}
+
 /** Color dot whose diameter reflects the stroke width within the tool's range. */
 export function PresetSwatch({ preset, color, size, ring }: { preset: PenPreset; color: string; size: number; ring: string }) {
   const [min, max] = WIDTH_RANGE[preset.toolType];
@@ -124,7 +130,8 @@ export function PresetSwatch({ preset, color, size, ring }: { preset: PenPreset;
         style={{
           width: diameter,
           height: diameter,
-          borderRadius: diameter / 2,
+          borderRadius: preset.tip === 'chisel' ? 2 : diameter / 2,
+          ...(preset.tip === 'chisel' ? { width: Math.max(4, Math.round(diameter * 0.45)), transform: [{ rotate: '20deg' }] } : {}),
           backgroundColor: color,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: ring,

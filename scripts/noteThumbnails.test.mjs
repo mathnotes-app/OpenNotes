@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as pageSize from '../src/utils/pageSize.ts';
 import * as paperSpacing from '../src/utils/paperSpacing.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
 import * as folderTree from '../src/services/folderTree.ts';
@@ -46,6 +47,9 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
       if (name === '../utils/promiseQueue') return { createPromiseQueue };
       if (name === '../utils/id') return {};
       if (name === '../utils/paperSpacing') return paperSpacing;
+      if (name === '../utils/pageSize') return pageSize;
+      if (name === './pageTrashStore') return { deleteTrashedPagesForNotes: async () => {} };
+      if (name === './zoomLockStore') return { forgetZoomLock: async () => {} };
       if (name === './catalogStore') return {};
       if (name === './folderTree') return folderTree;
       if (name === '../utils/timestamps') return timestamps;

@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresZhHans } from '../features/zhHans';
 
 export const zhHans: Strings = {
+  ...featuresZhHans,
   common: {
     cancel: '取消',
     delete: '删除',
@@ -151,8 +153,8 @@ export const zhHans: Strings = {
     system: "跟随系统",
     light: "浅色",
     dark: "深色",
-    returnToPen: "擦除后切回笔",
-    returnToPenDetail: "每次擦除后切回笔。",
+    returnToPen: "擦除后切回原工具",
+    returnToPenDetail: "每擦一笔后，切回你正在使用的钢笔、荧光笔、蜡笔或书法笔，并保持相同的颜色、粗细和笔头。",
     size: "大小",
   },
   writing: {

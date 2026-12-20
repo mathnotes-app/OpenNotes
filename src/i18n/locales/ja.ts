@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresJa } from '../features/ja';
 
 export const ja: Strings = {
+  ...featuresJa,
   common: {
     cancel: 'キャンセル',
     delete: '削除',
@@ -152,8 +154,8 @@ export const ja: Strings = {
     system: "システム",
     light: "ライト",
     dark: "ダーク",
-    returnToPen: "消しゴムの後にペンに戻す",
-    returnToPenDetail: "消す操作のたびにペンに戻します。",
+    returnToPen: "消去後に元に戻す",
+    returnToPenDetail: "消しゴムで消すたびに、使っていたペン、蛍光ペン、クレヨン、カリグラフィーペンに、同じ色・サイズ・ペン先のまま戻ります。",
     size: "サイズ",
   },
   writing: {

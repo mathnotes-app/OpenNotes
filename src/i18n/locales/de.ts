@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresDe } from '../features/de';
 
 export const de: Strings = {
+  ...featuresDe,
   common: {
     cancel: 'Abbrechen',
     delete: 'Löschen',
@@ -152,8 +154,8 @@ export const de: Strings = {
     system: "System",
     light: "Hell",
     dark: "Dunkel",
-    returnToPen: "Nach dem Radieren zum Stift wechseln",
-    returnToPenDetail: "Nach jedem Radierstrich zum Stift zurückkehren.",
+    returnToPen: "Nach dem Radieren zurückwechseln",
+    returnToPenDetail: "Nach jedem Radierstrich zum zuletzt verwendeten Stift, Textmarker, Wachsstift oder Kalligrafiestift zurückkehren, mit derselben Farbe, Stärke und Spitze.",
     size: "Größe",
   },
   writing: {

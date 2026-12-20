@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -20,6 +21,18 @@ class MainActivity : ReactActivity() {
     setTheme(R.style.AppTheme);
     exposeSharedPdf(intent)
     super.onCreate(null)
+  }
+
+  // The stylus side button is reported on touch and hover events; watch both
+  // before the views handle them, without consuming anything.
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    StylusButtonModule.onMotionEvent(event)
+    return super.dispatchTouchEvent(event)
+  }
+
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+    StylusButtonModule.onMotionEvent(event)
+    return super.dispatchGenericMotionEvent(event)
   }
 
   override fun onNewIntent(intent: Intent) {

@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresPt } from '../features/pt';
 
 export const pt: Strings = {
+  ...featuresPt,
   common: {
     cancel: 'Cancelar',
     delete: 'Apagar',
@@ -152,8 +154,8 @@ export const pt: Strings = {
     system: "Sistema",
     light: "Claro",
     dark: "Escuro",
-    returnToPen: "Voltar à caneta após apagar",
-    returnToPenDetail: "Voltar à caneta após cada traço de borracha.",
+    returnToPen: "Voltar após apagar",
+    returnToPenDetail: "Após cada traço de borracha, voltar à caneta, marca-texto, giz de cera ou caneta de caligrafia que você estava usando, com a mesma cor, tamanho e ponta.",
     size: "Tamanho",
   },
   writing: {

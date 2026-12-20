@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as pageSize from '../src/utils/pageSize.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
 import { imageLayerOrder, overlayLayerBoundaries, textLayerOrder } from '../src/utils/visualLayerOrder.ts';
 import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
@@ -55,6 +56,7 @@ function harness({ nativeFails = false, nativeParagraphBuilder = false, nativeIm
     if (name === '../utils/promiseQueue') return { createPromiseQueue };
     if (name === '../utils/visualLayerOrder') return { imageLayerOrder, overlayLayerBoundaries, textLayerOrder };
     if (name === '../utils/paperSpacing') return { pageBackgroundType };
+    if (name === '../utils/pageSize') return pageSize;
     if (name === 'react-native') return { Platform: { OS: 'ios' }, PixelRatio: { get: () => 2 } };
     if (name === './pdfUtilsModule') return {
       PDFUtilsModule: nativeImage ? { readImageForThumbnail: nativeImage } : undefined,

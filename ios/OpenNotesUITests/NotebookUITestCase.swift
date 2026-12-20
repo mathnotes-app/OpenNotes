@@ -74,6 +74,49 @@ class NotebookUITestCase: XCTestCase {
     return app
   }
 
+  func waitFor(_ predicate: NSPredicate, _ object: Any?, timeout: TimeInterval = 10) -> Bool {
+    XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: object)], timeout: timeout) == .completed
+  }
+
+  func closePopover(_ app: XCUIApplication) {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.8)).tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element(app, "tool-width-slider")))
+  }
+
+  /// Opens the highlighter's settings and chooses a tip.
+  func setHighlighterTip(_ app: XCUIApplication, _ tip: String) {
+    let button = element(app, "tool-highlighter")
+    if !button.isSelected { button.tap() }
+    button.tap()
+    let option = element(app, "highlighter-tip-\(tip)")
+    XCTAssertTrue(option.waitForExistence(timeout: 10))
+    option.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), option))
+    closePopover(app)
+  }
+
+  func setFingerDrawing(_ app: XCUIApplication, _ enabled: Bool) {
+    let toggle = element(app, enabled ? "Enable finger drawing" : "Disable finger drawing")
+    let done = element(app, enabled ? "Disable finger drawing" : "Enable finger drawing")
+    if toggle.waitForExistence(timeout: 3) { toggle.tap() }
+    XCTAssertTrue(done.waitForExistence(timeout: 10))
+  }
+
+  func drag(_ app: XCUIApplication, from: CGPoint, to: CGPoint) {
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    origin.withOffset(CGVector(dx: from.x, dy: from.y)).press(forDuration: 0.05,
+      thenDragTo: origin.withOffset(CGVector(dx: to.x, dy: to.y)), withVelocity: .slow, thenHoldForDuration: 0.1)
+  }
+
+  func confirmAlert(_ app: XCUIApplication, _ label: String) {
+    let button = app.alerts.buttons[label]
+    XCTAssertTrue(button.waitForExistence(timeout: 8))
+    // The audit ignores animation idleness. Do not tap through the alert transition.
+    Thread.sleep(forTimeInterval: 0.55)
+    button.tap()
+    XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+  }
+
   func attach(_ app: XCUIApplication, _ name: String) {
     let screenshot = XCTAttachment(screenshot: app.screenshot())
     screenshot.name = name

@@ -56,3 +56,23 @@ after installing and launching the app once, then run only that test:
 python3 scripts/seed-github-star-prompt.py SIMULATOR_UUID
 xcodebuild test-without-building ... -only-testing:OpenNotesUITests/GithubStarPromptUITests
 ```
+
+## Paper, page trash and pen tools
+
+`PaperAndTrashUITests` needs no seeded fixtures: each test creates its own
+uniquely titled note. It checks that an A4 note draws A4-shaped pages, exports,
+and switches to US Letter; that a deleted page and its ink come back from
+Trash; that one eraser stroke returns to the highlighter with its chisel tip
+when "Switch back after erasing" is on; that a locked zoom ignores pinch and
+double tap but still scrolls, and survives a relaunch; and that ink selected
+with the lasso moves onto the next page and back with one undo.
+`ToolbarUITests/testChiselHighlighterPresetRestoresItsTip` covers the tip in
+pen presets.
+
+The exporter leaves its PDF in the app's `tmp` directory. Right after the
+suite, check that the newest export is a three-page A4 document:
+
+```sh
+data=$(xcrun simctl get_app_container SIMULATOR_UUID com.builderpro.opennotes data)
+python3 scripts/ci/check-export-page-size.py "$data" 595.28 841.89 3
+```

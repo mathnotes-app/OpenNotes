@@ -1,4 +1,5 @@
 import type { Strings } from './en';
+import { featuresRu } from '../features/ru';
 
 function ruPlural(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
@@ -9,6 +10,7 @@ function ruPlural(n: number, one: string, few: string, many: string): string {
 }
 
 export const ru: Strings = {
+  ...featuresRu,
   common: {
     cancel: 'Отменить',
     delete: 'Удалить',
@@ -163,8 +165,8 @@ export const ru: Strings = {
     system: "Системное",
     light: "Светлое",
     dark: "Тёмное",
-    returnToPen: "Вернуться к ручке после ластика",
-    returnToPenDetail: "Возвращаться к ручке после каждого стирания.",
+    returnToPen: "Возвращаться после стирания",
+    returnToPenDetail: "После каждого штриха ластиком возвращаться к ручке, маркеру, мелку или каллиграфическому перу, которые вы использовали, с тем же цветом, размером и наконечником.",
     size: "Размер",
   },
   writing: {

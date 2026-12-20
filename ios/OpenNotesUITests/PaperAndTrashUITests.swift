@@ -1,0 +1,279 @@
+import XCTest
+import UIKit
+
+/// Page sizes, deleted-page recovery, switching back after erasing, locked
+/// zoom and moving lasso-selected ink across a page boundary. Every test
+/// creates its own uniquely titled note, so no seeded fixtures are needed.
+/// The A4 test leaves its exported PDF in the app's temporary directory;
+/// CI checks that file's page size with scripts/ci/check-export-page-size.py.
+final class PaperAndTrashUITests: NotebookUITestCase {
+  private func launchApp() -> XCUIApplication {
+    NativeCanvasAudit.useRunLoopQuiescence()
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchPrepared(app)
+    for label in ["Not now", "Not Now"] {
+      let button = app.buttons[label]
+      if button.waitForExistence(timeout: 2) { button.tap() }
+    }
+    return app
+  }
+
+  private func uniqueTitle(_ prefix: String) -> String {
+    "\(prefix) \(Int(Date().timeIntervalSince1970) % 100_000)"
+  }
+
+  /// Creates a titled note on narrow lined paper, optionally choosing a page size first.
+  @discardableResult
+  private func createNote(_ app: XCUIApplication, title: String, pageSize: String? = nil) -> XCUIElement {
+    tap(app, "library-create")
+    tap(app, "New Note")
+    if let pageSize {
+      let option = element(app, "new-note-page-size-\(pageSize)")
+      XCTAssertTrue(option.waitForExistence(timeout: 10))
+      option.tap()
+      XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), option), "\(pageSize) must be chosen")
+    }
+    let field = element(app, "new-note-title")
+    XCTAssertTrue(field.waitForExistence(timeout: 10))
+    field.tap()
+    typeReliably(field, title)
+    tap(app, "paper-lined-narrow")
+    let viewport = element(app, "ink-viewport")
+    XCTAssertTrue(viewport.waitForExistence(timeout: 30))
+    XCTAssertTrue(element(app, "tool-pen").waitForExistence(timeout: 20))
+    return viewport
+  }
+
+  private func openNote(_ app: XCUIApplication, title: String) -> XCUIElement {
+    let card = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'note-' AND NOT (identifier BEGINSWITH 'note-menu-') AND label CONTAINS %@", title)).firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 15), "Missing library card for \(title)")
+    for _ in 0..<6 where !card.isHittable { app.swipeUp() }
+    card.tap()
+    let viewport = element(app, "ink-viewport")
+    XCTAssertTrue(viewport.waitForExistence(timeout: 30))
+    XCTAssertTrue(element(app, "tool-pen").waitForExistence(timeout: 20))
+    return viewport
+  }
+
+  private func addPage(_ app: XCUIApplication) {
+    tap(app, "Pages")
+    tap(app, "Add page")
+    XCTAssertTrue(element(app, "Add page").waitForNonExistence(timeout: 20))
+  }
+
+  /// Scrolls (finger drawing must be off) until a page boundary sits near the middle of the viewport.
+  private func centerBoundary(_ app: XCUIApplication, _ viewport: XCUIElement, _ index: Int) -> XCUIElement {
+    let boundary = element(app, "ink-page-boundary-\(index)")
+    XCTAssertTrue(boundary.waitForExistence(timeout: 10))
+    for _ in 0..<8 {
+      let offset = viewport.frame.midY - boundary.frame.midY
+      if abs(offset) < viewport.frame.height * 0.15 { break }
+      let margin = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+      margin.press(forDuration: 0.1, thenDragTo: margin.withOffset(CGVector(dx: 0, dy: max(-300, min(300, offset)))),
+        withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+    XCTAssertLessThan(abs(viewport.frame.midY - boundary.frame.midY), viewport.frame.height * 0.2,
+      "Page boundary \(index) must be brought into view")
+    return boundary
+  }
+
+  /// Height over width of one page as drawn, from the spacing of two page boundaries.
+  private func pageAspect(_ app: XCUIApplication) -> CGFloat {
+    let first = element(app, "ink-page-boundary-1")
+    let second = element(app, "ink-page-boundary-2")
+    XCTAssertTrue(first.waitForExistence(timeout: 10) && second.waitForExistence(timeout: 10))
+    return (second.frame.midY - first.frame.midY) / first.frame.width
+  }
+
+  func testA4NoteKeepsItsShapeExportsA4AndCanChangeSize() {
+    let app = launchApp()
+    createNote(app, title: uniqueTitle("A4 paper"), pageSize: "a4")
+    addPage(app)
+    addPage(app)
+    XCTAssertEqual(pageAspect(app), 1160.0 / 820.0, accuracy: 0.015, "An A4 note must draw A4-shaped pages")
+    tap(app, "editor-preferences")
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "note-page-size-a4")),
+      "Settings must show the note's A4 page size")
+    tap(app, "Done")
+
+    tap(app, "Export")
+    assertPDFShareSheet(app)
+    attach(app, "A4 note export share sheet")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap()
+    XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForNonExistence(timeout: 15))
+
+    // Growing never moves content, so Letter applies without a warning.
+    tap(app, "editor-preferences")
+    tap(app, "note-page-size-letter")
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "note-page-size-letter")))
+    tap(app, "Done")
+    XCTAssertEqual(pageAspect(app), 1061.0 / 820.0, accuracy: 0.015, "Switching to Letter must redraw Letter-shaped pages")
+  }
+
+  func testDeletedPageRestoresFromTrashWithItsInk() {
+    let app = launchApp()
+    let title = uniqueTitle("Trash page")
+    let viewport = createNote(app, title: title)
+    setFingerDrawing(app, true)
+    let center = CGPoint(x: viewport.frame.midX, y: viewport.frame.minY + viewport.frame.height * 0.3)
+    let rect = CGRect(x: center.x - 70, y: center.y - 8, width: 140, height: 16)
+    let blank = app.screenshot().image
+    drag(app, from: CGPoint(x: center.x - 80, y: center.y), to: CGPoint(x: center.x + 80, y: center.y))
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: rect), 20)
+    if !element(app, "ink-page-boundary-1").waitForExistence(timeout: 3) { addPage(app) }
+
+    tap(app, "Pages")
+    tap(app, "Delete page 1")
+    confirmAlert(app, "Delete")
+    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: rect), 20,
+      "The deleted page's ink must leave the note")
+
+    tap(app, "editor-back")
+    tap(app, "Trash")
+    XCTAssertTrue(element(app, "Page 1 of \(title)").waitForExistence(timeout: 10),
+      "Trash must list the page with its note title and page number")
+    tap(app, "trash-restore-page-\(title)-1")
+    XCTAssertTrue(element(app, "trash-restore-page-\(title)-1").waitForNonExistence(timeout: 10))
+    tap(app, "trash-done")
+
+    _ = openNote(app, title: title)
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: rect), 20,
+      "The restored page must be back in its original place with its ink")
+    attach(app, "Restored page")
+    tap(app, "editor-back")
+  }
+
+  func testEraserReturnsToHighlighterWithItsTip() {
+    let app = launchApp()
+    let viewport = createNote(app, title: uniqueTitle("Eraser return"))
+    tap(app, "editor-preferences")
+    let returnToPen = element(app, "return-to-pen")
+    XCTAssertTrue(returnToPen.waitForExistence(timeout: 10))
+    let wasOn = (returnToPen.value as? String) == "1"
+    if !wasOn { returnToPen.tap() }
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), returnToPen))
+    tap(app, "Done")
+    defer {
+      tap(app, "editor-preferences")
+      if !wasOn { element(app, "return-to-pen").tap() }
+      tap(app, "Done")
+    }
+
+    setFingerDrawing(app, true)
+    setHighlighterTip(app, "chisel")
+
+    let y = viewport.frame.minY + viewport.frame.height * 0.35
+    let rect = CGRect(x: viewport.frame.midX - 70, y: y - 8, width: 140, height: 16)
+    let blank = app.screenshot().image
+    drag(app, from: CGPoint(x: viewport.frame.midX - 90, y: y), to: CGPoint(x: viewport.frame.midX + 90, y: y))
+    let inked = app.screenshot().image
+    XCTAssertGreaterThan(changedInkPixels(blank, inked, rect: rect), 20)
+
+    tap(app, "tool-eraser")
+    drag(app, from: CGPoint(x: viewport.frame.midX, y: y - 40), to: CGPoint(x: viewport.frame.midX, y: y + 40))
+    XCTAssertGreaterThan(changedInkPixels(inked, app.screenshot().image, rect: rect), 20, "The eraser stroke must erase")
+    let highlighter = element(app, "tool-highlighter")
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), highlighter),
+      "After one eraser stroke the highlighter must be selected again")
+    XCTAssertFalse(element(app, "tool-eraser").isSelected)
+    highlighter.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "highlighter-tip-chisel")),
+      "The highlighter must come back with its chisel tip")
+    closePopover(app)
+    // Leave the shared highlighter round for other suites.
+    setHighlighterTip(app, "round")
+    tap(app, "editor-back")
+  }
+
+  func testZoomLockBlocksPinchAndDoubleTapButKeepsScrolling() {
+    let app = launchApp()
+    let title = uniqueTitle("Zoom lock")
+    let viewport = createNote(app, title: title)
+    addPage(app)
+    setFingerDrawing(app, false)
+    let boundary = element(app, "ink-page-boundary-1")
+    XCTAssertTrue(boundary.waitForExistence(timeout: 10))
+    let fitWidth = boundary.frame.width
+
+    let lock = element(app, "editor-zoom-lock")
+    XCTAssertTrue(lock.waitForExistence(timeout: 10))
+    lock.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1' AND label CONTAINS 'Locked at'"), lock),
+      "The lock must be on and announce its zoom")
+    attach(app, "Zoom locked")
+
+    viewport.pinch(withScale: 2.2, velocity: 1)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(boundary.frame.width, fitWidth, accuracy: fitWidth * 0.02, "Pinch must not zoom while locked")
+    viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).doubleTap()
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(boundary.frame.width, fitWidth, accuracy: fitWidth * 0.02, "Double tap must not zoom while locked")
+    let beforeScroll = boundary.frame.midY
+    _ = centerBoundary(app, viewport, 1)
+    XCTAssertNotEqual(boundary.frame.midY, beforeScroll, accuracy: 20, "Scrolling must still work while locked")
+
+    tap(app, "editor-back")
+    app.terminate()
+    let relaunched = launchApp()
+    let reopened = openNote(relaunched, title: title)
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1' AND label CONTAINS 'Locked at'"), element(relaunched, "editor-zoom-lock")),
+      "The note must reopen with its zoom locked")
+    setFingerDrawing(relaunched, false)
+    element(relaunched, "editor-zoom-lock").tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element(relaunched, "editor-zoom-lock")))
+    let reopenedBoundary = element(relaunched, "ink-page-boundary-1")
+    reopened.pinch(withScale: 2.2, velocity: 1)
+    XCTAssertTrue(waitFor(NSPredicate { _, _ in reopenedBoundary.frame.width > fitWidth * 1.3 }, nil),
+      "Pinch must zoom again once unlocked")
+    tap(relaunched, "editor-back")
+  }
+
+  /// XCUITest only synthesizes straight drags. The engine's lasso also selects
+  /// strokes its path crosses, so a straight lasso through the stroke selects it.
+  func testLassoSelectionMovesInkOntoTheNextPageAsOneUndo() {
+    let app = launchApp()
+    let title = uniqueTitle("Lasso move")
+    let viewport = createNote(app, title: title)
+    addPage(app)
+    setFingerDrawing(app, false)
+    let y = centerBoundary(app, viewport, 1).frame.midY
+    let x = viewport.frame.midX
+    setFingerDrawing(app, true)
+    tap(app, "tool-highlighter")
+    tap(app, "tool-pen")
+
+    let above = CGRect(x: x - 40, y: y - 210, width: 80, height: 100)
+    let below = above.offsetBy(dx: 0, dy: 240)
+    let blank = app.screenshot().image
+    drag(app, from: CGPoint(x: x - 30, y: y - 200), to: CGPoint(x: x + 30, y: y - 120))
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: above), 20)
+
+    tap(app, "tool-select")
+    drag(app, from: CGPoint(x: x - 80, y: y - 160), to: CGPoint(x: x + 80, y: y - 160))
+    drag(app, from: CGPoint(x: x, y: y - 160), to: CGPoint(x: x, y: y + 80))
+    tap(app, "tool-pen")
+    let moved = app.screenshot().image
+    attach(app, "Lasso selection moved across the page boundary")
+    XCTAssertLessThan(changedInkPixels(blank, moved, rect: above), 20, "The ink must leave the first page")
+    XCTAssertGreaterThan(changedInkPixels(blank, moved, rect: below), 20, "The ink must land on the second page")
+
+    tap(app, "Undo")
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: above), 20, "One undo must move it back")
+    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: below), 20)
+    tap(app, "Redo")
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: below), 20)
+
+    tap(app, "editor-back")
+    app.terminate()
+    let relaunched = launchApp()
+    let reopened = openNote(relaunched, title: title)
+    setFingerDrawing(relaunched, false)
+    let reopenedY = centerBoundary(relaunched, reopened, 1).frame.midY
+    XCTAssertGreaterThan(contrastingInkPixels(relaunched.screenshot().image,
+      rect: CGRect(x: x - 40, y: reopenedY + 30, width: 80, height: 100)), 20,
+      "The moved ink must be saved on the second page")
+    tap(relaunched, "editor-back")
+  }
+}

@@ -1,3 +1,5 @@
+import type { NotePageSize } from '../utils/pageSize';
+
 export type BackgroundType =
   | 'plain'
   | 'grid'
@@ -36,6 +38,8 @@ export interface NoteMetadata {
   trashedAt?: string;
   backgroundType: BackgroundType;
   lineSpacing?: LineSpacing;
+  /** Physical page size. Missing on notes saved before page sizes existed: those are US Letter. */
+  pageSize?: NotePageSize;
   pdfUri: string | null;
   thumbnailUri: string | null;
   thumbnailVersion?: number;

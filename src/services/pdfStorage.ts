@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import type { NotebookPage, SerializedNotebookData } from '@mathnotes/mobile-ink';
 import { PDFUtilsModule } from './pdfUtilsModule';
 import { isForeignContentUri } from '../utils/contentUri';
+import { LEGACY_PAGE_SIZE, pdfPageSize, type NotePageSize } from '../utils/pageSize';
 
 const PDFS_SUBDIR = 'pdfs/';
 const FAST_READ_CHUNK_SIZE = 128 * 1024;
@@ -36,6 +37,8 @@ export interface PickedPdfResult {
   uri: string;
   name: string;
   pageCount: number;
+  /** The first page's shape; the note's pages take it so the PDF fills them. */
+  pageSize: NotePageSize;
 }
 
 export async function importPdf(noteId: string): Promise<PickedPdfResult | null> {
@@ -82,8 +85,8 @@ async function storePdf(noteId: string, from: string, name: string): Promise<Pic
   await ensureDir();
   const uri = pdfPath(noteId);
   await FileSystem.copyAsync({ from, to: uri });
-  const pageCount = await extractPdfPageCount(uri);
-  return { uri, name, pageCount };
+  const [pageCount, pageSize] = await Promise.all([extractPdfPageCount(uri), extractFirstPageSize(uri)]);
+  return { uri, name, pageCount, pageSize };
 }
 
 export async function deletePdfForNote(noteId: string): Promise<void> {
@@ -153,6 +156,26 @@ async function extractPdfPageCount(fileUri: string): Promise<number> {
   }
 
   return extractPdfPageCountFallback(fileUri);
+}
+
+/**
+ * The first page's media box. A PDF whose size cannot be read still imports:
+ * its pages then sit centered on Letter-shaped pages, as every PDF did before
+ * page sizes existed.
+ */
+async function extractFirstPageSize(fileUri: string): Promise<NotePageSize> {
+  if (!PDFUtilsModule?.getPageSizes) return LEGACY_PAGE_SIZE;
+  try {
+    const sizes = await withTimeout(
+      PDFUtilsModule.getPageSizes(fileUri),
+      NATIVE_PAGE_COUNT_TIMEOUT_MS,
+      'PDFUtilsModule.getPageSizes',
+    );
+    return pdfPageSize(sizes?.[0]?.width, sizes?.[0]?.height);
+  } catch (error) {
+    console.warn('[pdfStorage] could not read the PDF page size; using Letter pages', error);
+    return LEGACY_PAGE_SIZE;
+  }
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {

@@ -5,6 +5,7 @@
 import type { BackgroundType, FolderMetadata, NoteMetadata } from '../types/note';
 import { createPromiseQueue } from '../utils/promiseQueue.ts';
 import { isLineSpacing } from '../utils/paperSpacing.ts';
+import { parseNotePageSize } from '../utils/pageSize.ts';
 import { repairFolderHierarchy } from './folderTree.ts';
 
 // Record<BackgroundType, true> forces a compile error if BackgroundType ever
@@ -108,6 +109,11 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
+function pageSizeField(value: unknown): Pick<NoteMetadata, 'pageSize'> {
+  const pageSize = parseNotePageSize(value);
+  return pageSize ? { pageSize } : {};
+}
+
 function normalizeNote(value: unknown): NoteMetadata | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
@@ -126,6 +132,7 @@ function normalizeNote(value: unknown): NoteMetadata | null {
     backgroundType,
     ...(isLineSpacing(v.lineSpacing)
       ? { lineSpacing: v.lineSpacing } : {}),
+    ...pageSizeField(v.pageSize),
     pdfUri: isNonEmptyString(v.pdfUri) ? v.pdfUri : null,
     thumbnailUri: isNonEmptyString(v.thumbnailUri) ? v.thumbnailUri : null,
     ...(isNonEmptyString(v.customCoverUri) ? { customCoverUri: v.customCoverUri } : {}),

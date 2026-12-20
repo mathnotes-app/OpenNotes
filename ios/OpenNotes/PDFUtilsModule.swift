@@ -249,6 +249,46 @@ class PDFUtilsModule: NSObject {
     }
   }
 
+  /// Media box size in points of every page, the box the canvas renders.
+  @objc
+  func getPageSizes(_ filePath: String,
+                    resolver: @escaping RCTPromiseResolveBlock,
+                    rejecter: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard let url = PDFUtilsModule.localFileURL(filePath) else {
+        rejecter("E_INVALID_PATH", "Invalid file URL: \(filePath)", nil)
+        return
+      }
+      guard let document = CGPDFDocument(url as CFURL) else {
+        rejecter("E_INVALID_PDF", "Failed to parse PDF document", nil)
+        return
+      }
+      guard document.isUnlocked else {
+        rejecter("E_LOCKED_PDF", "Password-protected PDF", nil)
+        return
+      }
+      guard document.numberOfPages > 0 else {
+        rejecter("E_INVALID_PDF", "No readable pages", nil)
+        return
+      }
+      var sizes: [[String: Double]] = []
+      sizes.reserveCapacity(document.numberOfPages)
+      for index in 1...document.numberOfPages {
+        guard let page = document.page(at: index) else {
+          rejecter("E_INVALID_PDF", "Page \(index) is unreadable", nil)
+          return
+        }
+        let box = page.getBoxRect(.mediaBox)
+        guard box.width.isFinite, box.height.isFinite, box.width > 0, box.height > 0 else {
+          rejecter("E_INVALID_PDF", "Page \(index) has no usable media box", nil)
+          return
+        }
+        sizes.append(["width": Double(box.width), "height": Double(box.height)])
+      }
+      resolver(sizes)
+    }
+  }
+
   @objc
   func copySecurityScopedFileToTmp(_ sourceUrl: String,
                                    resolver: @escaping RCTPromiseResolveBlock,

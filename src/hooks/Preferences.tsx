@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LAYOUT_VERSION, resolveLibraryLayout, type LibraryLayout } from '../utils/libraryLayoutPreference';
 import { isDefaultPaper, type DefaultPaper } from '../utils/defaultPaper';
 import type { InkPageDirection, InkSmoothingLevel } from '@mathnotes/mobile-ink';
+import { DEFAULT_PAPER_SIZE, isPaperSizeKind, type PaperSizeKind } from '../utils/pageSize';
 import { DEFAULT_PAGE_DIRECTION, DEFAULT_SMOOTHING, isPageDirection, isSmoothingLevel } from '../utils/inkPreferences';
 
 export type Appearance = 'system' | 'light' | 'dark';
@@ -16,6 +17,8 @@ type Preferences = {
   keepScreenAwake: boolean;
   confirmTrash: boolean;
   defaultPaper: DefaultPaper;
+  /** Page size for new notes. */
+  defaultPageSize: PaperSizeKind;
   smoothing: InkSmoothingLevel;
   pageDirection: InkPageDirection;
 };
@@ -27,6 +30,7 @@ type PreferencesContextValue = Preferences & {
   setKeepScreenAwake: (value: boolean) => void;
   setConfirmTrash: (value: boolean) => void;
   setDefaultPaper: (value: DefaultPaper) => void;
+  setDefaultPageSize: (value: PaperSizeKind) => void;
   setSmoothing: (value: InkSmoothingLevel) => void;
   setPageDirection: (value: InkPageDirection) => void;
 };
@@ -34,7 +38,7 @@ type PreferencesContextValue = Preferences & {
 const KEY = '@opennotes:preferences';
 const defaults: Preferences = {
   appearance: 'system', returnToPen: false, libraryLayout: 'columns', holdToShape: true,
-  keepScreenAwake: false, confirmTrash: true, defaultPaper: 'ask',
+  keepScreenAwake: false, confirmTrash: true, defaultPaper: 'ask', defaultPageSize: DEFAULT_PAPER_SIZE,
   smoothing: DEFAULT_SMOOTHING, pageDirection: DEFAULT_PAGE_DIRECTION,
 };
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
@@ -47,13 +51,14 @@ const validators: { [K in Exclude<keyof Preferences, 'libraryLayout'>]: (value: 
   keepScreenAwake: isBoolean,
   confirmTrash: isBoolean,
   defaultPaper: isDefaultPaper,
+  defaultPageSize: isPaperSizeKind,
   smoothing: isSmoothingLevel,
   pageDirection: isPageDirection,
 };
 const noop = () => {};
 const Context = createContext<PreferencesContextValue>({
   ...defaults, setAppearance: noop, setReturnToPen: noop, setLibraryLayout: noop, setHoldToShape: noop,
-  setKeepScreenAwake: noop, setConfirmTrash: noop, setDefaultPaper: noop, setSmoothing: noop, setPageDirection: noop,
+  setKeepScreenAwake: noop, setConfirmTrash: noop, setDefaultPaper: noop, setDefaultPageSize: noop, setSmoothing: noop, setPageDirection: noop,
 });
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
@@ -115,6 +120,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setKeepScreenAwake: next => update('keepScreenAwake', next),
     setConfirmTrash: next => update('confirmTrash', next),
     setDefaultPaper: next => update('defaultPaper', next),
+    setDefaultPageSize: next => update('defaultPageSize', next),
     setSmoothing: next => update('smoothing', next),
     setPageDirection: next => update('pageDirection', next),
   }), [preferences, update]);

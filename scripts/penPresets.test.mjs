@@ -7,6 +7,7 @@ import {
   addPreset,
   defaultPresetName,
   deletePreset,
+  effectiveTip,
   movePreset,
   nextPreset,
   parsePresets,
@@ -181,4 +182,36 @@ test('concurrent mutations apply in call order', async () => {
   ]);
 
   assert.deepEqual(store.getSnapshot().map((p) => p.id), ['a', 'b', 'c']);
+});
+
+test('a chisel highlighter preset keeps its tip; other tools never carry one', () => {
+  const chisel = addPreset([], { ...marker, tip: 'chisel' }, 'c1', 'Chisel');
+  assert.equal(chisel.ok, true);
+  assert.equal(chisel.presets[0].tip, 'chisel');
+  const penWithTip = addPreset([], { ...pen, tip: 'chisel' }, 'p1', 'Pen');
+  assert.equal('tip' in penWithTip.presets[0], false);
+  const round = addPreset([], { ...marker, tip: 'round' }, 'r1', 'Round');
+  assert.equal('tip' in round.presets[0], false);
+});
+
+test('round and chisel highlighters with the same color and size are different presets', () => {
+  const first = addPreset([], { ...marker, tip: 'chisel' }, 'c1', 'Chisel');
+  const second = addPreset(first.presets, marker, 'r1', 'Round');
+  assert.equal(second.ok, true);
+  assert.equal(second.presets.length, 2);
+  assert.equal(activePresetId(second.presets, { ...marker, tip: 'chisel' }), first.presets[0].id);
+  assert.equal(activePresetId(second.presets, { ...marker, tip: 'round' }), second.presets[1].id);
+});
+
+test('presets saved before tips existed read as round, and unknown tips are dropped', () => {
+  const parsed = parsePresets(JSON.stringify({ version: 1, presets: [
+    { id: 'a', name: 'Old', ...marker },
+    { id: 'b', name: 'Chisel', ...marker, width: 20, tip: 'chisel' },
+    { id: 'c', name: 'Odd', ...marker, width: 22, tip: 'felt' },
+    { id: 'd', name: 'Pen', ...pen, tip: 'chisel' },
+  ] }));
+  assert.deepEqual(parsed.map(preset => preset.tip), [undefined, 'chisel', undefined, undefined]);
+  assert.equal(effectiveTip(parsed[0]), 'round');
+  assert.equal(effectiveTip(parsed[3]), undefined);
+  assert.equal(JSON.parse(serializePresets(parsed)).presets[1].tip, 'chisel');
 });

@@ -1,10 +1,14 @@
 // Pure pen preset list operations. No React Native imports, so the rules are
 // unit tested under plain Node (scripts/penPresets.test.mjs).
+import type { InkHighlighterTip } from '@mathnotes/mobile-ink';
 
 export const PEN_PRESET_LIMIT = 8;
 export const PEN_PRESET_NAME_MAX = 40;
 export const PRESET_TOOLS = ['pen', 'highlighter', 'crayon', 'calligraphy'] as const;
 export type PresetTool = (typeof PRESET_TOOLS)[number];
+/** Highlighter nib: round (the original) or chisel. Kept as a local list so this file loads under plain Node. */
+export const HIGHLIGHTER_TIPS = ['round', 'chisel'] as const satisfies readonly InkHighlighterTip[];
+export type HighlighterTip = InkHighlighterTip;
 
 export interface PenPreset {
   id: string;
@@ -12,6 +16,8 @@ export interface PenPreset {
   toolType: PresetTool;
   color: string;
   width: number;
+  /** Highlighter presets only; missing means round, so presets saved earlier keep their look. */
+  tip?: HighlighterTip;
 }
 
 /** The parts of the live tool state a preset captures and restores. */
@@ -19,6 +25,21 @@ export interface PresetToolState {
   toolType: string;
   color: string;
   width: number;
+  tip?: HighlighterTip;
+}
+
+export function isHighlighterTip(value: unknown): value is HighlighterTip {
+  return (HIGHLIGHTER_TIPS as readonly unknown[]).includes(value);
+}
+
+/** The tip a tool state draws with: highlighters default to round, other tools have none. */
+export function effectiveTip(state: { toolType: string; tip?: unknown }): HighlighterTip | undefined {
+  if (state.toolType !== 'highlighter') return undefined;
+  return isHighlighterTip(state.tip) ? state.tip : 'round';
+}
+
+function tipField(toolType: string, tip: unknown): Pick<PenPreset, 'tip'> {
+  return toolType === 'highlighter' && tip === 'chisel' ? { tip: 'chisel' } : {};
 }
 
 export type PresetChange =
@@ -59,7 +80,9 @@ export function addPreset(
   if (presets.some((preset) => presetMatches(preset, state))) return { ok: false, reason: 'duplicate' };
   const normalized = normalizePresetName(name);
   if (!normalized) return { ok: false, reason: 'invalidName' };
-  const preset: PenPreset = { id, name: normalized, toolType: state.toolType, color: state.color, width: state.width };
+  const preset: PenPreset = {
+    id, name: normalized, toolType: state.toolType, color: state.color, width: state.width, ...tipField(state.toolType, state.tip),
+  };
   return { ok: true, presets: [...presets, preset] };
 }
 
@@ -91,7 +114,8 @@ export function presetMatches(preset: PenPreset, state: PresetToolState): boolea
   return (
     preset.toolType === state.toolType &&
     preset.width === state.width &&
-    preset.color.toLowerCase() === state.color.toLowerCase()
+    preset.color.toLowerCase() === state.color.toLowerCase() &&
+    effectiveTip(preset) === effectiveTip(state)
   );
 }
 
@@ -143,7 +167,10 @@ export function parsePresets(raw: string | null): PenPreset[] {
       continue;
     }
     seen.add(candidate.id);
-    out.push({ id: candidate.id, name, toolType: candidate.toolType, color: candidate.color, width: candidate.width });
+    out.push({
+      id: candidate.id, name, toolType: candidate.toolType, color: candidate.color, width: candidate.width,
+      ...tipField(candidate.toolType, candidate.tip),
+    });
   }
   return out;
 }

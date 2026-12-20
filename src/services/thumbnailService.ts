@@ -5,10 +5,10 @@ import { createPromiseQueue } from '../utils/promiseQueue';
 import { PDFUtilsModule, resolvePdfRenderUri } from './pdfUtilsModule';
 import { imageLayerOrder, overlayLayerBoundaries, textLayerOrder } from '../utils/visualLayerOrder';
 import { pageBackgroundType } from '../utils/paperSpacing';
+import { PAGE_LAYOUT_WIDTH, pageLayout, LEGACY_PAGE_SIZE } from '../utils/pageSize';
 
 export const THUMBNAIL_VERSION = 5;
-const PAGE_WIDTH = 820;
-const PAGE_HEIGHT = 1061;
+const PAGE_WIDTH = PAGE_LAYOUT_WIDTH;
 const SCALE = 0.5;
 const renderQueue = createPromiseQueue();
 
@@ -46,9 +46,10 @@ export function createPageThumbnail(
   pdfUri?: string | null,
   pageIndex = 0,
   shouldCancel?: () => boolean,
+  pageHeight = pageLayout(LEGACY_PAGE_SIZE).height,
 ): Promise<string | null> {
   return renderQueue.enqueue(async () => shouldCancel?.()
-    ? null : composePageThumbnail(page, backgroundType, pdfUri, pageIndex));
+    ? null : composePageThumbnail(page, backgroundType, pdfUri, pageIndex, pageHeight));
 }
 
 async function composePageThumbnail(
@@ -56,6 +57,7 @@ async function composePageThumbnail(
   backgroundType: string,
   pdfUri: string | null | undefined,
   pageIndex: number,
+  pageHeight: number,
 ): Promise<string | null> {
   if (!page) return null;
   const elements = [...(page.insertedElements ?? [])]
@@ -69,7 +71,7 @@ async function composePageThumbnail(
   if (isPdf && !renderPdfUri) throw new Error('Thumbnail PDF background is missing');
   const density = isPdf ? PixelRatio.get() : 1;
   const nativeScale = Number.isFinite(density) && density > 0 ? density : 1;
-  const rasterHeight = isPdf ? Math.ceil(PAGE_HEIGHT * SCALE) / SCALE : PAGE_HEIGHT;
+  const rasterHeight = isPdf ? Math.ceil(pageHeight * SCALE) / SCALE : pageHeight;
   const renderWidth = Math.ceil(PAGE_WIDTH * nativeScale);
   const renderHeight = Math.ceil(rasterHeight * nativeScale);
   const renderScale = SCALE / nativeScale;
@@ -109,7 +111,7 @@ async function composePageThumbnail(
     }
   }
 
-  const surface = Skia.Surface.Make(PAGE_WIDTH * SCALE, Math.ceil(PAGE_HEIGHT * SCALE));
+  const surface = Skia.Surface.Make(PAGE_WIDTH * SCALE, Math.ceil(pageHeight * SCALE));
   if (!surface) throw new Error('Thumbnail surface could not be allocated');
   const paint = Skia.Paint();
   try {

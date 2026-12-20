@@ -20,6 +20,7 @@ import { customLineSpacing, lineCount } from '../../utils/paperSpacing';
 import { usePreferences } from '../../hooks/Preferences';
 import { PAPER_CHOICES, paperChoiceKey, parsePaperChoice, type PaperPreset } from '../../utils/defaultPaper';
 import { paperName } from '../../utils/paperName';
+import { PAPER_SIZE_KINDS, type PaperSizeKind } from '../../utils/pageSize';
 
 const PICKER_CHOICES: Array<{ type: BackgroundType; lineSpacing: PaperPreset }> = [
   ...PAPER_CHOICES.map(parsePaperChoice),
@@ -28,7 +29,7 @@ const PICKER_CHOICES: Array<{ type: BackgroundType; lineSpacing: PaperPreset }> 
 
 export interface CreateNoteBackgroundSheetProps {
   visible: boolean;
-  onPick: (type: BackgroundType, title: string, lineSpacing: LineSpacing) => void;
+  onPick: (type: BackgroundType, title: string, lineSpacing: LineSpacing, pageSize: PaperSizeKind) => void;
   onClose: () => void;
 }
 
@@ -42,7 +43,8 @@ export function CreateNoteBackgroundSheet({
   const pendingPdf = React.useRef<(() => void) | null>(null);
   const [title, setTitle] = useState('');
   const [customCount, setCustomCount] = useState(24);
-  const { defaultPaper } = usePreferences();
+  const { defaultPaper, defaultPageSize } = usePreferences();
+  const [pageSize, setPageSize] = useState<PaperSizeKind>(defaultPageSize);
   const defaultKey = defaultPaper === 'ask' ? null : defaultPaper;
   const defaultIndex = PICKER_CHOICES.findIndex(choice => paperChoiceKey(choice.type, choice.lineSpacing) === defaultKey);
   const choices = defaultIndex > 0
@@ -54,8 +56,8 @@ export function CreateNoteBackgroundSheet({
   );
 
   useEffect(() => {
-    if (visible) { setTitle(''); setCustomCount(24); }
-  }, [visible]);
+    if (visible) { setTitle(''); setCustomCount(24); setPageSize(defaultPageSize); }
+  }, [visible, defaultPageSize]);
 
   return (
     <Sheet visible={visible} onClose={onClose} onDismiss={() => {
@@ -78,7 +80,7 @@ export function CreateNoteBackgroundSheet({
           onSubmitEditing={() => {
             if (!defaultKey) return;
             const paper = parsePaperChoice(defaultKey);
-            onPick(paper.type, title, paper.lineSpacing);
+            onPick(paper.type, title, paper.lineSpacing, pageSize);
           }}
           style={[
             typography.body,
@@ -90,6 +92,7 @@ export function CreateNoteBackgroundSheet({
             },
           ]}
         />
+        <PageSizePicker value={pageSize} onChange={setPageSize} />
       </View>
       <View style={styles.grid}>
         {choices.map(({ type, lineSpacing }, index) => {
@@ -102,10 +105,10 @@ export function CreateNoteBackgroundSheet({
             testID={`paper-${type}-${lineSpacing}`}
             onPress={() => {
               if (type === 'pdf' && Platform.OS === 'ios') {
-                pendingPdf.current = () => onPick(type, title, lineSpacing);
+                pendingPdf.current = () => onPick(type, title, lineSpacing, pageSize);
                 onClose();
               } else {
-                onPick(type, title, lineSpacing);
+                onPick(type, title, lineSpacing, pageSize);
               }
             }}
             style={({ pressed }) => [
@@ -153,13 +156,43 @@ export function CreateNoteBackgroundSheet({
           </View>
         </View>
         <Pressable accessibilityRole="button" testID="paper-lined-custom-create"
-          onPress={() => onPick('lined', title, customLineSpacing(customCount))}
+          onPress={() => onPick('lined', title, customLineSpacing(customCount), pageSize)}
           style={[styles.customButton, {backgroundColor: theme.colors.accent}]}>
           <Text style={styles.customButtonText}>{t.library.createCustomLined}</Text>
         </Pressable>
       </View>
       </ScrollView>
     </Sheet>
+  );
+}
+
+function PageSizePicker({ value, onChange }: { value: PaperSizeKind; onChange: (value: PaperSizeKind) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.sizeBlock}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t.paper.pageSize}
+        style={[styles.sizeRow, { backgroundColor: theme.colors.surfaceMuted }]}>
+        {PAPER_SIZE_KINDS.map(kind => {
+          const selected = kind === value;
+          return (
+            <Pressable key={kind} testID={`new-note-page-size-${kind}`} accessibilityRole="radio"
+              accessibilityState={{ selected }} accessibilityLabel={t.paper.sizeName[kind]}
+              accessibilityHint={t.paper.sizeDetail[kind]}
+              onPress={() => onChange(kind)}
+              style={[styles.sizeOption, selected && { backgroundColor: theme.colors.surface, borderColor: theme.colors.accent }]}>
+              <Text style={[typography.subhead, styles.sizeLabel, { color: selected ? theme.colors.accent : theme.colors.text }]}
+                numberOfLines={1}>{t.paper.sizeName[kind]}</Text>
+              <Text style={[typography.caption, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+                {t.paper.sizeDetail[kind]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[typography.caption, styles.sizeNote, { color: theme.colors.textSecondary }]}>
+        {t.paper.pdfKeepsSize}
+      </Text>
+    </View>
   );
 }
 
@@ -235,6 +268,14 @@ const styles = StyleSheet.create({
     maxWidth: 460,
     alignSelf: 'center',
   },
+  sizeBlock: { marginBottom: spacing.md },
+  sizeRow: { flexDirection: 'row', borderRadius: radius.md, padding: 3, gap: 3 },
+  sizeOption: {
+    flex: 1, minHeight: 44, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent',
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs, paddingVertical: spacing.xs,
+  },
+  sizeLabel: { fontWeight: '600' },
+  sizeNote: { marginTop: spacing.xs, textAlign: 'center' },
   custom: {width: '100%', maxWidth: 460, alignSelf: 'center', marginTop: spacing.lg},
   customRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md},
   customSlider: {flex: 1},

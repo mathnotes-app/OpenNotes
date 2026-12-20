@@ -7,6 +7,12 @@ import { indexAssetsByPage } from '../src/utils/continuousAssets.ts';
 import { buildPdfHtml } from '../src/services/pdfExportHtml.ts';
 import { overlayLayerBoundaries } from '../src/utils/visualLayerOrder.ts';
 import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
+import * as pageSizeModule from '../src/utils/pageSize.ts';
+
+const LETTER_GEOMETRY = {
+  layout: pageSizeModule.pageLayout(pageSizeModule.LEGACY_PAGE_SIZE),
+  sheet: { width: pageSizeModule.LEGACY_PAGE_SIZE.widthPt, height: pageSizeModule.LEGACY_PAGE_SIZE.heightPt },
+};
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/exportService.ts', import.meta.url), 'utf8'),
@@ -27,7 +33,8 @@ function notebook(pages) {
   };
 }
 
-function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project } = {}) {
+function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project, pdfPageSizes } = {}) {
+  const pageSizeReads = [];
   const printCalls = [];
   const batchCalls = [];
   const projectionCalls = [];
@@ -85,6 +92,10 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
             ? {}
             : {
                 shareNotebookPdf, exportBookPages,
+                getPageSizes: async (uri) => {
+                  pageSizeReads.push(uri);
+                  return pdfPageSizes ?? Array.from({ length: 20 }, () => ({ width: 612, height: 792 }));
+                },
                 mergePdfFiles: async (uris) => {
                   mergeCalls.push(uris);
                   return mergePdfFiles ? mergePdfFiles(uris) : 'file:///merged.pdf';
@@ -97,13 +108,10 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === '../utils/visualLayerOrder') return { overlayLayerBoundaries };
       if (name === '../utils/paperSpacing') return { pageBackgroundType };
       if (name === './vectorNotebookExport') return { exportVectorNotebook: vectorExport };
+      if (name === '../utils/pageSize') return pageSizeModule;
       if (name === './pdfExportHtml') {
         return {
           buildPdfHtml,
-          NOTE_PAGE_WIDTH: 820,
-          NOTE_PAGE_HEIGHT: 1061,
-          PDF_PAGE_WIDTH: 612,
-          PDF_PAGE_HEIGHT: 792,
         };
       }
       throw new Error('Unexpected import: ' + name);
@@ -117,6 +125,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
     fileReads,
     deletedFiles,
     mergeCalls,
+    pageSizeReads,
   };
 }
 
@@ -252,9 +261,9 @@ test('page HTML preserves a uniform scale and escapes typed text', () => {
       content: '<script>alert("x")</script>',
       color: '#000000',
     }],
-  }]);
+  }], LETTER_GEOMETRY);
   assert.match(html, /transform:scale\(0\.995\d+/);
-  assert.match(html, /@page\{size:letter;margin:0\}/);
+  assert.match(html, /@page\{size:8\.5in 11in;margin:0\}/);
   assert.match(html, /width:8\.5in;height:11in/);
   assert.match(html, /object-fit:contain/);
   assert.doesNotMatch(html, /object-fit:fill/);
@@ -322,10 +331,10 @@ test('a long export fails clearly when the native merge is missing', async () =>
 
 test('base64 page rasters are embedded verbatim instead of escaped copies', () => {
   const raster = 'data:image/png;base64,' + 'A'.repeat(64) + '+/=';
-  const html = buildPdfHtml([{ rasterUri: raster, images: [], textBoxes: [] }]);
+  const html = buildPdfHtml([{ rasterUri: raster, images: [], textBoxes: [] }], LETTER_GEOMETRY);
 
   assert.ok(html.includes('src="' + raster + '"'));
-  const unsafe = buildPdfHtml([{ rasterUri: 'file:///a"b.png', images: [], textBoxes: [] }]);
+  const unsafe = buildPdfHtml([{ rasterUri: 'file:///a"b.png', images: [], textBoxes: [] }], LETTER_GEOMETRY);
   assert.ok(unsafe.includes('file:///a&quot;b.png'));
 });
 
@@ -387,7 +396,8 @@ test('exports through the vector writer with the prepared original PDF', async (
   });
   assert.equal(result.uri, 'file:///vector.pdf');
   assert.deepEqual(shares, [['file:///vector.pdf', 'Plans']]);
-  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined]]);
+  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined,
+    { kind: 'letter', widthPt: 612, heightPt: 792 }]]);
   assert.equal(h.printCalls.length, 0);
   assert.equal(h.batchCalls.length, 0);
 });
@@ -433,7 +443,7 @@ function vectorHarness() {
       if (name === '../utils/continuousAssets') return { indexAssetsByPage };
       if (name === '../utils/visualLayerOrder') return { textLayerOrder: () => 3 };
       if (name === '../utils/paperSpacing') return { pageBackgroundType };
-      if (name === './pdfExportHtml') return { NOTE_PAGE_WIDTH: 820, NOTE_PAGE_HEIGHT: 1061 };
+      if (name === '../utils/pageSize') return pageSizeModule;
       throw new Error(name);
     },
   });
@@ -599,4 +609,74 @@ test('vector page progress counts completed appends and stops on cancellation', 
   progress.cancelled = true;
   await assert.rejects(exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress), /cancelled/);
   assert.equal(output.length, 3);
+});
+
+test('an A4 note prints on exact A4 sheets with its taller page layout', async () => {
+  const h = harness();
+  const data = notebook([{}, {}]);
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const result = await h.exportNotebookAsPdf({ data, filename: 'a4', backgroundType: 'plain', pageSize: a4 });
+  assert.equal(result.ok, true);
+  assert.equal(h.printCalls.length, 1);
+  assert.equal(h.printCalls[0].width, 595.28);
+  assert.equal(h.printCalls[0].height, 841.89);
+  assert.equal(h.batchCalls[0][2], 1640);
+  assert.equal(h.batchCalls[0][3], 2320);
+  assert.equal(h.projectionCalls[0].height, 2320);
+  assert.match(h.printCalls[0].html, /@page\{size:8\.2678in 11\.6929in;margin:0\}/);
+  assert.match(h.printCalls[0].html, /\.content\{position:absolute;width:820px;height:1160px/);
+  assert.deepEqual(h.pageSizeReads, []);
+});
+
+test('imported PDF pages keep their own sheet and blank pages use the note paper', async () => {
+  const pdfPageSizes = [{ width: 595.28, height: 841.89 }, { width: 842, height: 595 }];
+  const h = harness({}, { pdfPageSizes });
+  const data = notebook([
+    { pageType: 'pdf', pdfPageNumber: 1 }, { pageType: 'pdf', pdfPageNumber: 2 }, { pageType: undefined },
+  ]);
+  const a4Pdf = { kind: 'pdf', widthPt: 595.28, heightPt: 841.89 };
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'mixed', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf', pageSize: a4Pdf,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(h.pageSizeReads, ['file:///source.pdf']);
+  assert.equal(h.printCalls.length, 3);
+  assert.deepEqual([h.printCalls[0].width, h.printCalls[0].height], [595.28, 841.89]);
+  // A landscape page on a portrait canvas keeps its native width; the sheet grows to hold the canvas.
+  assert.equal(h.printCalls[1].width, 842);
+  assert.ok(Math.abs(h.printCalls[1].height - 842 * 1160 / 820) < 1e-9);
+  assert.deepEqual([h.printCalls[2].width, h.printCalls[2].height], [595.28, 841.89]);
+  assert.deepEqual([...h.mergeCalls[0]], ['file:///export-1.pdf', 'file:///export-2.pdf', 'file:///export-3.pdf']);
+});
+
+test('a PDF export fails explicitly when the source page sizes cannot be read', async () => {
+  const h = harness({}, { pdfPageSizes: [] });
+  const data = notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]);
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'broken', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /no readable size/);
+  assert.equal(h.printCalls.length, 0);
+});
+
+test('vector pages print on the note paper, or the source sheet for PDF pages', async () => {
+  const { exports, output, projections } = vectorHarness();
+  const data = notebook([{}, { pageType: 'pdf', pdfPageNumber: 3 }]);
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  await exports.exportVectorNotebook(data, 'file:///a.pdf', 'pdf', 2, [0, 1], undefined, undefined, a4);
+  assert.deepEqual(output.map(page => page.sheet), [{ width: 595.28, height: 841.89 }, 'source']);
+  assert.deepEqual(output.map(page => [page.width, page.height]), [[1640, 2320], [1640, 2320]]);
+  assert.equal(projections.length, 1);
+});
+
+test('a PDF export rejects non-finite source page sizes instead of printing them', async () => {
+  const h = harness({}, { pdfPageSizes: [{ width: Infinity, height: 792 }] });
+  const data = notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]);
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'huge', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /no readable size/);
+  assert.equal(h.printCalls.length, 0);
 });
