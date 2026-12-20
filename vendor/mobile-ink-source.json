@@ -2,8 +2,8 @@
   "package": "@mathnotes/mobile-ink",
   "version": "0.3.17",
   "source": "https://github.com/mathnotes-app/mobile-ink",
-  "commit": "1f327782b11ee1638b04987df5644c32eb7673bf",
-  "tag": "v0.3.17",
-  "sha256": "6b0775ea5745b3980cef2a1ec4c808600da93d1c2ffef05e2068bfacdf36f4f7",
-  "pull_request": "https://github.com/mathnotes-app/mobile-ink/pull/72"
+  "commit": "06b45016609a3335263e1ce751ea2410a6deae54",
+  "tag": null,
+  "sha256": "d06ba6ca17b30333167efb0a02aa3e6cb971c7316c4a8c7d677924478ca94100",
+  "pull_request": "https://github.com/mathnotes-app/mobile-ink/pull/75"
 }
