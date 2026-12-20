@@ -155,11 +155,18 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     if !wasOn { returnToPen.tap() }
     XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), returnToPen))
     tap(app, "Done")
-    defer {
+    // Restore the preference from the editor before leaving it. The deferred
+    // call covers a failure partway through, while the editor is still open.
+    var restored = wasOn
+    func restorePreference() {
+      guard !restored else { return }
+      restored = true
       tap(app, "editor-preferences")
-      if !wasOn { element(app, "return-to-pen").tap() }
+      element(app, "return-to-pen").tap()
+      XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element(app, "return-to-pen")))
       tap(app, "Done")
     }
+    defer { if element(app, "editor-preferences").exists { restorePreference() } }
 
     setFingerDrawing(app, true)
     setHighlighterTip(app, "chisel")
@@ -184,6 +191,7 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     closePopover(app)
     // Leave the shared highlighter round for other suites.
     setHighlighterTip(app, "round")
+    restorePreference()
     tap(app, "editor-back")
   }
 

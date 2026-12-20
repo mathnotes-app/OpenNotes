@@ -177,7 +177,17 @@ jobs:
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/PaperAndTrashUITests \
             -only-testing:OpenNotesUITests/ToolbarUITests/testChiselHighlighterPresetRestoresItsTip \
+            -resultBundlePath "$RUNNER_TEMP/paper-tools.xcresult" \
             -collect-test-diagnostics never
+      # Xcode keeps only the newest result bundles under Logs/Test, so this
+      # suite's screenshots are preserved from their own bundle.
+      - name: Preserve page size, trash and tool test evidence
+        if: ${{ always() && (steps.paper_tools.outcome == 'success' || steps.paper_tools.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-tools-results
+          path: ${{ runner.temp }}/paper-tools.xcresult
+          retention-days: 7
       # The A4 test is the only export in the step above, so the newest
       # exported PDF is its three-page A4 note.
       - name: Verify the A4 export page size
