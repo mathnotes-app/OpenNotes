@@ -26,6 +26,11 @@
 		7D3A801A2E1A4CC89B1B09C1 /* ICloudBackupModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */; };
 		7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */; };
 		7D3A801D2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */; };
+		9E1A50012F3B4C5D6E7F8A90 /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A50002F3B4C5D6E7F8A90 /* ZipArchive.swift */; };
+		9E1A50032F3B4C5D6E7F8A90 /* PortableDestinations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A50022F3B4C5D6E7F8A90 /* PortableDestinations.swift */; };
+		9E1A50052F3B4C5D6E7F8A90 /* PortableFileOps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A50042F3B4C5D6E7F8A90 /* PortableFileOps.swift */; };
+		9E1A50072F3B4C5D6E7F8A90 /* PortableFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A50062F3B4C5D6E7F8A90 /* PortableFiles.swift */; };
+		9E1A50092F3B4C5D6E7F8A90 /* PortableFiles.m in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A50082F3B4C5D6E7F8A90 /* PortableFiles.m */; };
 		7D3A80322E1A4CC89B1B09C1 /* PDFRenderCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */; };
 		7D3A80422E1A4CC89B1B09C1 /* PencilInteractionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */; };
 		7D3A80442E1A4CC89B1B09C1 /* PencilInteractionModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */; };
@@ -67,6 +72,11 @@
 		7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ICloudBackupModule.swift; path = OpenNotes/ICloudBackupModule.swift; sourceTree = "<group>"; };
 		7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = ICloudBackupModule.m; path = OpenNotes/ICloudBackupModule.m; sourceTree = "<group>"; };
 		7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImageThumbnailEncoder.swift; path = OpenNotes/ImageThumbnailEncoder.swift; sourceTree = "<group>"; };
+		9E1A50002F3B4C5D6E7F8A90 /* ZipArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZipArchive.swift; path = OpenNotes/ZipArchive.swift; sourceTree = "<group>"; };
+		9E1A50022F3B4C5D6E7F8A90 /* PortableDestinations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PortableDestinations.swift; path = OpenNotes/PortableDestinations.swift; sourceTree = "<group>"; };
+		9E1A50042F3B4C5D6E7F8A90 /* PortableFileOps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PortableFileOps.swift; path = OpenNotes/PortableFileOps.swift; sourceTree = "<group>"; };
+		9E1A50062F3B4C5D6E7F8A90 /* PortableFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PortableFiles.swift; path = OpenNotes/PortableFiles.swift; sourceTree = "<group>"; };
+		9E1A50082F3B4C5D6E7F8A90 /* PortableFiles.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = PortableFiles.m; path = OpenNotes/PortableFiles.m; sourceTree = "<group>"; };
 		7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PDFRenderCopy.swift; path = OpenNotes/PDFRenderCopy.swift; sourceTree = "<group>"; };
 		7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PencilInteractionModule.swift; path = OpenNotes/PencilInteractionModule.swift; sourceTree = "<group>"; };
 		7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = PencilInteractionModule.m; path = OpenNotes/PencilInteractionModule.m; sourceTree = "<group>"; };
@@ -126,6 +136,11 @@
 				7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */,
 				7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */,
 				7D3A80312E1A4CC89B1B09C1 /* PDFRenderCopy.swift */,
+				9E1A50002F3B4C5D6E7F8A90 /* ZipArchive.swift */,
+				9E1A50022F3B4C5D6E7F8A90 /* PortableDestinations.swift */,
+				9E1A50042F3B4C5D6E7F8A90 /* PortableFileOps.swift */,
+				9E1A50062F3B4C5D6E7F8A90 /* PortableFiles.swift */,
+				9E1A50082F3B4C5D6E7F8A90 /* PortableFiles.m */,
 				7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */,
 				7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */,
 				F11748442D0722820044C1D9 /* OpenNotes-Bridging-Header.h */,
@@ -468,6 +483,11 @@
 				7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */,
 				7D3A801D2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift in Sources */,
 				7D3A80322E1A4CC89B1B09C1 /* PDFRenderCopy.swift in Sources */,
+				9E1A50012F3B4C5D6E7F8A90 /* ZipArchive.swift in Sources */,
+				9E1A50032F3B4C5D6E7F8A90 /* PortableDestinations.swift in Sources */,
+				9E1A50052F3B4C5D6E7F8A90 /* PortableFileOps.swift in Sources */,
+				9E1A50072F3B4C5D6E7F8A90 /* PortableFiles.swift in Sources */,
+				9E1A50092F3B4C5D6E7F8A90 /* PortableFiles.m in Sources */,
 				7D3A80422E1A4CC89B1B09C1 /* PencilInteractionModule.swift in Sources */,
 				7D3A80442E1A4CC89B1B09C1 /* PencilInteractionModule.m in Sources */,
 				4788858903E15B3CAEB129E6 /* ExpoModulesProvider.swift in Sources */,
