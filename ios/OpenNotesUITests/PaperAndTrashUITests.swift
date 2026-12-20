@@ -249,8 +249,13 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     let y = centerBoundary(app, viewport, 1).frame.midY
     let x = viewport.frame.midX
     setFingerDrawing(app, true)
-    tap(app, "tool-highlighter")
-    tap(app, "tool-pen")
+    // Tapping the tool already in use opens its settings popover, which can
+    // cover the toolbar; select the pen only when another tool is active.
+    let pen = element(app, "tool-pen")
+    XCTAssertTrue(pen.waitForExistence(timeout: 10))
+    if !pen.isSelected { pen.tap() }
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), pen), "The pen must be selected")
+    XCTAssertFalse(element(app, "tool-width-slider").exists, "No tool popover may cover the page")
 
     let above = CGRect(x: x - 40, y: y - 210, width: 80, height: 100)
     let below = above.offsetBy(dx: 0, dy: 240)
@@ -260,7 +265,9 @@ final class PaperAndTrashUITests: NotebookUITestCase {
 
     tap(app, "tool-select")
     drag(app, from: CGPoint(x: x - 80, y: y - 160), to: CGPoint(x: x + 80, y: y - 160))
+    attach(app, "Lasso crossing the stroke")
     drag(app, from: CGPoint(x: x, y: y - 160), to: CGPoint(x: x, y: y + 80))
+    attach(app, "Selection dragged onto the next page")
     tap(app, "tool-pen")
     let moved = app.screenshot().image
     attach(app, "Lasso selection moved across the page boundary")
