@@ -117,7 +117,7 @@ export function EditorHeader(props: EditorHeaderProps) {
             style={({ pressed }) => [styles.iconButton, props.isPageSidebarOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
             <Ionicons name="albums-outline" size={21} color={theme.colors.accent} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t.editor.exportA11y} onPress={props.onExport}
+          <Pressable accessibilityRole="button" accessibilityLabel={t.portable.exportPdf} testID="editor-export-pdf" onPress={props.onExport}
             disabled={props.isExporting} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, (pressed || props.isExporting) && styles.pressed]}>
             <Ionicons name={props.isExporting ? 'hourglass-outline' : 'share-outline'} size={21} color={theme.colors.accent} />

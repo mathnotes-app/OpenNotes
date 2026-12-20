@@ -15,6 +15,8 @@ import { createPdfNoteFromUri } from '../src/services/pdfImportService';
 import { openDriveNotebook } from '../src/services/iCloudDrive';
 import { isNotebookFileUrl } from '../src/services/iCloudNotebookFormat';
 import { useDriveLibrarySync } from '../src/hooks/useICloudDrive';
+import { startPdfMirror } from '../src/services/portable/pdfMirror';
+import { cleanStaleTransfers } from '../src/services/portable/transferCleanup';
 import {
   installCrashCapture,
   recordCrash,
@@ -37,6 +39,11 @@ function RootContent() {
   const { isDark, colors } = useTheme();
   useOpenInDocument();
   useDriveLibrarySync();
+  // Auto-save PDFs resumes in the background after launch; it never blocks the UI.
+  useEffect(() => {
+    startPdfMirror();
+    void cleanStaleTransfers();
+  }, []);
   const [pendingReport, setPendingReport] = useState<CrashReport | null>(reportFromPreviousRun);
   const dismissReport = useCallback(() => setPendingReport(null), []);
   const shareReport = useCallback(() => {

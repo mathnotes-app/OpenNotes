@@ -144,10 +144,10 @@ export function PageSidebar({
           </Text>
         </View>
 
-        <Pressable accessibilityRole="button" testID="extract-pdf-pages" disabled={!onExtract}
+        <Pressable accessibilityRole="button" accessibilityLabel={t.portable.extractPages} testID="extract-pdf-pages" disabled={!onExtract}
           onPress={onExtract} style={{ paddingVertical: spacing.sm, alignItems: 'center' }}>
           <Text style={[typography.footnote, { color: theme.colors.accent, opacity: onExtract ? 1 : 0.5 }]}>
-            {t.editor.extractPages}
+            {t.portable.extractPages}
           </Text>
         </Pressable>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10 }}>
