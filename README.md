@@ -1,5 +1,7 @@
 # OpenNotes
 
+English | [简体中文](README.zh-CN.md)
+
 Free, open-source handwritten notes and PDF annotation for iPad and iPhone.
 
 [Download on the App Store](https://apps.apple.com/app/id6771224004) · [Drawing engine](https://github.com/mathnotes-app/mobile-ink) · [Report a bug](https://github.com/mathnotes-app/OpenNotes/issues)
