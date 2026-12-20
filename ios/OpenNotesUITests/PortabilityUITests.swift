@@ -54,6 +54,24 @@ final class PortabilityUITests: NotebookUITestCase {
     XCTAssertTrue(alert.waitForNonExistence(timeout: 10))
   }
 
+  /**
+   * Closes the share sheet without sharing. On iPad it is a popover, which
+   * closes only from a tap outside it (the popover dismiss region); a
+   * compact-width sheet has a Close button instead.
+   */
+  private func dismissShareSheet(_ app: XCUIApplication) {
+    let sheet = element(app, "ShareSheet.RemoteContainerView")
+    let outside = app.descendants(matching: .any)["PopoverDismissRegion"]
+    let close = app.buttons["Close"]
+    if outside.waitForExistence(timeout: 5) {
+      outside.tap()
+    } else {
+      XCTAssertTrue(close.waitForExistence(timeout: 5), "The share sheet must offer a way to close it")
+      close.tap()
+    }
+    XCTAssertTrue(sheet.waitForNonExistence(timeout: 15), "The share sheet must close")
+  }
+
   func testAutoSavePdfsKeepsTheChosenFolderUpToDate() {
     let app = launchLibrary()
     let toggle = reveal(app, "pdf-autosave-switch")
@@ -88,12 +106,7 @@ final class PortabilityUITests: NotebookUITestCase {
       .matching(NSPredicate(format: "label CONTAINS %@", "OpenNotes Library")).firstMatch
     XCTAssertTrue(named.waitForExistence(timeout: 60), "The shared file must be named after the library export")
     attach(app, "Library export share sheet")
-    let close = app.buttons["Close"]
-    if close.waitForExistence(timeout: 10) {
-      close.tap()
-    } else {
-      element(app, "ShareSheet.RemoteContainerView").swipeDown(velocity: .fast)
-    }
+    dismissShareSheet(app)
     acceptAlert(app, titled: "Export finished", containing: "were exported", timeout: 60)
     tap(app, "settings-done")
   }
