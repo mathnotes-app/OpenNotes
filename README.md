@@ -29,6 +29,8 @@ The iPad and iPhone app is available on the App Store. This repository also incl
 - PDF import from picker, share/open-in flows, and multi-page notebooks.
 - Image and text objects on top of handwritten pages.
 - PDF export for sharing notebooks outside the app.
+- Auto-save PDFs: an always up-to-date PDF of every note in a folder you choose (Files on iOS, any document provider on Android), organized like your library.
+- Export all notes as one `.zip` with every note as a PDF plus a lossless `.opennotes` copy, and import it again on any device. The formats are [documented openly](docs/opennotes-format.md).
 - Optional iCloud Drive notebooks on iOS, accessible in Files.
 - Local-first storage with no account system and no analytics.
 
@@ -74,6 +76,12 @@ OpenNotes stores notes, imported PDFs, images, and thumbnails on your device. It
 On iOS, iCloud backup is enabled by default when available and can be turned off in the app. It stores recovery data in your iCloud account.
 
 To sync a notebook between devices, use **Add to iCloud Drive** in its menu. Find it under **Files → iCloud Drive → OpenNotes**. Devices signed into the same Apple Account can open the file in Files or enable **iCloud Drive** in OpenNotes to see it in the library. Editing stays local while the notebook is open. Changes sync when you return to the library, and concurrent edits can appear as separate conflict copies. Library folders are local to each device. Deleting a local library copy keeps the iCloud file. Use Files to remove a file from iCloud Drive.
+
+**Auto-save PDFs** (Settings → Files & export) writes PDFs only to the folder you pick, using the permission you grant in the system folder picker. OpenNotes changes or deletes only PDFs it wrote and that nobody else has changed since; files you add or edit there are left alone. On iOS, **Also save PDFs to iCloud Drive** keeps the same PDFs in **Files → iCloud Drive → OpenNotes → PDFs**. These PDFs are copies for reading and are never imported back.
+
+OpenNotes does not show an **On My iPhone → OpenNotes** folder. iOS can only expose the app's entire Documents directory there, which holds the internal library database and note bodies; editing those in Files could damage your notes. To keep PDFs on the device, choose any folder under **On My iPhone** (for example a new "OpenNotes PDFs" folder) in Auto-save PDFs.
+
+**Export all notes** creates a `.zip` on your device and opens the share sheet; nothing is uploaded unless you choose a destination. Imports are checked as untrusted input before anything is extracted.
 
 If you export, share, back up, or import files through another app or operating-system service, that service's behavior is outside OpenNotes.
 
