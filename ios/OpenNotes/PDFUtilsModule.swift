@@ -55,13 +55,21 @@ class PDFUtilsModule: NSObject {
       rejecter("E_EXPORT_FILE", "Exported PDF is unavailable", nil)
       return
     }
+    let named: (directory: URL, file: URL)
+    do {
+      named = try Self.namedShareCopy(of: url, title: title)
+    } catch {
+      rejecter("E_EXPORT_FILE", "Could not prepare the PDF for sharing", error)
+      return
+    }
     DispatchQueue.main.async {
       guard let presenter = RCTPresentedViewController(), presenter.view.window != nil,
             !presenter.isBeingDismissed, presenter.presentedViewController == nil else {
+        try? files.removeItem(at: named.directory)
         rejecter("E_EXPORT_PRESENT", "Cannot present the PDF share sheet", nil)
         return
       }
-      let item = NotebookPDFItem(url: url, title: title)
+      let item = NotebookPDFItem(url: named.file, title: title)
       let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
       if let popover = sheet.popoverPresentationController {
         popover.sourceView = presenter.view
@@ -69,6 +77,7 @@ class PDFUtilsModule: NSObject {
         popover.sourceRect = CGRect(x: bounds.maxX - 24, y: bounds.minY + 22, width: 1, height: 1)
       }
       sheet.completionWithItemsHandler = { _, _, _, error in
+        try? files.removeItem(at: named.directory)
         if let error {
           rejecter("E_EXPORT_SHARE", "Could not share the PDF", error)
         } else {
@@ -77,6 +86,34 @@ class PDFUtilsModule: NSObject {
       }
       presenter.present(sheet, animated: true)
     }
+  }
+
+  /// "<Title>.pdf" for Save to Files and AirDrop, as a hard link (or copy) of
+  /// the export in its own temporary directory. Names are sanitized again
+  /// here: the title comes from note metadata.
+  private static func namedShareCopy(of url: URL, title: String) throws -> (directory: URL, file: URL) {
+    let files = FileManager.default
+    var name = title.unicodeScalars.filter { scalar in
+      !CharacterSet.controlCharacters.contains(scalar) && !"/\\:<>\"|?*".unicodeScalars.contains(scalar)
+    }.map(String.init).joined()
+    while name.hasPrefix(".") { name.removeFirst() }
+    name = name.trimmingCharacters(in: .whitespaces)
+    while name.utf8.count > 180 { name.removeLast() }
+    if name.isEmpty { name = "Notebook" }
+    let directory = files.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
+    try files.createDirectory(at: directory, withIntermediateDirectories: false)
+    let file = directory.appendingPathComponent(name).appendingPathExtension("pdf")
+    do {
+      try files.linkItem(at: url, to: file)
+    } catch {
+      do {
+        try files.copyItem(at: url, to: file)
+      } catch {
+        try? files.removeItem(at: directory)
+        throw error
+      }
+    }
+    return (directory, file)
   }
 
   private let progressLock = NSLock()

@@ -81,6 +81,7 @@ import {
 } from '../../src/services/imageInsertStorage';
 import { pageSelection } from '../../src/utils/pageSelection';
 import { exportNotebookAsPdf } from '../../src/services/exportService';
+import { sanitizeComponent } from '../../src/services/portable/fileNames';
 import { resolvePdfRenderUri } from '../../src/services/pdfUtilsModule';
 import { recordSuccessfulNoteSave } from '../../src/services/lifecycleService';
 import { duplicateAssetPosition } from '../../src/utils/continuousAssets';
@@ -970,7 +971,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         };
       });
       rememberPagePreviews(mergedPages);
-      const filename = (metadata?.title || 'note').replace(/[^\w\s.-]/g, '_');
+      const filename = sanitizeComponent(metadata?.title ?? '', t.common.untitled);
       const result = await exportNotebookAsPdf({
         data: { ...canvasData, pages: mergedPages },
         pdfBackgroundUri: metadata?.pdfUri ?? null,
@@ -1392,10 +1393,10 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
 
       <RenameDialog
         visible={action?.kind === 'exportPages'}
-        title={`${t.editor.exportA11y} PDF · ${t.editor.pagesTitle} (1–${enginePages.length})`}
+        title={t.portable.exportPagesTitle(enginePages.length)}
         initialValue={String(currentPageIndex + 1)}
         placeholder="1, 3-5, 8"
-        confirmLabel={t.editor.exportA11y}
+        confirmLabel={t.portable.exportPdf}
         validate={value => !!pageSelection(value, enginePages.length)}
         hint={t.editor.pageRangeHint}
         onDismiss={() => {
