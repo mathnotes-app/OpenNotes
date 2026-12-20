@@ -17,7 +17,10 @@ export function mapImportFolders(
   const idMap = new Map<string, string>();
   const create: FolderMetadata[] = [];
   const used = new Set(catalog.folders.map(folder => folder.id));
-  const live = catalog.folders.filter(folder => !folder.trashedAt);
+  const liveIds = new Set(catalog.folders.filter(folder => !folder.trashedAt).map(folder => folder.id));
+  /** "<parentId>\n<name>" -> folder id, for folders rebuilt from paths. */
+  const named = new Map(catalog.folders.filter(folder => !folder.trashedAt)
+    .map(folder => [`${folder.parentId}\n${folder.name}`, folder.id]));
   const byId = new Map(records.map(record => [record.id, record]));
   const resolving = new Set<string>();
 
@@ -31,11 +34,14 @@ export function mapImportFolders(
     resolving.delete(record.id);
     let target: string;
     if (record.id.startsWith('path:')) {
-      const match = live.find(folder => folder.name === record.name && folder.parentId === parentId) ??
-        create.find(folder => folder.name === record.name && folder.parentId === parentId);
-      target = match ? match.id : newId();
-      if (!match) create.push({ ...record, id: target, parentId });
-    } else if (live.some(folder => folder.id === record.id)) {
+      const slot = `${parentId}\n${record.name}`;
+      const match = named.get(slot);
+      target = match ?? newId();
+      if (!match) {
+        create.push({ ...record, id: target, parentId });
+        named.set(slot, target);
+      }
+    } else if (liveIds.has(record.id)) {
       target = record.id;
     } else {
       target = used.has(record.id) ? newId() : record.id;
@@ -56,8 +62,15 @@ export type NoteIdDecision = { kind: 'skip'; existingId: string } | { kind: 'imp
  * skipped, so importing the same archive twice never duplicates. A note whose
  * id is in use, in Trash or deliberately deleted arrives as a new copy.
  */
+const notesById = new WeakMap<NoteMetadata[], Map<string, NoteMetadata>>();
+
 export function decideNoteId(catalog: Catalog, incoming: NoteMetadata, reserved: Set<string>, newId: () => string): NoteIdDecision {
-  const existing = catalog.notes.find(note => note.id === incoming.id);
+  let byId = notesById.get(catalog.notes);
+  if (!byId) {
+    byId = new Map(catalog.notes.map(note => [note.id, note]));
+    notesById.set(catalog.notes, byId);
+  }
+  const existing = byId.get(incoming.id);
   if (existing && !existing.trashedAt && existing.updatedAt === incoming.updatedAt) {
     return { kind: 'skip', existingId: existing.id };
   }

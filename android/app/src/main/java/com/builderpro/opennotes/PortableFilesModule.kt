@@ -196,18 +196,6 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod fun folderInfo(promise: Promise) = run(promise) { folderState() }
 
-    @ReactMethod fun forgetFolder(promise: Promise) = run(promise) {
-        storedTree()?.let { uri ->
-            if (hasPermission(uri)) {
-                reactContext.contentResolver.releasePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
-        }
-        prefs.edit().remove(TREE_KEY).apply()
-        null
-    }
-
     @ReactMethod fun driveInfo(promise: Promise) = run(promise) { mapOf("state" to "unavailable") }
 
     // Destination file operations
@@ -313,10 +301,6 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod fun stagePackage(source: String, stage: String, maxBytes: Double, promise: Promise) = run(promise, archive = true) {
         throw PortableException("E_UNAVAILABLE", "Import notebook packages inside a .zip on Android")
-    }
-
-    @ReactMethod fun freeBytes(uri: String, promise: Promise) = run(promise) {
-        fileOf(uri).apply { mkdirs() }.usableSpace.toDouble()
     }
 
     override fun invalidate() {

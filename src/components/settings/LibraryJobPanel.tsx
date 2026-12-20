@@ -1,13 +1,10 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { clock } from '../editor/ExportProgressPanel';
 import { useTheme } from '../../hooks/useTheme';
 import type { ActiveTransfer } from '../../hooks/useLibraryTransfer';
 import { t } from '../../i18n';
 import type { LibraryProgressState } from '../../services/portable/libraryJob';
-
-function clock(seconds: number) {
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-}
 
 function phaseLabel(state: LibraryProgressState): string {
   switch (state.phase) {
@@ -29,7 +26,9 @@ export function LibraryJobPanel({ transfer, onCancel }: { transfer: ActiveTransf
 function PanelCard({ transfer, onCancel }: { transfer: ActiveTransfer; onCancel: () => void }) {
   const { colors } = useTheme();
   const { job, kind } = transfer;
-  const state = useSyncExternalStore(listener => job.subscribe(listener), () => job.progress);
+  // Stable per job, so React does not resubscribe on every render.
+  const subscribe = useCallback((listener: () => void) => job.subscribe(listener), [job]);
+  const state = useSyncExternalStore(subscribe, () => job.progress);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);

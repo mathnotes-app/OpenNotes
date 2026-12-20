@@ -134,7 +134,7 @@ async function installBatch(items: StagedPackage[], folderIds: Map<string, strin
       if (job.cancelled) break;
       try {
         const manifest = await readDriveManifest(item.stage);
-        const decision = decideNoteId({ ...catalog, notes: [...added, ...catalog.notes] }, manifest.note, reserved, noteId);
+        const decision = decideNoteId(catalog, manifest.note, reserved, noteId);
         if (decision.kind === 'skip') {
           outcome.unchanged++;
           continue;

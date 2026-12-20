@@ -108,6 +108,7 @@ function device(label, remote, notes = []) {
     };
     if (name === './iCloudNotebookFiles') return files;
     if (name === './iCloudNotebookFormat') return format;
+    if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
     throw Error('Unexpected import: ' + name);
   } });
   return {
@@ -259,6 +260,7 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
       writeBody: async (id, body) => { bodies.set(id, body); return true; },
     };
     if (name === './iCloudNotebookFormat') return format;
+    if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
     if (name === '../notebookTools/voiceStorage') return { voiceDirectory: scope => root + 'voice-notes/v1-' + encodeURIComponent(scope) + '/' };
     throw Error('Unexpected import: ' + name);
   } });

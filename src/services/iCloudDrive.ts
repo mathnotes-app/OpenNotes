@@ -10,6 +10,7 @@ import { getNote, noteIO } from './notesRepo';
 import {
   canReplaceNotebookPdf, installStagedNotebook, newStage, readDriveManifest, stageLocalNotebook,
 } from './iCloudNotebookFiles';
+import { signalLibraryChanged } from './portable/mirrorSignals';
 import { isSyncedNotebookName, packageName, type DriveManifest } from './iCloudNotebookFormat';
 
 type ReadResult =
@@ -55,9 +56,14 @@ export function isDriveEnabled(): Promise<boolean> {
 
 export async function setDriveEnabled(enabled: boolean): Promise<void> {
   generation++;
-  if (!enabled) return AsyncStorage.removeItem(ENABLED);
-  if (!drive) throw new Error(t.drive.unavailable);
-  await AsyncStorage.setItem(ENABLED, await drive.getAccount());
+  if (enabled) {
+    if (!drive) throw new Error(t.drive.unavailable);
+    await AsyncStorage.setItem(ENABLED, await drive.getAccount());
+  } else {
+    await AsyncStorage.removeItem(ENABLED);
+  }
+  // The iCloud PDF mirror only runs while Drive sync is on.
+  signalLibraryChanged();
 }
 
 async function readSession(account: string): Promise<DriveSession> {

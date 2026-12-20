@@ -5,7 +5,8 @@ import { t } from '../../i18n';
 import { PDFUtilsModule } from '../../services/pdfUtilsModule';
 import type { ExportProgress } from '../../services/exportProgress';
 
-function clock(seconds: number) {
+/** Elapsed time as "m:ss" for the export progress panels. */
+export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 

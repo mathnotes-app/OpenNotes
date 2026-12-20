@@ -96,23 +96,56 @@ export interface RunContext {
   rendered: Map<string, string>;
   /** noteId -> content that failed to render; not retried until it changes. */
   failed: Map<string, string>;
+  /** The library as this run sees it, read once for every destination. */
+  library?: Promise<RunLibrary>;
 }
+
+export interface RunLibrary {
+  live: NoteMetadata[];
+  folders: FolderMetadata[];
+  /** noteId -> content key of every live note. */
+  contents: Map<string, string>;
+}
+
+const STAMP_CHUNK = 16;
+
+async function readRunLibrary(env: MirrorEnv): Promise<RunLibrary> {
+  const { notes, folders } = await env.readLibrary();
+  const live = notes.filter(note => !note.trashedAt);
+  const contents = new Map<string, string>();
+  for (let start = 0; start < live.length; start += STAMP_CHUNK) {
+    const chunk = live.slice(start, start + STAMP_CHUNK);
+    const stamps = await Promise.all(chunk.map(note => env.bodyStamp(note.id)));
+    chunk.forEach((note, index) => contents.set(note.id, contentKey(note, stamps[index])));
+  }
+  return { live, folders, contents };
+}
+
+/** Manifest saves between writes are throttled; a lost save only costs redundant work. */
+const SAVE_INTERVAL_MS = 2000;
 
 export async function syncDestination(env: MirrorEnv, destination: MirrorDestination, context: RunContext): Promise<MirrorStatus> {
   const record = parseRecord(await env.loadRecord(destination.key));
   const { manifest } = record;
-  const { notes, folders } = await env.readLibrary();
-  const live = notes.filter(note => !note.trashedAt);
+  context.library ??= readRunLibrary(env);
+  const { live, folders, contents } = await context.library;
   const byId = new Map(live.map(note => [note.id, note]));
-  const contents = new Map<string, string>();
-  for (const note of live) contents.set(note.id, contentKey(note, await env.bodyStamp(note.id)));
   const blocked = new Set<string>();
   const keptEdited = new Set(record.status.keptEdited);
-  const save = () => env.saveRecord(destination.key, JSON.stringify({ manifest, status: record.status }));
+  let lastSave = 0;
+  const save = async () => {
+    await env.saveRecord(destination.key, JSON.stringify({ manifest, status: record.status }));
+    lastSave = Date.now();
+  };
+  const saveSoon = async () => { if (Date.now() - lastSave >= SAVE_INTERVAL_MS) await save(); };
   const pendingAt = (noteId: string, path: string) => manifest.pending[noteId] === path;
 
-  /** Path key -> live note whose recorded file sits there (OpenNotes owns it). */
-  const ownedBy = () => new Map(Object.entries(manifest.entries).map(([id, entry]) => [pathKey(entry.path), id]));
+  /** The note whose recorded file sits at `path` (OpenNotes owns it), if any. */
+  const ownerOf = (path: string): string | undefined => {
+    const key = pathKey(path);
+    for (const [id, entry] of Object.entries(manifest.entries)) if (pathKey(entry.path) === key) return id;
+    return undefined;
+  };
 
   const recordDirectories = (created: string[]) => {
     for (const directory of created) if (!manifest.directories.includes(directory)) manifest.directories.push(directory);
@@ -130,7 +163,7 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
 
   async function occupied(noteId: string, path: string, deferred: boolean): Promise<Step | null> {
     if (!await destination.stat(path) || pendingAt(noteId, path)) return null;
-    const owner = ownedBy().get(pathKey(path));
+    const owner = ownerOf(path);
     if (owner && owner !== noteId) {
       // Another note's PDF is still here; it moves away later in this plan.
       return deferred ? 'replan' : 'defer';
@@ -151,14 +184,14 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
   async function apply(action: MirrorAction, deferred: boolean): Promise<Step> {
     if (action.kind === 'remove') {
       await removeOwned(action.noteId, action.entry);
-      await save();
+      await saveSoon();
       return 'done';
     }
     if (action.kind === 'move') {
       const { from, path, noteId } = action;
       if (pathKey(from.path) !== pathKey(path)) {
         const step = await occupied(noteId, path, deferred);
-        if (step === 'replan' && deferred && ownedBy().get(pathKey(path)) !== undefined) {
+        if (step === 'replan' && deferred && ownerOf(path) !== undefined) {
           // A cycle of renames: free this note's old slot, then render it anew.
           await removeOwned(noteId, from);
           await save();
@@ -176,6 +209,7 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
       const moved = await destination.move(from.path, path, identityOf(from));
       recordDirectories(moved.createdDirectories);
       manifest.entries[noteId] = { ...from, path, ...moved.identity };
+      // Saved at once: a lost move would leave the moved file unowned.
       await save();
       return 'done';
     }
@@ -213,11 +247,8 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
     manifest.entries[noteId] = { path, content, ...written.identity };
     delete manifest.pending[noteId];
     keptEdited.delete(path);
-    await save();
-    if (replacing && !replacingHere) {
-      await removeOwned(noteId, replacing);
-      await save();
-    }
+    if (replacing && !replacingHere) await removeOwned(noteId, replacing);
+    await saveSoon();
     return 'done';
   }
 
@@ -255,7 +286,7 @@ export async function syncDestination(env: MirrorEnv, destination: MirrorDestina
       const entry = manifest.entries[noteId];
       if (entry && pathKey(entry.path) === pathKey(path)) { delete manifest.pending[noteId]; continue; }
       const current = await destination.stat(path);
-      if (current && !ownedBy().has(pathKey(path))) await destination.remove(path, current);
+      if (current && ownerOf(path) === undefined) await destination.remove(path, current);
       delete manifest.pending[noteId];
     }
     const used = new Set(Object.values(manifest.entries).flatMap(entry => parentDirectories(pathKey(entry.path))));

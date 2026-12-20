@@ -22,7 +22,6 @@ export interface PortableFilesNative {
   /** iOS only: Android picks archives through expo-document-picker. */
   pickImport?(): Promise<PickedImport | null>;
   folderInfo(): Promise<FolderInfo>;
-  forgetFolder(): Promise<null>;
   driveInfo(): Promise<DriveInfo>;
   stat(kind: DestinationKind, folder: string, path: string): Promise<NativeIdentity | null>;
   writeFile(kind: DestinationKind, folder: string, path: string, source: string): Promise<NativeWrite>;
@@ -40,7 +39,6 @@ export interface PortableFilesNative {
   zipList(uri: string, maxEntries: number): Promise<NativeArchiveEntry[]>;
   zipExtract(uri: string, root: string, items: Array<{ entry: string; path: string }>, maxTotalBytes: number): Promise<null>;
   stagePackage(source: string, stage: string, maxBytes: number): Promise<null>;
-  freeBytes(uri: string): Promise<number>;
 }
 
 export const PortableFiles = NativeModules.PortableFiles as PortableFilesNative | undefined;

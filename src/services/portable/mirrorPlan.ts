@@ -95,8 +95,13 @@ export function planMirror(input: {
   const liveIds = new Set(live.map(note => note.id));
   const taken = new Set(blocked);
   const paths = new Map<string, string>();
+  const segments = new Map<string | null, string[]>();
+  const directoryOf = (folderId: string | null) => {
+    if (!segments.has(folderId)) segments.set(folderId, folderSegments(folders, folderId));
+    return segments.get(folderId)!;
+  };
   const wanted = new Map(live.map(note => [note.id, {
-    directory: folderSegments(folders, note.folderId),
+    directory: directoryOf(note.folderId),
     base: sanitizeComponent(note.title),
   }]));
 

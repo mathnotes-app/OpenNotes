@@ -60,11 +60,6 @@ export function mirrorSnapshot(): MirrorSnapshot {
   return snapshot;
 }
 
-/** Re-checks destinations soon, for example after iCloud Drive sync was turned on. */
-export function refreshPdfMirror(): void {
-  if (started && (settings?.folder?.enabled || settings?.icloud.enabled)) runner.schedule();
-}
-
 export async function loadMirrorSettings(): Promise<MirrorSettings> {
   if (settings) return settings;
   const raw = await AsyncStorage.getItem(SETTINGS_KEY);

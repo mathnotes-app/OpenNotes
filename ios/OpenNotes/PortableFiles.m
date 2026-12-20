@@ -5,7 +5,6 @@
 RCT_EXTERN_METHOD(pickFolder:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(pickImport:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(folderInfo:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
-RCT_EXTERN_METHOD(forgetFolder:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(driveInfo:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(stat:(NSString *)kind folder:(NSString *)folder path:(NSString *)path resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(writeFile:(NSString *)kind folder:(NSString *)folder path:(NSString *)path source:(NSString *)source resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
@@ -22,6 +21,5 @@ RCT_EXTERN_METHOD(zipCancel:(NSString *)id resolver:(RCTPromiseResolveBlock)reso
 RCT_EXTERN_METHOD(zipList:(NSString *)uri maxEntries:(nonnull NSNumber *)maxEntries resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(zipExtract:(NSString *)uri root:(NSString *)root items:(NSArray *)items maxTotalBytes:(nonnull NSNumber *)maxTotalBytes resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 RCT_EXTERN_METHOD(stagePackage:(NSString *)source stage:(NSString *)stage maxBytes:(nonnull NSNumber *)maxBytes resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
-RCT_EXTERN_METHOD(freeBytes:(NSString *)uri resolver:(RCTPromiseResolveBlock)resolver rejecter:(RCTPromiseRejectBlock)rejecter)
 
 @end

@@ -151,10 +151,6 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
     run(resolve, reject) { PortableDestinations.pickedFolderInfo() }
   }
 
-  @objc func forgetFolder(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) { PortableDestinations.forgetFolder(); return nil }
-  }
-
   @objc func driveInfo(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     run(resolve, reject) {
       guard let account = PortableDestinations.accountId() else { return ["state": "unavailable"] }
@@ -342,13 +338,6 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
       try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
       for (from, to) in copies { try FileManager.default.copyItem(at: from, to: to) }
       return nil
-    }
-  }
-
-  @objc func freeBytes(_ uri: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) {
-      let values = try self.fileURL(uri).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-      return Double(values.volumeAvailableCapacityForImportantUsage ?? 0)
     }
   }
 }
