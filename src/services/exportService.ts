@@ -148,7 +148,8 @@ async function renderNativePagesInChunks(options: {
     const chunkPageIndexes = pageIndexes.slice(start, start + batchSize);
     const chunkPages = chunkPageIndexes.map((pageIndex) => data.pages[pageIndex]);
     const inkPayloads = await projectDocumentPages(
-      data.pages.map(page => page.data ?? '{"pages":{}}'),
+      // `||`: an empty string is no ink too, and the native codec rejects it.
+      data.pages.map(page => page.data || '{"pages":{}}'),
       exportHeight,
       chunkPageIndexes,
     );

@@ -197,6 +197,10 @@ test('deleting a local copy keeps its Files document and avoids importing it aga
 test('the portable format handles legacy blank pages and rejects paths from a Files document', () => {
   const body = { version: '1.0', pages: [{ id: 'page-1', title: 'Page 1', rotation: 0, previewUri: 'file:///old.png' }] };
   assert.equal(format.mapNotebookAssets(body, () => assert.fail('no attachments')).pages[0].previewUri, undefined);
+  // Empty ink as an empty string becomes the JSON form the native export codec accepts.
+  const emptyInk = { version: '1.0', pages: [{ id: 'p1', data: '' }, { id: 'p2', data: '{"pages":{"0":"AAAA"}}' }, { id: 'p3' }] };
+  assert.deepEqual(format.mapNotebookAssets(emptyInk, () => '').pages.map(page => page.data),
+    [format.EMPTY_PAGE_INK, '{"pages":{"0":"AAAA"}}', undefined]);
   assert.equal(format.isNotebookFileUrl('file:///OpenNotes/Design%20drawings.opennotes/'), true);
   assert.equal(format.isNotebookFileUrl('https://example.invalid/a.opennotes'), false);
   assert.throws(() => format.validateAssetName('../../private.jpg'));

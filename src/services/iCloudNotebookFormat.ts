@@ -89,6 +89,9 @@ export function validateAssetName(name: string): string {
   return name;
 }
 
+/** Ink of a page without strokes, as the canvas saves it. */
+export const EMPTY_PAGE_INK = '{"pages":{}}';
+
 export function mapNotebookAssets(
   value: SerializedNotebookData,
   map: (uri: string) => string,
@@ -105,6 +108,8 @@ export function mapNotebookAssets(
       const { previewUri: _, ...withoutPreview } = page;
       return {
         ...withoutPreview,
+        // An empty string means no ink; the native document codec only accepts the JSON form.
+        ...(page.data === '' ? { data: EMPTY_PAGE_INK } : {}),
         insertedElements: page.insertedElements?.map(element => ({
           ...element,
           sourceUri: typeof element.sourceUri === 'string' && element.sourceUri ? map(element.sourceUri) : undefined,
