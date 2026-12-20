@@ -1,7 +1,8 @@
 # Exports the open notebook and waits for the Android sharesheet to offer the PDF.
 appId: com.builderpro.opennotes
 ---
-- tapOn: Export
+- tapOn:
+    id: editor-export-pdf
 - extendedWaitUntil:
     visible:
       text: .*\.pdf.*

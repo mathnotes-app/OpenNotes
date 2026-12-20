@@ -1,0 +1,30 @@
+# From the library: turns on Auto-save PDFs, picks Documents/OpenNotesPDFs in
+# the system folder picker (SAF tree), and waits until the PDFs are saved. The
+# driver script then checks the files on disk.
+appId: com.builderpro.opennotes
+---
+- tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: pdf-autosave-switch
+    direction: DOWN
+- tapOn:
+    id: pdf-autosave-switch
+- extendedWaitUntil:
+    visible: OpenNotesPDFs
+    timeout: 30000
+- tapOn: OpenNotesPDFs
+- tapOn: (?i)use this folder
+- tapOn: (?i)allow
+- scrollUntilVisible:
+    element:
+      id: pdf-autosave-status
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: pdf-autosave-status
+      text: Up to date.*
+    timeout: 240000
+- takeScreenshot: ${OUT}/autosave-pdfs-settings
+- tapOn:
+    id: settings-done

@@ -1,0 +1,24 @@
+# From the library: exports all notes and waits for the sharesheet to offer
+# the .zip, then for the summary.
+appId: com.builderpro.opennotes
+---
+- tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: export-library
+    direction: DOWN
+- tapOn:
+    id: export-library
+- extendedWaitUntil:
+    visible:
+      text: .*OpenNotes Library.*
+    timeout: 240000
+- takeScreenshot: ${OUT}/export-library-share-sheet
+- back
+- extendedWaitUntil:
+    visible: Export finished
+    timeout: 60000
+- takeScreenshot: ${OUT}/export-library-done
+- tapOn: OK
+- tapOn:
+    id: settings-done
