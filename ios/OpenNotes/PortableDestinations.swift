@@ -56,9 +56,10 @@ enum PortableDestinations {
   static let notebooksContainer = "iCloud.com.builderpro.opennotes.notebooks"
   private static let files = FileManager.default
 
-  #if DEBUG
+  #if targetEnvironment(simulator)
   /// UI tests point the folder destination at a temporary directory instead of
-  /// the system picker. Compiled into Debug builds only.
+  /// the system picker. Compiled into simulator builds only, so it never ships;
+  /// active only when the UI test sets OPENNOTES_UITEST_PDF_FOLDER.
   static var uiTestFolder: URL? {
     guard let name = ProcessInfo.processInfo.environment["OPENNOTES_UITEST_PDF_FOLDER"],
           name.range(of: #"^[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil else { return nil }
@@ -82,7 +83,7 @@ enum PortableDestinations {
 
   /// Resolves the picked folder and starts security-scoped access.
   static func pickedFolder() throws -> DestinationRoot {
-    #if DEBUG
+    #if targetEnvironment(simulator)
     if let folder = uiTestFolder, UserDefaults.standard.data(forKey: bookmarkKey) == nil {
       try files.createDirectory(at: folder, withIntermediateDirectories: true)
       return DestinationRoot(url: folder, release: {})

@@ -2,9 +2,10 @@
 // and, on iOS, in OpenNotes' iCloud Drive folder. One engine, two destinations.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
+import { isDriveEnabled } from '../iCloudDrive';
 import { DRIVE_PDF_FOLDER } from '../iCloudNotebookFormat';
 import { noteId as randomId } from '../../utils/id';
-import { sanitizeComponent } from './fileNames';
+import { claimDriveFolder } from './driveFolder';
 import { DestinationError, parseRecord, type MirrorStatus } from './mirrorEngine';
 import { mirrorEnv, nativeDestination, destinationFailure } from './mirrorEnv';
 import { createMirrorRunner, type DestinationSource } from './mirrorScheduler';
@@ -25,7 +26,6 @@ export interface SlotState {
 }
 
 const SETTINGS_KEY = '@opennotes:pdf-mirror:v1';
-const MARKER = '.opennotes-pdfs.json';
 const DEBOUNCE_MS = 6000;
 
 export const mirrorSupported = !!PortableFiles;
@@ -36,7 +36,17 @@ const states: Record<MirrorSlot, SlotState> = { folder: { status: null, syncing:
 const listeners = new Set<() => void>();
 let started = false;
 
+export interface MirrorSnapshot {
+  /** null until loaded. */
+  settings: MirrorSettings | null;
+  folder: SlotState;
+  icloud: SlotState;
+}
+
+let snapshot: MirrorSnapshot = { settings: null, folder: states.folder, icloud: states.icloud };
+
 function notify(): void {
+  snapshot = { settings, folder: { ...states.folder }, icloud: { ...states.icloud } };
   for (const listener of listeners) listener();
 }
 
@@ -45,8 +55,14 @@ export function observeMirror(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-export function mirrorState(slot: MirrorSlot): SlotState {
-  return states[slot];
+/** Immutable view for React; replaced on every change. */
+export function mirrorSnapshot(): MirrorSnapshot {
+  return snapshot;
+}
+
+/** Re-checks destinations soon, for example after iCloud Drive sync was turned on. */
+export function refreshPdfMirror(): void {
+  if (started && (settings?.folder?.enabled || settings?.icloud.enabled)) runner.schedule();
 }
 
 export async function loadMirrorSettings(): Promise<MirrorSettings> {
@@ -67,6 +83,7 @@ export async function loadMirrorSettings(): Promise<MirrorSettings> {
     deviceId: typeof parsed?.deviceId === 'string' ? parsed.deviceId : randomId(),
   };
   if (!parsed?.deviceId) await saveSettings(settings);
+  else notify();
   return settings;
 }
 
@@ -82,36 +99,6 @@ function folderKey(id: string): string {
 
 function driveKey(account: string, folderName: string): string {
   return `icloud-${account}-${folderName}`;
-}
-
-/**
- * Picks this device's PDF folder in iCloud Drive: "PDFs", or "PDFs (<device>)"
- * when another device already keeps "PDFs". Two devices never write the same
- * files, so neither ever overwrites or deletes the other's PDFs.
- */
-async function claimDriveFolder(current: MirrorSettings, device: string): Promise<string> {
-  const native = requirePortableFiles();
-  const label = sanitizeComponent(device, 'Device').replace(/[()]/g, ' ').trim().slice(0, 60) || 'Device';
-  const candidates = [current.icloud.folderName, DRIVE_PDF_FOLDER, `${DRIVE_PDF_FOLDER} (${label})`,
-    ...Array.from({ length: 20 }, (_, i) => `${DRIVE_PDF_FOLDER} (${label} ${i + 2})`)];
-  for (const name of candidates) {
-    if (!name) continue;
-    const raw = await native.readText('icloud', name, MARKER);
-    if (raw !== null) {
-      let owner: unknown = null;
-      try { owner = (JSON.parse(raw) as { device?: unknown }).device; } catch { owner = null; }
-      if (owner === current.deviceId) return name;
-      continue;
-    }
-    // Unclaimed (or our own folder whose marker was removed). Claiming a folder
-    // that already holds files is safe: the engine never touches files it did not write.
-    await native.writeText('icloud', name, MARKER, JSON.stringify({
-      device: current.deviceId,
-      note: 'Written by OpenNotes. Keep this file so this device recognizes its PDFs.',
-    }));
-    return name;
-  }
-  throw new DestinationError('unavailable', 'No PDF folder is available in iCloud Drive');
 }
 
 async function sources(): Promise<DestinationSource[]> {
@@ -130,7 +117,8 @@ async function sources(): Promise<DestinationSource[]> {
       },
     });
   }
-  if (driveMirrorSupported && current.icloud.enabled) {
+  // The iCloud PDF folder is part of iCloud Drive sync: it pauses while sync is off.
+  if (driveMirrorSupported && current.icloud.enabled && await isDriveEnabled()) {
     list.push({
       slot: 'icloud',
       errorKey: async () => current.icloud.account && current.icloud.folderName
@@ -138,9 +126,14 @@ async function sources(): Promise<DestinationSource[]> {
       open: async () => {
         const info = await requirePortableFiles().driveInfo().catch(error => { throw destinationFailure(error); });
         if (info.state !== 'ready') throw new DestinationError('unavailable');
-        const name = await claimDriveFolder(current, info.device).catch(error => {
-          throw error instanceof DestinationError ? error : destinationFailure(error);
-        });
+        const native = requirePortableFiles();
+        const files = {
+          readText: (folder: string, path: string) => native.readText('icloud', folder, path),
+          writeText: async (folder: string, path: string, text: string) => { await native.writeText('icloud', folder, path, text); },
+        };
+        const name = await claimDriveFolder(files, DRIVE_PDF_FOLDER, current.icloud.folderName, current.deviceId, info.device)
+          .catch(error => { throw destinationFailure(error); });
+        if (!name) throw new DestinationError('unavailable', 'No PDF folder is available in iCloud Drive');
         if (name !== current.icloud.folderName || info.id !== current.icloud.account) {
           await saveSettings({ ...current, icloud: { ...current.icloud, account: info.id, folderName: name } });
         }

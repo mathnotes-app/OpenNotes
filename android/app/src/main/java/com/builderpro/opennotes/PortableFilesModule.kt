@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -142,12 +144,27 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialPickerLocation())
+        }
         try {
             activity.startActivityForResult(intent, PICK_FOLDER)
         } catch (error: Exception) {
             pickPromise = null
             promise.reject("E_PICKER", "No folder picker is available", error)
         }
+    }
+
+    /** Opens the picker at the folder chosen before, or at the shared Documents folder. */
+    private fun initialPickerLocation(): Uri {
+        val previous = storedTree()?.let { tree ->
+            try {
+                DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            } catch (error: IllegalArgumentException) {
+                null
+            }
+        }
+        return previous ?: DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
     }
 
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {

@@ -15,7 +15,7 @@ export interface DriveManifest {
   hasBody: boolean;
   hasPdf: boolean;
   cover?: string;
-  /** Voice recordings, "voice-<milliseconds>.m4a". Absent in packages from before 1.5. */
+  /** Voice recordings, "voice-<milliseconds>.m4a". Absent in older packages. */
   voice?: string[];
 }
 
