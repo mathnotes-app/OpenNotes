@@ -357,9 +357,23 @@ final class ToolbarUITests: NotebookUITestCase {
     }
     XCTAssertFalse(element(app, "toolbar-presets").exists, "Phones keep presets in the tool popover")
     XCTAssertFalse(element(app, "toolbar-record").exists, "Recording lives in the header")
-    for id in ["editor-record", "editor-pages", "editor-export", "editor-notebook-menu"] {
+    let headerIDs = ["editor-search", "editor-record", "editor-pages", "editor-export", "editor-notebook-menu"]
+    for id in headerIDs {
       XCTAssertTrue(element(app, id).isHittable, "\(id) must be reachable in the phone header")
     }
+    let headerX = headerIDs.map { element(app, $0).frame.midX }
+    XCTAssertEqual(headerX, headerX.sorted(), "Header order must be search, mic, pages, share, then the note menu")
+
+    // Find docks below the header; the toolbar moves below the find bar and stays on top.
+    tap(app, "editor-search")
+    assertDocked(app, edge: "top")
+    let findField = element(app, "note-find-field")
+    XCTAssertTrue(findField.waitForExistence(timeout: 10))
+    XCTAssertGreaterThanOrEqual(element(app, "floating-toolbar").frame.minY, findField.frame.maxY,
+      "The toolbar must sit below the find bar")
+    attach(app, "Phone toolbar below the find bar")
+    tap(app, "note-find-close")
+    XCTAssertTrue(findField.waitForNonExistence(timeout: 10))
     attach(app, "Phone toolbar docked at the top")
 
     // Presets are saved from the pen's popover on phones.

@@ -177,3 +177,17 @@ test('the 1.4 content with the presets button and record button would not have f
   const regressed = { buttons: TOOL_COUNT + 5, dividers: 2 };
   assert.equal(resolveDockedEdge('top', { width: 393, height: 852 }, phoneInsets, regressed), 'left');
 });
+
+test('with find open the phone toolbar stays on top, below the find bar', () => {
+  // The editor adds the find bar's height to the toolbar's top inset while find is open.
+  const findBarHeight = 52;
+  const findInsets = { ...phoneInsets, top: phoneInsets.top + findBarHeight };
+  for (const container of [{ width: 375, height: 667 }, { width: 393, height: 852 }]) {
+    const phoneContent = toolbarContent(TOOL_COUNT, false);
+    const edge = resolveDockedEdge('top', container, findInsets, phoneContent);
+    const bar = estimatedBarSize(edge, container, phoneContent);
+    const position = dockedPosition(edge, bar, container, findInsets);
+    assert.equal(edge, 'top', `${container.width}pt docks on top with find open`);
+    assert.equal(position.y, findInsets.top + EDGE_MARGIN, 'The bar sits below the find bar');
+  }
+});
