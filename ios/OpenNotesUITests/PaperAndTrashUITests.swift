@@ -98,7 +98,8 @@ final class PaperAndTrashUITests: NotebookUITestCase {
       "Settings must show the note's A4 page size")
     tap(app, "Done")
 
-    tap(app, "Export")
+    // The CI job then checks this export's pages are exactly A4 (check-export-page-size.py).
+    tap(app, "editor-export-pdf")
     assertPDFShareSheet(app)
     attach(app, "A4 note export share sheet")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap()
