@@ -1,7 +1,8 @@
 import XCTest
 import UIKit
 
-/// Floating toolbar: pen presets, the voice record button, and re-docking
+/// Floating toolbar: pen presets (saved from the tool popover, shown on the
+/// iPad toolbar once one exists), the header record button, and re-docking
 /// after rotation. Every test creates its own note, so no seeded fixtures are
 /// required.
 final class ToolbarUITests: NotebookUITestCase {
@@ -78,8 +79,26 @@ final class ToolbarUITests: NotebookUITestCase {
     return value
   }
 
+  /// Preset chips inside the open tool popover, excluding its Save chip.
+  private func popoverChips(_ app: XCUIApplication) -> XCUIElementQuery {
+    app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'popover-preset-' AND identifier != 'popover-preset-save'"))
+  }
+
+  /// Opens the settings popover of the tool that is already selected, or selects it and opens it.
+  private func openPopover(_ app: XCUIApplication, tool: String) {
+    let button = element(app, tool)
+    XCTAssertTrue(button.waitForExistence(timeout: 10))
+    if !button.isSelected { button.tap() }
+    button.tap()
+    XCTAssertTrue(element(app, "tool-width-slider").waitForExistence(timeout: 10))
+  }
+
+  /// The toolbar only shows the preset strip once a preset exists; with none
+  /// there is nothing to remove.
   private func removeAllPresets(_ app: XCUIApplication) {
-    tap(app, "toolbar-presets")
+    let strip = element(app, "toolbar-presets")
+    guard strip.waitForExistence(timeout: 3) else { return }
+    strip.tap()
     XCTAssertTrue(element(app, "preset-save").waitForExistence(timeout: 10))
     let trash = app.buttons.matching(NSPredicate(format: "label == 'Delete'"))
     while trash.firstMatch.exists {
@@ -91,17 +110,20 @@ final class ToolbarUITests: NotebookUITestCase {
     }
     tap(app, "preset-menu-done")
     XCTAssertTrue(waitFor(NSPredicate(format: "count == 0"), chips(app)))
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), strip),
+      "The preset strip must leave the toolbar once the last preset is deleted")
   }
 
-  private func saveCurrentPen(_ app: XCUIApplication) {
-    tap(app, "toolbar-presets")
-    let save = element(app, "preset-save")
-    XCTAssertTrue(save.waitForExistence(timeout: 10))
-    XCTAssertTrue(save.isEnabled, "Saving a new pen must be possible")
-    let before = menuRows(app).count
+  /// Saves the active pen from the Save chip in its settings popover.
+  private func saveCurrentPen(_ app: XCUIApplication, tool: String) {
+    openPopover(app, tool: tool)
+    let save = element(app, "popover-preset-save")
+    XCTAssertTrue(save.waitForExistence(timeout: 10), "The pen popover must offer Save")
+    let before = popoverChips(app).count
     save.tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "count == \(before + 1)"), menuRows(app)))
-    tap(app, "preset-menu-done")
+    XCTAssertTrue(waitFor(NSPredicate(format: "count == \(before + 1)"), popoverChips(app)),
+      "Saving from the popover must add a preset chip")
+    closePopover(app)
   }
 
   func testPenPresetRestoresExactPenAndSurvivesRelaunch() {
@@ -109,17 +131,36 @@ final class ToolbarUITests: NotebookUITestCase {
     createNote(app)
     removeAllPresets(app)
 
+    XCTAssertFalse(element(app, "toolbar-presets").exists, "With no presets the toolbar shows no preset strip")
     let savedWidth = setWidth(app, tool: "tool-highlighter", to: 0.85)
-    saveCurrentPen(app)
+    saveCurrentPen(app, tool: "tool-highlighter")
+    XCTAssertTrue(element(app, "toolbar-presets").waitForExistence(timeout: 10),
+      "On iPad the preset strip joins the toolbar once a preset exists")
     let chip = chips(app).firstMatch
     XCTAssertTrue(chip.label.hasPrefix("Use preset Highlighter"), "Unexpected preset label \(chip.label)")
     XCTAssertTrue(chip.isSelected, "The preset matching the current pen must be highlighted")
 
-    // Saving the identical pen again is refused with an explanation.
+    // Saving the identical pen again is refused with an explanation, from the menu and from the popover.
     tap(app, "toolbar-presets")
     XCTAssertFalse(element(app, "preset-save").isEnabled)
     XCTAssertTrue(element(app, "preset-save-note").label.hasPrefix("This pen is already saved as"))
     tap(app, "preset-menu-done")
+    openPopover(app, tool: "tool-highlighter")
+    tap(app, "popover-preset-save")
+    let duplicate = app.alerts.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This pen is already saved as'")).firstMatch
+    XCTAssertTrue(duplicate.waitForExistence(timeout: 8))
+    confirmAlert(app, "OK")
+    XCTAssertEqual(popoverChips(app).count, 1)
+    closePopover(app)
+
+    // A chip in the popover applies its preset and closes the popover.
+    tap(app, "tool-pen")
+    openPopover(app, tool: "tool-pen")
+    let popoverChip = popoverChips(app).firstMatch
+    XCTAssertTrue(popoverChip.label.hasPrefix("Use preset Highlighter"))
+    popoverChip.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element(app, "tool-width-slider")))
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "tool-highlighter")))
 
     // Change the highlighter and switch tools; the preset must restore all three values.
     let changedWidth = setWidth(app, tool: "tool-highlighter", to: 0.15)
@@ -170,10 +211,10 @@ final class ToolbarUITests: NotebookUITestCase {
 
     for tool in ["tool-pen", "tool-highlighter", "tool-crayon", "tool-calligraphy"] {
       let thin = setWidth(app, tool: tool, to: 0.1)
-      saveCurrentPen(app)
+      saveCurrentPen(app, tool: tool)
       let thick = setWidth(app, tool: tool, to: 0.9)
       XCTAssertNotEqual(thin, thick, "\(tool) width must change between presets")
-      saveCurrentPen(app)
+      saveCurrentPen(app, tool: tool)
     }
     _ = setWidth(app, tool: "tool-pen", to: 0.5)
     let visible = chips(app).count
@@ -188,6 +229,12 @@ final class ToolbarUITests: NotebookUITestCase {
     XCTAssertEqual(element(app, "preset-save-note").label, "You already have 8 presets. Delete one to save another.")
     attach(app, "Full preset list")
     tap(app, "preset-menu-done")
+    // The popover's Save chip explains the limit too.
+    openPopover(app, tool: "tool-pen")
+    tap(app, "popover-preset-save")
+    XCTAssertTrue(app.alerts.staticTexts["You already have 8 presets. Delete one to save another."].waitForExistence(timeout: 8))
+    confirmAlert(app, "OK")
+    closePopover(app)
     removeAllPresets(app)
   }
 
@@ -197,7 +244,7 @@ final class ToolbarUITests: NotebookUITestCase {
     removeAllPresets(app)
 
     setHighlighterTip(app, "chisel")
-    saveCurrentPen(app)
+    saveCurrentPen(app, tool: "tool-highlighter")
     let chip = chips(app).firstMatch
     XCTAssertTrue(chip.isSelected, "The chisel preset must match the current highlighter")
     setFingerDrawing(app, true)
@@ -228,29 +275,36 @@ final class ToolbarUITests: NotebookUITestCase {
     }
     let app = launchApp()
     createNote(app)
-    let record = element(app, "toolbar-record")
+    let record = element(app, "editor-record")
+    XCTAssertTrue(record.waitForExistence(timeout: 10), "The microphone lives in the editor header")
     XCTAssertEqual(record.label, "Record voice note")
-    record.tap()
-    app.tap() // Lets the interruption monitor handle a first-run permission alert.
-    XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Stop recording'"), record, timeout: 15))
-    // The notebook menu shows the same recording.
-    XCTAssertTrue(element(app, "Recording voice note").waitForExistence(timeout: 5))
-    attach(app, "Recording from the toolbar")
-    sleep(2)
-    record.tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Record voice note'"), record, timeout: 15))
-    tap(app, "Paper, pages and voice notes")
-    let clips = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Play  '"))
-    XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10), "The toolbar recording must be saved to the notebook")
+    XCTAssertFalse(element(app, "toolbar-record").exists, "The toolbar no longer carries a record button")
+    // A note without recordings has no Recordings section in its menu.
+    tap(app, "editor-notebook-menu")
+    XCTAssertTrue(element(app, "notebook-open-settings").waitForExistence(timeout: 10))
+    XCTAssertFalse(element(app, "notebook-section-recordings").exists)
+    tap(app, "notebook-menu-done")
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element(app, "notebook-open-settings")))
 
-    // The notebook panel drives the same recorder.
-    tap(app, "Record voice note")
-    let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stop and save'")).firstMatch
-    XCTAssertTrue(stop.waitForExistence(timeout: 10))
-    sleep(1)
-    stop.tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "count == 2"), clips, timeout: 10), "The panel recording must be saved too")
-    tap(app, "Done")
+    for take in 1...2 {
+      record.tap()
+      if take == 1 { app.tap() } // Lets the interruption monitor handle a first-run permission alert.
+      XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Stop recording'"), record, timeout: 15))
+      attach(app, "Recording \(take) from the header")
+      sleep(2)
+      record.tap()
+      XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Record voice note'"), record, timeout: 15))
+    }
+
+    tap(app, "editor-notebook-menu")
+    XCTAssertTrue(element(app, "notebook-section-recordings").waitForExistence(timeout: 10),
+      "Saved recordings must appear in the note menu")
+    let plays = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recording-play-'"))
+    XCTAssertTrue(waitFor(NSPredicate(format: "count == 2"), plays, timeout: 10), "Both header recordings must be saved")
+    tap(app, "recording-delete-0")
+    confirmAlert(app, "Delete")
+    XCTAssertTrue(waitFor(NSPredicate(format: "count == 1"), plays, timeout: 10))
+    tap(app, "notebook-menu-done")
     XCTAssertEqual(record.label, "Record voice note")
   }
 
@@ -271,12 +325,59 @@ final class ToolbarUITests: NotebookUITestCase {
     XCTAssertTrue(ok, "Toolbar \(toolbar.frame) is not docked \(edge) in \(app.frame)", file: file, line: line)
   }
 
+  /// Runs on an iPhone simulator only (its own CI step). The 1.4.0 toolbar
+  /// added a record button and the preset strip, which pushed it off the top
+  /// edge of 393pt phones into a side rail; it must dock at the top again with
+  /// every control on screen. Launched without the audit environment so no
+  /// timing report from a cold phone simulator enters the iPad render budgets.
+  func testPhoneToolbarDocksAtTopWithEveryControlVisible() {
+    XCTAssertEqual(UIDevice.current.userInterfaceIdiom, .phone, "This test must run on an iPhone simulator")
+    XCUIDevice.shared.orientation = .portrait
+    let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    for label in ["Skip introduction", "Not now", "Not Now"] {
+      let button = app.buttons[label]
+      if button.waitForExistence(timeout: 2) { button.tap() }
+    }
+    createNote(app)
+    assertDocked(app, edge: "top")
+
+    let bar = element(app, "floating-toolbar").frame
+    XCTAssertGreaterThanOrEqual(bar.minX, app.frame.minX + 8, "The toolbar must not run off the left edge")
+    XCTAssertLessThanOrEqual(bar.maxX, app.frame.maxX - 8, "The toolbar must not run off the right edge")
+    for tool in ["pen", "highlighter", "crayon", "calligraphy", "eraser", "select", "text", "insert"] {
+      let button = element(app, "tool-\(tool)")
+      XCTAssertTrue(button.isHittable, "tool-\(tool) must be reachable on the phone toolbar")
+      XCTAssertTrue(bar.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)), "tool-\(tool) must sit inside the toolbar")
+    }
+    for label in ["Undo", "Redo"] {
+      let button = app.buttons[label]
+      XCTAssertTrue(button.exists && bar.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)), "\(label) must be on the toolbar")
+    }
+    XCTAssertFalse(element(app, "toolbar-presets").exists, "Phones keep presets in the tool popover")
+    XCTAssertFalse(element(app, "toolbar-record").exists, "Recording lives in the header")
+    for id in ["editor-record", "editor-pages", "editor-export", "editor-notebook-menu"] {
+      XCTAssertTrue(element(app, id).isHittable, "\(id) must be reachable in the phone header")
+    }
+    attach(app, "Phone toolbar docked at the top")
+
+    // Presets are saved from the pen's popover on phones.
+    openPopover(app, tool: "tool-pen")
+    XCTAssertTrue(element(app, "popover-preset-save").waitForExistence(timeout: 10))
+    attach(app, "Phone pen popover with presets")
+    closePopover(app)
+  }
+
   private func drag(_ app: XCUIApplication, toolbarTo point: CGVector) {
     let toolbar = element(app, "floating-toolbar")
     XCTAssertTrue(toolbar.waitForExistence(timeout: 10))
-    // Grab the toolbar between the tools and the presets so no tool is pressed.
-    let presets = element(app, "toolbar-presets")
-    let grip = presets.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    // Grab the divider between the tools and the finger-drawing button so no
+    // button is pressed; a new note has no preset strip.
+    let lastTool = element(app, "tool-insert").frame
+    let finger = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'finger drawing'")).firstMatch.frame
+    let origin = app.coordinate(withNormalizedOffset: .zero)
+    let grip = origin.withOffset(CGVector(dx: (lastTool.midX + finger.midX) / 2, dy: (lastTool.midY + finger.midY) / 2))
     grip.press(forDuration: 0.2, thenDragTo: app.coordinate(withNormalizedOffset: point),
       withVelocity: .default, thenHoldForDuration: 0.2)
   }

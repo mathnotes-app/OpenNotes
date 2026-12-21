@@ -20,12 +20,12 @@ final class AnnotationVisibilityUITests: NotebookUITestCase {
   }
 
   private func setAnnotationsVisible(_ app: XCUIApplication, _ visible: Bool) {
-    tap(app, "Paper, pages and voice notes")
+    tap(app, "editor-notebook-menu")
     let toggle = element(app, "notebook-show-annotations")
     XCTAssertTrue(toggle.waitForExistence(timeout: 8), "PDF notebooks offer the annotation toggle")
     if (toggle.value as? String == "1") != visible { toggle.tap() }
     XCTAssertEqual(toggle.value as? String, visible ? "1" : "0")
-    tap(app, "Done")
+    tap(app, "notebook-menu-done")
   }
 
   private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 10) -> XCTWaiter.Result {

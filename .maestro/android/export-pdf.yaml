@@ -1,10 +1,19 @@
-# Exports the open notebook and waits for the Android sharesheet to offer the
-# PDF by its file name. The export button itself reads "Export PDF (.pdf)", so
-# a bare ".pdf" match would pass before the export finished.
+# Exports the open notebook from the header share menu and waits for the
+# Android sharesheet to offer the PDF by its file name. The menu item itself
+# reads "Export PDF", so a bare ".pdf" match would pass before the export
+# finished.
 appId: com.builderpro.opennotes
 ---
 - tapOn:
-    id: editor-export-pdf
+    id: editor-export
+- extendedWaitUntil:
+    visible:
+      id: export-menu-pdf
+    timeout: 10000
+- assertVisible:
+    id: export-menu-pages
+- tapOn:
+    id: export-menu-pdf
 - extendedWaitUntil:
     visible:
       text: Android smoke\.pdf

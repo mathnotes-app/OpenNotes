@@ -23,7 +23,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
   func testAnnotatedTextbookExport() {
     let app = openMarkedPDF("note-audit-textbook")
     let start = ProcessInfo.processInfo.systemUptime
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     XCTAssertTrue(element(app, "pdf-export-progress").waitForExistence(timeout: 6))
     attach(app, "Textbook progress")
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
@@ -35,7 +35,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
   func testAnnotatedPlanExport() {
     let app = openMarkedPDF()
     let start = ProcessInfo.processInfo.systemUptime
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForExistence(timeout: 30))
     print("Marked PDF to share sheet in \(ProcessInfo.processInfo.systemUptime - start) seconds")
     XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 30))
@@ -46,31 +46,40 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
     let app = openMarkedPDF()
-    tap(app, "Paper, pages and voice notes")
-    tap(app, "White")
-    tap(app, "Done")
+    withNoteMenu(app) {
+      tap(app, "notebook-paper-light")
+      XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "notebook-paper-light")))
+      attach(app, "Landscape note menu")
+    }
     attach(app, "Landscape notebook")
-    tap(app, "Paper, pages and voice notes")
-    tap(app, "Match app")
-    tap(app, "Done")
+    withNoteMenu(app) { tap(app, "notebook-paper-auto") }
   }
 
   func testVoiceRecording() {
+    addUIInterruptionMonitor(withDescription: "Microphone permission") { alert in
+      let allow = alert.buttons["Allow"]
+      if allow.exists { allow.tap(); return true }
+      return false
+    }
     let app = openMarkedPDF()
-    tap(app, "Paper, pages and voice notes")
-    tap(app, "Record voice note")
-    let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stop and save'")).firstMatch
-    XCTAssertTrue(stop.waitForExistence(timeout: 10))
-    stop.tap()
-    let clips = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Play  '"))
-    XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10))
-    tap(app, "Done")
+    let record = element(app, "editor-record")
+    XCTAssertTrue(record.waitForExistence(timeout: 10))
+    record.tap()
+    app.tap() // Lets the interruption monitor handle a first-run permission alert.
+    XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Stop recording'"), record, timeout: 15))
+    sleep(1)
+    record.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "label == 'Record voice note'"), record, timeout: 15))
+    withNoteMenu(app) {
+      let clips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recording-play-'"))
+      XCTAssertTrue(clips.firstMatch.waitForExistence(timeout: 10), "The recording must be listed in the note menu")
+    }
   }
 
   func testExtractOneMarkedPage() {
     let app = openMarkedPDF()
-    tap(app, "Pages")
-    tap(app, "extract-pdf-pages")
+    tap(app, "editor-export")
+    tap(app, "export-menu-pages")
     let field = app.textFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 8))
     field.typeText("\n")
@@ -130,24 +139,32 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     let app = openMarkedPDF()
     let disable = element(app, "Disable finger drawing")
     if disable.exists { disable.tap() }
-    tap(app, "Paper, pages and voice notes")
-    let toggle = app.switches.firstMatch
-    XCTAssertTrue(toggle.waitForExistence(timeout: 8))
-    if toggle.value as? String != "1" { toggle.tap() }
-    tap(app, "Done")
-    tap(app, "Pages")
-    let jump = app.textFields.firstMatch
+    setPullToAdd(app, true)
+    tap(app, "editor-page-indicator")
+    let jump = element(app, "go-to-page-input")
+    XCTAssertTrue(jump.waitForExistence(timeout: 10))
     jump.tap()
-    jump.typeText("\u{8}50\n")
+    typeReliably(jump, "50")
+    jump.typeText(XCUIKeyboardKey.return.rawValue)
     let canvas = element(app, "ink-viewport")
     Thread.sleep(forTimeInterval: 1)
     canvas.swipeUp(velocity: .slow)
     tap(app, "Pages")
     XCTAssertTrue(element(app, "Delete page 51").waitForExistence(timeout: 10))
     tap(app, "Close pages")
-    tap(app, "Paper, pages and voice notes")
-    toggle.tap()
-    tap(app, "Done")
+    setPullToAdd(app, false)
+  }
+
+  /// Pull to add is an all-notes setting, reached from the note menu's Settings link.
+  private func setPullToAdd(_ app: XCUIApplication, _ on: Bool) {
+    tap(app, "editor-notebook-menu")
+    tap(app, "notebook-open-settings")
+    let toggle = element(app, "pull-to-add-page")
+    XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+    if (toggle.value as? String == "1") != on { toggle.tap() }
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == %@", on ? "1" : "0"), toggle))
+    tap(app, "settings-done")
+    XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
   }
 
   func testCustomColorWheel() {
@@ -252,7 +269,8 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     tap(app, "New Note")
     tap(app, "paper-lined-narrow")
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
-    tap(app, "editor-preferences")
+    tap(app, "editor-notebook-menu")
+    XCTAssertTrue(element(app, "note-line-spacing-narrow").waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, "note-line-spacing-narrow").isSelected)
     tap(app, "note-line-spacing-compact")
     let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"),
@@ -267,7 +285,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertNotEqual(previous, custom, "Dragging must change the custom line spacing")
     let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: slider)
     XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed)
-    tap(app, "Done")
+    tap(app, "notebook-menu-done")
     tap(app, "Library")
     let createdNote = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH %@", "note-note-")).firstMatch
@@ -277,7 +295,8 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     launchPrepared(app)
     tap(app, createdNoteId)
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
-    tap(app, "editor-preferences")
+    tap(app, "editor-notebook-menu")
+    XCTAssertTrue(element(app, "line-spacing-slider").waitForExistence(timeout: 10))
     XCTAssertEqual(String(describing: element(app, "line-spacing-slider").value), custom)
   }
 
@@ -301,7 +320,8 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     attach(app, "Imported annotated PDF")
     XCTAssertEqual(result, .completed, "The PDF itself must be visible before opening the sidebar")
     tap(app, "Pages")
-    XCTAssertTrue(element(app, "extract-pdf-pages").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, "page-sidebar-add").waitForExistence(timeout: 10))
+    XCTAssertTrue(element(app, "Go to page 1").waitForExistence(timeout: 10), "Imported pages appear as thumbnails")
     attach(app, "Imported pages")
   }
 
@@ -497,9 +517,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     if community.waitForExistence(timeout: 2) { community.tap() }
     tap(app, "Settings")
     tap(app, "appearance-dark")
-    let returnToPen = element(app, "return-to-pen")
-    XCTAssertTrue(returnToPen.waitForExistence(timeout: 10))
-    if (returnToPen.value as? String) != "1" { returnToPen.tap() }
+    XCTAssertFalse(element(app, "return-to-pen").exists, "Return to pen lives in the eraser popover, not Settings")
     let holdToShape = element(app, "hold-to-shape")
     if (holdToShape.value as? String) != "0" { holdToShape.tap() }
     tap(app, "library-layout-columns")
@@ -507,7 +525,6 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     app.terminate()
     launchPrepared(app)
     tap(app, "Settings")
-    XCTAssertEqual(element(app, "return-to-pen").value as? String, "1")
     XCTAssertEqual(element(app, "hold-to-shape").value as? String, "0")
     tap(app, "Done")
     XCTAssertTrue(element(app, "All notes").waitForExistence(timeout: 10))
@@ -516,7 +533,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertTrue(viewport.waitForExistence(timeout: 20))
     let enableFinger = element(app, "Enable finger drawing")
     if enableFinger.exists { enableFinger.tap() }
-    tap(app, "tool-eraser")
+    setEraserReturn(app, true)
     viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).press(forDuration: 0.05,
       thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.4)),
       withVelocity: .slow, thenHoldForDuration: 0.1)
@@ -532,12 +549,18 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertNotEqual(String(describing: slider.value), initialWidth, "Dragging the slider must change the width")
     attach(app, "Tool width slider in dark appearance")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.8)).tap()
-    tap(app, "editor-preferences")
+    // The switch persists across launches like the other preferences.
+    app.terminate()
+    launchPrepared(app)
+    tap(app, "note-audit-cross-page")
+    XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 20))
+    XCTAssertTrue(setEraserReturn(app, false), "Return to pen must survive relaunch")
+    tap(app, "editor-notebook-menu")
+    tap(app, "notebook-open-settings")
     tap(app, "appearance-system")
-    element(app, "return-to-pen").tap()
     element(app, "hold-to-shape").tap()
     tap(app, "library-layout-grid")
-    tap(app, "Done")
+    tap(app, "settings-done")
   }
 
   func testInvalidNativePayloadShowsRecoveryWithoutOverwritingNote() {
@@ -641,7 +664,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
       rect: CGRect(x: x - 8, y: reopenedY + 25, width: 16, height: 40)), 20,
       "Saved crossing stroke must survive full application relaunch")
     attach(app, "Cross-page stroke after undo, redo, save and relaunch")
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     assertPDFShareSheet(app)
     attach(app, "Cross-page PDF export share sheet")
   }
@@ -727,7 +750,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertGreaterThan(contrastingInkPixels(reopened, rect: reopenedOld.offsetBy(dx: 25, dy: 0), eitherDirection: true) - newBaseline, 100,
       "Newer ink must remain above the image")
     attach(app, "Ink above an image after reload")
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     assertPDFShareSheet(app)
   }
 
@@ -841,7 +864,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(asset.frame.height, savedHeight, accuracy: 3)
     XCTAssertEqual(asset.frame.minY - element(app, "ink-page-boundary-1").frame.midY, savedTop, accuracy: 3)
     attach(app, "Rotated crop restored after restart")
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     assertPDFShareSheet(app)
   }
 
@@ -983,7 +1006,7 @@ final class NotebookInteractionUITests: NotebookUITestCase {
     XCTAssertEqual(asset.frame.height, savedHeight, accuracy: 3)
     XCTAssertEqual(asset.frame.minY - restoredBoundary.frame.midY, savedTop, accuracy: 3)
     attach(app, "Crossing asset survives full restart")
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     assertPDFShareSheet(app)
     attach(app, "Crossing asset PDF export")
   }

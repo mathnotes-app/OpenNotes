@@ -98,7 +98,7 @@ final class EditorNavigationUITests: NotebookUITestCase {
     XCTAssertTrue(element(app, "note-audit-tabs-first").waitForExistence(timeout: 20))
   }
 
-  func testGoToPageNumberFirstLastAndScrub() {
+  func testGoToPageNumberAndScrub() {
     let app = launchLibrary()
     tap(app, "note-audit-performance-100-pages")
     _ = readyCanvas(app)
@@ -127,13 +127,18 @@ final class EditorNavigationUITests: NotebookUITestCase {
     tap(app, "go-to-page-submit")
     XCTAssertTrue(pageIndicatorShows(app, page: 57, of: 100), "Typing a page number jumps to it")
 
-    tap(app, "editor-page-indicator")
-    tap(app, "go-to-last-page")
-    XCTAssertTrue(pageIndicatorShows(app, page: 100, of: 100), "Last page jumps to the end")
-
-    tap(app, "editor-page-indicator")
-    tap(app, "go-to-first-page")
-    XCTAssertTrue(pageIndicatorShows(app, page: 1, of: 100), "First page jumps to the start")
+    // The popover has no First and Last buttons; the ends are typed like any other page.
+    XCTAssertFalse(element(app, "go-to-last-page").exists)
+    XCTAssertFalse(element(app, "go-to-first-page").exists)
+    for page in [100, 1] {
+      tap(app, "editor-page-indicator")
+      let entry = element(app, "go-to-page-input")
+      XCTAssertTrue(entry.waitForExistence(timeout: 10))
+      entry.tap()
+      typeReliably(entry, String(page))
+      entry.typeText(XCUIKeyboardKey.return.rawValue)
+      XCTAssertTrue(pageIndicatorShows(app, page: page, of: 100), "Typing \(page) jumps to it")
+    }
 
     tap(app, "editor-page-indicator")
     let scrubber = element(app, "page-scrubber")
@@ -186,9 +191,11 @@ final class EditorNavigationUITests: NotebookUITestCase {
     typeReliably(title, "Default paper note")
     title.typeText("\n")
     XCTAssertTrue(element(app, "ink-viewport").waitForExistence(timeout: 30))
-    tap(app, "editor-preferences")
+    tap(app, "editor-notebook-menu")
     XCTAssertTrue(wait(element(app, "note-line-spacing-narrow"), "selected == true"), "Return creates a note with the default paper")
-    // Settings opened in the editor reflect the same stored values.
+    // Settings opened from the note menu reflect the same stored values.
+    tap(app, "notebook-open-settings")
+    XCTAssertTrue(element(app, "settings-done").waitForExistence(timeout: 10))
     XCTAssertEqual(element(app, "keep-screen-awake").value as? String, "1")
 
     // Restore the defaults other suites rely on.
