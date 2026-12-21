@@ -11,5 +11,7 @@ destination.mkdir(parents=True, exist_ok=True)
 root = Path.home() / "Library/Developer/CoreSimulator/Devices"
 reports = list(root.glob("*/data/Containers/Data/Application/*/Library/Caches/MobileInkAudits/*.json"))
 for report in reports:
-    shutil.copy2(report, destination / report.name)
+    # Report names are random. The write time puts them back in recording order,
+    # and unlike a file date it survives the artifact upload.
+    shutil.copy2(report, destination / f"{report.stat().st_mtime_ns:020d}-{report.name}")
 print(f"Collected {len(reports)} native timing reports")
