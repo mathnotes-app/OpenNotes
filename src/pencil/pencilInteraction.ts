@@ -2,7 +2,7 @@ import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import type { PencilGestureEvent, SystemPencilAction } from './pencilActions';
 
 // Bridge to ios/OpenNotes/PencilInteractionModule.swift (Apple Pencil
-// double-tap, squeeze and long squeeze) and, on Android, StylusButtonModule
+// double-tap and squeeze) and, on Android, StylusButtonModule
 // (the stylus side button). Builds without a module get a silent no-op:
 // subscribing never errors and no events arrive.
 
@@ -41,7 +41,6 @@ const emitter = nativeModule ? new NativeEventEmitter(nativeModule) : stylusModu
 const NATIVE_EVENTS = {
   pencilTap: 'tap',
   pencilSqueeze: 'squeeze',
-  pencilLongSqueeze: 'longSqueeze',
   stylusButton: 'stylusButton',
 } as const satisfies Record<string, PencilGestureEvent['kind']>;
 
@@ -56,12 +55,8 @@ export const stylusButtonAvailable = stylusModule !== null;
 export function subscribePencilEvents(listener: (event: PencilEvent) => void): () => void {
   if (!emitter) return () => undefined;
   const subscriptions = Object.entries(NATIVE_EVENTS).map(([name, kind]) =>
-    emitter.addListener(name, (body: { preferredAction?: unknown; heldPastLongSqueeze?: unknown }) => {
-      listener({
-        kind,
-        preferredAction: systemAction(body?.preferredAction),
-        ...(kind === 'squeeze' ? { heldPastLongSqueeze: body?.heldPastLongSqueeze === true } : {}),
-      });
+    emitter.addListener(name, (body: { preferredAction?: unknown }) => {
+      listener({ kind, preferredAction: systemAction(body?.preferredAction) });
     }),
   );
   return () => subscriptions.forEach((subscription) => subscription.remove());

@@ -24,8 +24,8 @@ const showApplePencil = () => Platform.OS === 'ios' && Platform.isPad && pencilI
 const showStylusButton = () => Platform.OS === 'android' && stylusButtonAvailable && androidHasStylus;
 
 /**
- * Apple Pencil double-tap, squeeze and long-squeeze choices on iPad, and the
- * stylus side button on Android devices with a stylus.
+ * Apple Pencil double-tap and squeeze choices on iPad, and the stylus side
+ * button on Android devices with a stylus.
  */
 export function PencilSection() {
   const theme = useTheme();
@@ -53,7 +53,6 @@ export function PencilSection() {
   const gestures: Array<{ gesture: PencilGesture; title: string; detail?: string }> = apple ? [
     { gesture: 'tap', title: t.pencil.doubleTap },
     { gesture: 'squeeze', title: t.pencil.squeeze, detail: t.pencil.squeezeDetail },
-    { gesture: 'longSqueeze', title: t.pencilGestures.longSqueeze, detail: t.pencilGestures.longSqueezeDetail },
   ] : [
     { gesture: 'stylusButton', title: t.pencilGestures.stylusButton, detail: t.pencilGestures.stylusButtonDetail },
   ];

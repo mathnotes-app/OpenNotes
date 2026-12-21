@@ -5,9 +5,11 @@ import {
   actionForSystemPreference,
   actionsForGesture,
   commandForAction,
+  PENCIL_ACTIONS,
+  PENCIL_GESTURES,
   eraserReturnTool,
-  gestureForEvent,
   parsePencilSettings,
+  pencilSettingsNeedRewrite,
   resolvePencilAction,
 } from '../src/pencil/pencilActions.ts';
 
@@ -88,8 +90,7 @@ test('the color picker opens for the active tool, or the last drawing tool when 
   );
 });
 
-test('recording, undo and none map directly', () => {
-  assert.deepEqual(commandForAction('toggleRecording', context()), { kind: 'toggleRecording' });
+test('undo and none map directly', () => {
   assert.deepEqual(commandForAction('undo', context()), { kind: 'undo' });
   assert.deepEqual(commandForAction('none', context()), { kind: 'none' });
 });
@@ -103,44 +104,39 @@ test('stored settings are validated and default to the system preference', () =>
   assert.deepEqual(parsePencilSettings('garbage'), DEFAULT_PENCIL_SETTINGS);
 });
 
-test('long squeeze and the stylus button start out doing nothing', () => {
-  assert.equal(DEFAULT_PENCIL_SETTINGS.longSqueeze, 'none');
-  assert.equal(DEFAULT_PENCIL_SETTINGS.stylusButton, 'none');
+test('Apple Pencil follows the system setting and the stylus button toggles the eraser by default', () => {
+  assert.deepEqual(DEFAULT_PENCIL_SETTINGS, { tap: 'system', squeeze: 'system', stylusButton: 'toggleEraser' });
 });
 
-test('settings stored before the new gestures existed keep their values and gain the defaults', () => {
-  assert.deepEqual(parsePencilSettings('{"tap":"toggleEraser","squeeze":"system"}'), {
-    tap: 'toggleEraser', squeeze: 'system', longSqueeze: 'none', stylusButton: 'none',
-  });
-  assert.deepEqual(parsePencilSettings('{"longSqueeze":"undo","stylusButton":"toggleLasso"}'), {
-    ...DEFAULT_PENCIL_SETTINGS, longSqueeze: 'undo', stylusButton: 'toggleLasso',
-  });
+test('there is no long squeeze gesture and no recording action any more', () => {
+  assert.equal(PENCIL_GESTURES.includes('longSqueeze'), false);
+  assert.equal(PENCIL_ACTIONS.includes('toggleRecording'), false);
+});
+
+test('a stored long squeeze or recording choice from an earlier 1.4 build is dropped cleanly', () => {
+  const stored = '{"tap":"toggleEraser","squeeze":"toggleRecording","longSqueeze":"undo","stylusButton":"toggleLasso"}';
+
+  assert.deepEqual(parsePencilSettings(stored), { tap: 'toggleEraser', squeeze: 'system', stylusButton: 'toggleLasso' });
+  assert.equal(pencilSettingsNeedRewrite(stored), true);
+});
+
+test('only stored values that differ from their parsed form are rewritten', () => {
+  assert.equal(pencilSettingsNeedRewrite(null), false);
+  assert.equal(pencilSettingsNeedRewrite('{"tap":"undo","squeeze":"system","stylusButton":"toggleEraser"}'), false);
+  assert.equal(pencilSettingsNeedRewrite(JSON.stringify(DEFAULT_PENCIL_SETTINGS)), false);
+  // A partial value is written out in full once; the user's choice is kept.
+  assert.equal(pencilSettingsNeedRewrite('{"tap":"undo"}'), true);
+  assert.equal(parsePencilSettings('{"tap":"undo"}').tap, 'undo');
+  assert.equal(pencilSettingsNeedRewrite('{"tap":"undo","squeeze":"system","stylusButton":"toggleEraser","longSqueeze":"toggleRecording"}'), true);
+  assert.equal(pencilSettingsNeedRewrite('{"stylusButton":"system"}'), true);
+  assert.equal(pencilSettingsNeedRewrite('garbage'), true);
+  assert.equal(pencilSettingsNeedRewrite('[1]'), true);
 });
 
 test('the stylus button cannot follow the system Pencil setting', () => {
   assert.equal(actionsForGesture('stylusButton').includes('system'), false);
-  assert.equal(actionsForGesture('longSqueeze').includes('system'), true);
+  assert.equal(actionsForGesture('squeeze').includes('system'), true);
   assert.deepEqual(parsePencilSettings('{"stylusButton":"system"}'), DEFAULT_PENCIL_SETTINGS);
-});
-
-test('without a long squeeze action every squeeze acts on release, however long it was held', () => {
-  const settings = DEFAULT_PENCIL_SETTINGS;
-  assert.equal(gestureForEvent({ kind: 'squeeze', heldPastLongSqueeze: false }, settings), 'squeeze');
-  assert.equal(gestureForEvent({ kind: 'squeeze', heldPastLongSqueeze: true }, settings), 'squeeze');
-  assert.equal(gestureForEvent({ kind: 'longSqueeze' }, settings), null);
-});
-
-test('with a long squeeze action, holding fires it once and the release is ignored', () => {
-  const settings = { ...DEFAULT_PENCIL_SETTINGS, longSqueeze: 'toggleLasso' };
-  assert.equal(gestureForEvent({ kind: 'longSqueeze' }, settings), 'longSqueeze');
-  assert.equal(gestureForEvent({ kind: 'squeeze', heldPastLongSqueeze: true }, settings), null);
-  assert.equal(gestureForEvent({ kind: 'squeeze', heldPastLongSqueeze: false }, settings), 'squeeze');
-  assert.equal(gestureForEvent({ kind: 'squeeze' }, settings), 'squeeze');
-});
-
-test('taps and the stylus button map to their own settings', () => {
-  assert.equal(gestureForEvent({ kind: 'tap' }, DEFAULT_PENCIL_SETTINGS), 'tap');
-  assert.equal(gestureForEvent({ kind: 'stylusButton' }, DEFAULT_PENCIL_SETTINGS), 'stylusButton');
 });
 
 test('after an eraser stroke the editor returns to the last drawing tool', () => {

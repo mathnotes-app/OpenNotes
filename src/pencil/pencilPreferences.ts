@@ -5,6 +5,7 @@ import {
   DEFAULT_PENCIL_SETTINGS,
   PENCIL_GESTURES,
   parsePencilSettings,
+  pencilSettingsNeedRewrite,
   type PencilAction,
   type PencilGesture,
   type PencilSettings,
@@ -40,6 +41,13 @@ function hydrate() {
         if (changedGestures.has(gesture)) next[gesture] = settings[gesture];
       }
       publish(next);
+      // Values from removed gestures or actions are dropped from storage now,
+      // not only the next time a setting changes.
+      if (pencilSettingsNeedRewrite(raw)) {
+        writes = writes.then(() => AsyncStorage.setItem(KEY, JSON.stringify(settings))).catch((error: unknown) => {
+          if (__DEV__) console.warn('[PencilPreferences] migration failed', error);
+        });
+      }
     })
     .catch((error: unknown) => {
       if (__DEV__) console.warn('[PencilPreferences] load failed', error);
