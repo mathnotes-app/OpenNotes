@@ -406,7 +406,7 @@ export const nl: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "Nog 1 resultaat op deze pagina" : `Nog ${count} resultaten op deze pagina`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, pagina ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, overeenkomst in titel`,
-    indexingNotice: "Sommige notities worden nog gelezen voor zoeken. Er kunnen meer resultaten verschijnen.",
+    indexing: "Indexeren…",
     findA11y: "Zoek in notitie",
     findPlaceholder: "Zoek in notitie",
     findCount: (current: number, total: number) => `${current} van ${total}`,

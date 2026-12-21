@@ -406,7 +406,7 @@ export const ja: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "このページにあと1件" : `このページにあと${count}件`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}、${page}ページ：${snippet}`,
     titleResultA11y: (title: string) => `${title}、タイトルが一致`,
-    indexingNotice: "一部のノートは検索用にまだ読み取り中です。結果が追加される場合があります。",
+    indexing: "インデックスを作成中…",
     findA11y: "ノート内を検索",
     findPlaceholder: "ノート内を検索",
     findCount: (current: number, total: number) => `${current}/${total}`,

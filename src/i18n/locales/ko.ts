@@ -406,7 +406,7 @@ export const ko: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "이 페이지에 1개 더" : `이 페이지에 ${count}개 더`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, ${page}페이지: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, 제목 일치`,
-    indexingNotice: "일부 노트는 아직 검색을 위해 읽는 중입니다. 결과가 더 나타날 수 있습니다.",
+    indexing: "색인 생성 중…",
     findA11y: "노트에서 찾기",
     findPlaceholder: "노트에서 찾기",
     findCount: (current: number, total: number) => `${current}/${total}`,

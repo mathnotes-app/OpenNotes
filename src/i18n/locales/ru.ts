@@ -422,7 +422,7 @@ export const ru: Strings = {
     },
     resultA11y: (title: string, page: number, snippet: string) => `${title}, страница ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, совпадение в названии`,
-    indexingNotice: "Некоторые заметки ещё распознаются для поиска. Могут появиться новые результаты.",
+    indexing: "Индексация…",
     findA11y: "Найти в заметке",
     findPlaceholder: "Найти в заметке",
     findCount: (current: number, total: number) => `${current} из ${total}`,

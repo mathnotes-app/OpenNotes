@@ -39,7 +39,7 @@ export function LibrarySearchResults({ results, searching, indexing, folderLabel
     <View style={styles.footer}>
       {searching ? <ActivityIndicator color={theme.colors.accent} accessibilityLabel={t.search.searching} /> : null}
       {indexing ? <Text style={[typography.footnote, styles.centered, { color: theme.colors.textSecondary }]}>
-        {t.search.indexingNotice}</Text> : null}
+        {t.search.indexing}</Text> : null}
     </View>
   ) : null;
 

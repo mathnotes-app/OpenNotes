@@ -406,7 +406,7 @@ export const de: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "1 weiterer Treffer auf dieser Seite" : `${count} weitere Treffer auf dieser Seite`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, Seite ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, Treffer im Titel`,
-    indexingNotice: "Einige Notizen werden noch für die Suche gelesen. Weitere Treffer können folgen.",
+    indexing: "Indexierung…",
     findA11y: "In Notiz suchen",
     findPlaceholder: "In Notiz suchen",
     findCount: (current: number, total: number) => `${current} von ${total}`,

@@ -407,7 +407,7 @@ export const en = {
     moreOnPage: (count: number) => (count === 1 ? "1 more match on this page" : `${count} more matches on this page`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, page ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, title matches`,
-    indexingNotice: "Some notes are still being read for search. More results may appear.",
+    indexing: "Indexing…",
     findA11y: "Find in note",
     findPlaceholder: "Find in note",
     findCount: (current: number, total: number) => `${current} of ${total}`,

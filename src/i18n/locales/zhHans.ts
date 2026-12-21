@@ -403,7 +403,7 @@ export const zhHans: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "此页还有 1 处匹配" : `此页还有 ${count} 处匹配`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}，第 ${page} 页：${snippet}`,
     titleResultA11y: (title: string) => `${title}，标题匹配`,
-    indexingNotice: "部分笔记仍在为搜索进行读取，可能会出现更多结果。",
+    indexing: "正在建立索引…",
     findA11y: "在笔记中查找",
     findPlaceholder: "在笔记中查找",
     findCount: (current: number, total: number) => `${current}/${total}`,

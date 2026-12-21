@@ -406,7 +406,7 @@ export const pt: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "Mais 1 resultado nesta página" : `Mais ${count} resultados nesta página`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, página ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, corresponde ao título`,
-    indexingNotice: "Algumas notas ainda estão a ser lidas para a pesquisa. Podem aparecer mais resultados.",
+    indexing: "A indexar…",
     findA11y: "Procurar na nota",
     findPlaceholder: "Procurar na nota",
     findCount: (current: number, total: number) => `${current} de ${total}`,

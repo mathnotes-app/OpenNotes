@@ -406,7 +406,7 @@ export const es: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "1 coincidencia más en esta página" : `${count} coincidencias más en esta página`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}, página ${page}: ${snippet}`,
     titleResultA11y: (title: string) => `${title}, coincide el título`,
-    indexingNotice: "Algunas notas aún se están leyendo para la búsqueda. Pueden aparecer más resultados.",
+    indexing: "Indexando…",
     findA11y: "Buscar en la nota",
     findPlaceholder: "Buscar en la nota",
     findCount: (current: number, total: number) => `${current} de ${total}`,

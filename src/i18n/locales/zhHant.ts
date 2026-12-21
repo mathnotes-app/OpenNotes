@@ -403,7 +403,7 @@ export const zhHant: Strings = {
     moreOnPage: (count: number) => (count === 1 ? "此頁還有 1 個符合項目" : `此頁還有 ${count} 個符合項目`),
     resultA11y: (title: string, page: number, snippet: string) => `${title}，第 ${page} 頁：${snippet}`,
     titleResultA11y: (title: string) => `${title}，標題符合`,
-    indexingNotice: "部分筆記仍在為搜尋進行讀取，可能會出現更多結果。",
+    indexing: "正在建立索引…",
     findA11y: "在筆記中尋找",
     findPlaceholder: "在筆記中尋找",
     findCount: (current: number, total: number) => `${current}/${total}`,
