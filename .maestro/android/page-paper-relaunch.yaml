@@ -4,6 +4,7 @@ appId: com.builderpro.opennotes
 ---
 - tapOn:
     id: editor-back
+- runFlow: dismiss-community.yaml
 - extendedWaitUntil:
     visible: Paper smoke
     timeout: 30000
@@ -11,6 +12,10 @@ appId: com.builderpro.opennotes
 - launchApp:
     clearState: false
 - runFlow: dismiss-intro.yaml
+- runFlow: dismiss-community.yaml
+- extendedWaitUntil:
+    visible: Paper smoke
+    timeout: 30000
 - tapOn: Paper smoke
 - extendedWaitUntil:
     visible:

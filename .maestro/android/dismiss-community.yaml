@@ -1,0 +1,15 @@
+# On the library: closes the "Help shape OpenNotes" sheet. The app offers it
+# from the third saved note on, a moment after the library gains focus, and
+# again on the next launch until it is answered. It hides everything behind it,
+# so wait for a late one before looking for a note. No sheet is fine too.
+appId: com.builderpro.opennotes
+---
+- extendedWaitUntil:
+    visible: Not now
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: Not now
+    commands:
+      - tapOn: Not now

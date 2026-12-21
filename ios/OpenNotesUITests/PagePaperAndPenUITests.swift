@@ -23,6 +23,7 @@ final class PagePaperAndPenUITests: NotebookUITestCase {
 
   @discardableResult
   private func createNote(_ app: XCUIApplication, title: String, paper: String, pageSize: String) -> XCUIElement {
+    XCTAssertTrue(waitInLibrary(app, element(app, "library-create")))
     tap(app, "library-create")
     tap(app, "New Note")
     tap(app, "new-note-page-size-\(pageSize)")
@@ -43,12 +44,12 @@ final class PagePaperAndPenUITests: NotebookUITestCase {
 
   private func reopen(_ app: XCUIApplication, title: String) -> XCUIApplication {
     tap(app, "editor-back")
-    XCTAssertTrue(element(app, "library-create").waitForExistence(timeout: 20))
+    XCTAssertTrue(waitInLibrary(app, element(app, "library-create")))
     app.terminate()
     let relaunched = launchApp()
     let card = relaunched.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'note-' AND NOT (identifier BEGINSWITH 'note-menu-') AND label CONTAINS %@", title)).firstMatch
-    XCTAssertTrue(card.waitForExistence(timeout: 15), "Missing library card for \(title)")
+    XCTAssertTrue(waitInLibrary(relaunched, card), "Missing library card for \(title)")
     for _ in 0..<6 where !card.isHittable { relaunched.swipeUp() }
     card.tap()
     _ = waitForEditor(relaunched)
