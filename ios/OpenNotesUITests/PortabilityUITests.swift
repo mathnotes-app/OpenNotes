@@ -77,6 +77,7 @@ final class PortabilityUITests: NotebookUITestCase {
     let toggle = reveal(app, "pdf-autosave-switch")
     XCTAssertEqual(toggle.value as? String, "0", "Auto-save starts off")
     toggle.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), toggle, timeout: 15), "Auto-save must turn on once a folder is chosen")
     XCTAssertTrue(element(app, "pdf-autosave-folder").waitForExistence(timeout: 15), "The chosen folder must be shown")
     let status = element(app, "pdf-autosave-status")
     XCTAssertTrue(status.waitForExistence(timeout: 15))
@@ -88,9 +89,11 @@ final class PortabilityUITests: NotebookUITestCase {
     tap(app, "pdf-autosave-save-now")
     waitForLabel(status, beginningWith: "Up to date", timeout: 120)
 
-    // Turning it off keeps the PDFs (checked on disk by the CI job).
-    toggle.tap()
-    XCTAssertEqual(toggle.value as? String, "0")
+    // Turning it off keeps the PDFs (checked on disk by the CI job). The
+    // switch flips at once; the bounded wait covers accessibility refresh.
+    reveal(app, "pdf-autosave-switch").tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), toggle, timeout: 5),
+      "Auto-save must turn off, found \(String(describing: toggle.value))")
     XCTAssertTrue(status.waitForNonExistence(timeout: 10), "Status is hidden while auto-save is off")
     tap(app, "settings-done")
   }

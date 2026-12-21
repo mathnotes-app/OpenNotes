@@ -82,10 +82,24 @@ export async function loadMirrorSettings(): Promise<MirrorSettings> {
   return settings;
 }
 
+/**
+ * Applies new settings at once, so switches flip on tap even while a mirror
+ * run keeps storage busy, then persists them. A failed write restores the
+ * previous settings (unless a newer change replaced them) and rethrows.
+ */
 async function saveSettings(next: MirrorSettings): Promise<void> {
+  const previous = settings;
   settings = next;
-  await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   notify();
+  try {
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch (error) {
+    if (settings === next) {
+      settings = previous;
+      notify();
+    }
+    throw error;
+  }
 }
 
 function folderKey(id: string): string {
