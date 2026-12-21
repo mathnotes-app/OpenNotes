@@ -313,9 +313,10 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     return edge
   }
 
-  /// Where the 80 pt tall test stroke rests once stopped at a page bottom edge.
+  /// The upper half of where the 80 pt tall test stroke rests once stopped at
+  /// a page bottom edge. Ink that slid past the edge leaves this band empty.
   private func edgeRect(x: CGFloat, bottom: CGFloat) -> CGRect {
-    CGRect(x: x - 40, y: bottom - 90, width: 80, height: 86)
+    CGRect(x: x - 40, y: bottom - 80, width: 80, height: 35)
   }
 
   /// In Horizontal (swipe) paging only one page shows. Dragging lasso-selected
@@ -325,8 +326,9 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     let app = launchApp()
     usePageDirection(app, "horizontal")
     let title = uniqueTitle("Lasso edge")
+    // One page: past the last page the ink used to leave the document. Adding
+    // a page in Horizontal paging would also turn to it.
     let viewport = createNote(app, title: title)
-    addPage(app)
     setFingerDrawing(app, false)
     let bottom = revealPageBottom(app, viewport)
     let x = viewport.frame.midX
@@ -344,9 +346,10 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     tap(app, "tool-select")
     drag(app, from: CGPoint(x: x - 80, y: bottom - 160), to: CGPoint(x: x + 80, y: bottom - 160))
     attach(app, "Lasso crossing the stroke near the page bottom")
-    // Grab near the selection's top so the finger stays on screen while the
-    // ink (now 120 pt above the edge) travels about 75 pt past the edge.
-    drag(app, from: CGPoint(x: x, y: bottom - 190), to: CGPoint(x: x, y: bottom + 6))
+    // Grab the selection's center, 50 pt from its resize handles (28 pt hit
+    // radius), so this moves rather than resizes. Unclamped, the ink would
+    // travel about 46 pt past the edge while the finger stays on screen.
+    drag(app, from: CGPoint(x: x, y: bottom - 160), to: CGPoint(x: x, y: bottom + 6))
     attach(app, "Selection dragged past the page bottom")
     tap(app, "tool-pen")
     let moved = app.screenshot().image
