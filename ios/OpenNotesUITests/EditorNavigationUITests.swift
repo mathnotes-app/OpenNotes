@@ -217,14 +217,16 @@ final class EditorNavigationUITests: NotebookUITestCase {
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(waitUntil(timeout: 10) { app.frame.width > app.frame.height }, "The iPad must rotate to landscape")
     let pages = app.descendants(matching: .any).matching(identifier: "continuous-document-input")
-    func leftPane() -> (viewport: XCUIElement, page: XCUIElement)? {
-      guard let viewport = canvases.allElementsBoundByIndex.min(by: { $0.frame.minX < $1.frame.minX }),
-            let page = pages.allElementsBoundByIndex.min(by: { $0.frame.minX < $1.frame.minX }) else { return nil }
-      return (viewport, page)
+    /// Width of the left pane and of the page whose left edge lies inside it.
+    func leftPaneWidths() -> (pane: CGFloat, page: CGFloat)? {
+      guard let pane = canvases.allElementsBoundByIndex.map(\.frame).min(by: { $0.minX < $1.minX }),
+            let page = pages.allElementsBoundByIndex.map(\.frame)
+              .first(where: { $0.minX >= pane.minX - 2 && $0.minX < pane.maxX }) else { return nil }
+      return (pane.width, page.width)
     }
     XCTAssertTrue(waitUntil(timeout: 10) {
-      guard let pane = leftPane() else { return false }
-      return pane.viewport.frame.width < pane.page.frame.width * 0.95
+      guard let widths = leftPaneWidths() else { return false }
+      return widths.pane < widths.page * 0.95
     }, "Precondition: the split pane must be narrower than the page")
     attach(app, "Split view in landscape before closing the second note")
 
@@ -233,7 +235,9 @@ final class EditorNavigationUITests: NotebookUITestCase {
     let viewport = element(app, "ink-viewport")
     let page = element(app, "continuous-document-input")
     let fills = waitUntil(timeout: 10) {
-      page.exists && abs(page.frame.width - viewport.frame.width) <= viewport.frame.width * 0.03
+      guard page.exists else { return false }
+      let paneWidth = viewport.frame.width
+      return abs(page.frame.width - paneWidth) <= paneWidth * 0.03
     }
     attach(app, "Full-width note after closing split view")
     XCTAssertTrue(fills, "The page must refit to the full pane width: page \(page.frame.width), pane \(viewport.frame.width)")

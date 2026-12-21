@@ -102,6 +102,16 @@ class NotebookUITestCase: XCTestCase {
     tap(app, "Done")
   }
 
+  /// Drawing on the last page appends a blank page, so only the page number is fixed.
+  func waitForPage(_ app: XCUIApplication, _ page: Int,
+    file: StaticString = #filePath, line: UInt = #line) {
+    // The title button merges the note title and page position into one label.
+    let position = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "Page \(page) of ")).firstMatch
+    XCTAssertTrue(position.waitForExistence(timeout: 10), "The header must report page \(page)",
+      file: file, line: line)
+  }
+
   func setFingerDrawing(_ app: XCUIApplication, _ enabled: Bool) {
     let toggle = element(app, enabled ? "Enable finger drawing" : "Disable finger drawing")
     let done = element(app, enabled ? "Disable finger drawing" : "Enable finger drawing")

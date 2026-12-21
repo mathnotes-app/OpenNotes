@@ -33,16 +33,6 @@ final class PageSwipeUITests: NotebookUITestCase {
     return viewport
   }
 
-  /// Drawing on the last page appends a blank page, so only the page number is fixed.
-  private func waitForPage(_ app: XCUIApplication, _ page: Int,
-    file: StaticString = #filePath, line: UInt = #line) {
-    // The title button merges the note title and page position into one label.
-    let position = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS %@", "Page \(page) of ")).firstMatch
-    XCTAssertTrue(position.waitForExistence(timeout: 10), "The header must report page \(page)",
-      file: file, line: line)
-  }
-
   private func swipe(_ viewport: XCUIElement, from: CGFloat, to: CGFloat) {
     viewport.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.75)).press(forDuration: 0.02,
       thenDragTo: viewport.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.75)),

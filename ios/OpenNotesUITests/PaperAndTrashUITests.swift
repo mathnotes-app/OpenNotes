@@ -300,13 +300,21 @@ final class PaperAndTrashUITests: NotebookUITestCase {
   private func revealPageBottom(_ app: XCUIApplication, _ viewport: XCUIElement) -> CGFloat {
     let mask = element(app, "ink-viewport-page-mask-bottom")
     XCTAssertTrue(mask.waitForExistence(timeout: 10), "Horizontal paging must mask the next page")
-    for _ in 0..<6 where mask.frame.minY > viewport.frame.maxY - 260 {
-      let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+    let limit = viewport.frame.maxY - 260
+    for _ in 0..<6 where mask.frame.minY > limit {
+      // The right margin stays clear of the ink drawn mid-page.
+      let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.7))
       start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -300)),
         withVelocity: .slow, thenHoldForDuration: 0.5)
     }
-    XCTAssertLessThan(mask.frame.minY, viewport.frame.maxY - 260, "The page bottom must be brought into view")
-    return mask.frame.minY
+    let edge = mask.frame.minY
+    XCTAssertLessThan(edge, limit, "The page bottom must be brought into view")
+    return edge
+  }
+
+  /// Where the 80 pt tall test stroke rests once stopped at a page bottom edge.
+  private func edgeRect(x: CGFloat, bottom: CGFloat) -> CGRect {
+    CGRect(x: x - 40, y: bottom - 90, width: 80, height: 86)
   }
 
   /// In Horizontal (swipe) paging only one page shows. Dragging lasso-selected
@@ -332,7 +340,7 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), pen), "The pen must be selected")
 
     let original = CGRect(x: x - 40, y: bottom - 210, width: 80, height: 100)
-    let atEdge = CGRect(x: x - 40, y: bottom - 90, width: 80, height: 86)
+    let atEdge = edgeRect(x: x, bottom: bottom)
     let blank = app.screenshot().image
     drag(app, from: CGPoint(x: x - 30, y: bottom - 200), to: CGPoint(x: x + 30, y: bottom - 120))
     XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: original), 20)
@@ -348,7 +356,7 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     XCTAssertLessThan(changedInkPixels(blank, moved, rect: original), 20, "The ink must leave its old place")
     XCTAssertGreaterThan(changedInkPixels(blank, moved, rect: atEdge), 20,
       "The ink must stop at the bottom edge of the shown page instead of sliding under the mask")
-    waitForPagePosition(app, 1)
+    waitForPage(app, 1)
 
     tap(app, "editor-back")
     app.terminate()
@@ -357,14 +365,8 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     let reopened = openNote(relaunched, title: title)
     setFingerDrawing(relaunched, false)
     let reopenedBottom = revealPageBottom(relaunched, reopened)
-    let saved = CGRect(x: x - 40, y: reopenedBottom - 90, width: 80, height: 86)
+    let saved = edgeRect(x: x, bottom: reopenedBottom)
     XCTAssertGreaterThan(contrastingInkPixels(relaunched.screenshot().image, rect: saved), 20,
       "The ink must be saved at the bottom of page 1")
-  }
-
-  private func waitForPagePosition(_ app: XCUIApplication, _ page: Int) {
-    let position = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS %@", "Page \(page) of ")).firstMatch
-    XCTAssertTrue(position.waitForExistence(timeout: 10), "The header must still report page \(page)")
   }
 }
