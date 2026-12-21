@@ -150,16 +150,24 @@ final class PaperAndTrashUITests: NotebookUITestCase {
   func testEraserReturnsToHighlighterWithItsTip() {
     let app = launchApp()
     let viewport = createNote(app, title: uniqueTitle("Eraser return"))
-    let wasOn = setEraserReturn(app, true)
-    // Restore the preference before leaving the editor. The deferred call
-    // covers a failure partway through, while the editor is still open.
-    var restored = wasOn
-    func restorePreference() {
-      guard !restored else { return }
-      restored = true
-      setEraserReturn(app, false)
+    // Turned off again before leaving the note; if the test stops early the
+    // teardown block below does it instead.
+    var restored = setEraserReturn(app, true)
+    if !restored {
+      // A teardown block runs even after a failed assertion stops the test,
+      // which a Swift `defer` does not, so the preference never leaks into
+      // later suites. The switch lives in the eraser popover, so it needs an
+      // open note; the test leaves one open, or the block opens a new one.
+      addTeardownBlock { [unowned self] in
+        guard !restored else { return }
+        let current = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+        if current.state != .runningForeground { self.launchPrepared(current) }
+        if !self.element(current, "tool-eraser").waitForExistence(timeout: 3) {
+          self.createNote(current, title: self.uniqueTitle("Eraser restore"))
+        }
+        self.setEraserReturn(current, false)
+      }
     }
-    defer { if element(app, "tool-eraser").exists { restorePreference() } }
 
     setFingerDrawing(app, true)
     setHighlighterTip(app, "chisel")
@@ -184,7 +192,10 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     closePopover(app)
     // Leave the shared highlighter round for other suites.
     setHighlighterTip(app, "round")
-    restorePreference()
+    if !restored {
+      setEraserReturn(app, false)
+      restored = true
+    }
     tap(app, "editor-back")
   }
 
