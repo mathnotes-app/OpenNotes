@@ -9,7 +9,7 @@ import {
 import type { ToolDescriptor } from '../../utils/toolPalette';
 import { useTheme } from '../../hooks/useTheme';
 import { radius } from '../../theme/spacing';
-import { BUTTON_MARGIN, BUTTON_SIZE, BUTTON_SIZE_COMPACT } from './toolbarDocking';
+import { BUTTON_MARGIN, BUTTON_MARGIN_COMPACT, BUTTON_SIZE, BUTTON_SIZE_COMPACT } from './toolbarDocking';
 
 export interface ToolButtonProps {
   descriptor: ToolDescriptor;
@@ -187,6 +187,7 @@ const styles = StyleSheet.create({
   buttonCompact: {
     width: BUTTON_SIZE_COMPACT,
     height: BUTTON_SIZE_COMPACT,
+    margin: BUTTON_MARGIN_COMPACT,
     borderRadius: radius.md,
   },
   buttonActive: {

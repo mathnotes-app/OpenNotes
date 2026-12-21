@@ -7,8 +7,11 @@ import {
   dockedPosition,
   estimatedBarSize,
   nearestEdge,
+  isCompactFor,
   optionalSlots,
   resolveDockedEdge,
+  showsPresetStrip,
+  toolbarContent,
   toolbarLength,
 } from '../src/components/editor/toolbarDocking.ts';
 
@@ -116,4 +119,61 @@ test('preset slots fill only the room left after the fixed buttons', () => {
 
   assert.equal(optionalSlots('top', wide, { top: 0, bottom: 0, left: 0, right: 0 }, content), 3);
   assert.equal(optionalSlots('top', { width: 200, height: 1000 }, insets, content), 0);
+});
+
+// Eight tools (pen, highlighter, crayon, calligraphy, eraser, lasso, text, image).
+const TOOL_COUNT = 8;
+const phoneInsets = { top: 103, bottom: 34, left: 0, right: 0 };
+
+test('content counts only rendered buttons: no presets button or second divider without the preset strip', () => {
+  assert.deepEqual(toolbarContent(TOOL_COUNT, false), { buttons: 11, dividers: 1 });
+  assert.deepEqual(toolbarContent(TOOL_COUNT, true), { buttons: 12, dividers: 2 });
+});
+
+test('the preset strip shows only on iPad-sized panes and only once a preset exists', () => {
+  assert.equal(showsPresetStrip(0, ipadPortrait), false);
+  assert.equal(showsPresetStrip(2, ipadPortrait), true);
+  assert.equal(showsPresetStrip(2, { width: 507, height: 1024 }), true);
+  for (const phone of [{ width: 375, height: 667 }, { width: 393, height: 852 }, { width: 852, height: 393 }, { width: 440, height: 956 }]) {
+    assert.equal(showsPresetStrip(4, phone), false, `${phone.width}x${phone.height}`);
+  }
+  assert.equal(showsPresetStrip(4, { width: 375, height: 1024 }), false, 'narrow iPad split pane');
+});
+
+test('iPhone portrait docks the toolbar across the top at 375, 393, 402, 430 and 440pt', () => {
+  for (const width of [375, 393, 402, 430, 440]) {
+    const container = { width, height: 852 };
+    const presets = showsPresetStrip(3, container);
+    const phoneContent = toolbarContent(TOOL_COUNT, presets);
+    assert.equal(presets, false);
+    assert.equal(isCompactFor('top', container), true, `${width}pt uses compact buttons`);
+    assert.equal(resolveDockedEdge('top', container, phoneInsets, phoneContent), 'top', `${width}pt docks on top`);
+    assert.ok(toolbarLength(phoneContent, true) <= availableLength('top', container, phoneInsets), `${width}pt fits`);
+  }
+});
+
+test('a 393pt iPhone with no presets docks on top with the bar inside the edge margins', () => {
+  const container = { width: 393, height: 852 };
+  const phoneContent = toolbarContent(TOOL_COUNT, false);
+  const edge = resolveDockedEdge('top', container, phoneInsets, phoneContent);
+  const bar = estimatedBarSize(edge, container, phoneContent);
+  const position = dockedPosition(edge, bar, container, phoneInsets);
+
+  assert.equal(edge, 'top');
+  assert.ok(position.x >= EDGE_MARGIN);
+  assert.ok(position.x + bar.width <= container.width - EDGE_MARGIN);
+  assert.equal(position.y, phoneInsets.top + EDGE_MARGIN);
+});
+
+test('a 375pt iPhone docks on top and also when the user prefers the bottom edge', () => {
+  const container = { width: 375, height: 667 };
+  const phoneContent = toolbarContent(TOOL_COUNT, false);
+  assert.equal(resolveDockedEdge('top', container, phoneInsets, phoneContent), 'top');
+  assert.equal(resolveDockedEdge('bottom', container, phoneInsets, phoneContent), 'bottom');
+  assert.equal(optionalSlots('top', container, phoneInsets, phoneContent), 0);
+});
+
+test('the 1.4 content with the presets button and record button would not have fit a 393pt iPhone', () => {
+  const regressed = { buttons: TOOL_COUNT + 5, dividers: 2 };
+  assert.equal(resolveDockedEdge('top', { width: 393, height: 852 }, phoneInsets, regressed), 'left');
 });

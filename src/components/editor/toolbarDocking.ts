@@ -16,9 +16,26 @@ export const TOOLBAR_PAD_COMPACT = 4;
 export const BUTTON_SIZE = 36;
 export const BUTTON_SIZE_COMPACT = 30;
 export const BUTTON_MARGIN = 1;
+/**
+ * Compact (phone) buttons sit edge to edge. With the 1pt margin the eleven
+ * fixed buttons need 369pt, which is more than a 375pt iPhone has (351pt
+ * between the edge margins); without it they need 347pt.
+ */
+export const BUTTON_MARGIN_COMPACT = 0;
 export const DIVIDER_MARGIN = 4;
 const DIVIDER_FRAME = DIVIDER_MARGIN * 2 + 1;
-const COMPACT_HORIZONTAL_BELOW = 430;
+/**
+ * Horizontal toolbars narrower than this use compact buttons. It covers every
+ * iPhone in portrait, including the 430pt and 440pt Pro Max models, where the
+ * full-size buttons would not fit and the toolbar would turn into a side rail.
+ */
+const COMPACT_HORIZONTAL_BELOW = 450;
+/**
+ * Pen presets get their own toolbar buttons only in a container whose shorter
+ * side is at least this long (an iPad pane, not a phone in either
+ * orientation). Everywhere else presets live in the tool popover.
+ */
+const PRESET_STRIP_MIN_SHORT_SIDE = 500;
 
 export interface Size {
   width: number;
@@ -59,8 +76,24 @@ export function toolbarMetrics(compact: boolean): { pad: number; frame: number }
   'worklet';
   return {
     pad: compact ? TOOLBAR_PAD_COMPACT : TOOLBAR_PAD,
-    frame: (compact ? BUTTON_SIZE_COMPACT : BUTTON_SIZE) + BUTTON_MARGIN * 2,
+    frame: compact ? BUTTON_SIZE_COMPACT + BUTTON_MARGIN_COMPACT * 2 : BUTTON_SIZE + BUTTON_MARGIN * 2,
   };
+}
+
+/** Whether the toolbar shows the pen preset button and preset chips. */
+export function showsPresetStrip(presetCount: number, container: Size): boolean {
+  return presetCount > 0 && Math.min(container.width, container.height) >= PRESET_STRIP_MIN_SHORT_SIDE;
+}
+
+/**
+ * Buttons that are always rendered: the tools, finger drawing, undo and redo,
+ * plus the presets button with a divider on each side of the preset group
+ * when the preset strip is shown. Content that is not rendered never counts.
+ */
+export function toolbarContent(toolCount: number, presetStrip: boolean): ToolbarContent {
+  return presetStrip
+    ? { buttons: toolCount + 4, dividers: 2 }
+    : { buttons: toolCount + 3, dividers: 1 };
 }
 
 /** Length of the toolbar along its main axis for the given content. */
