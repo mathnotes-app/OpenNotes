@@ -295,12 +295,13 @@ final class PaperAndTrashUITests: NotebookUITestCase {
   }
 
   /// Scrolls the shown page up (finger drawing must be off) until its bottom
-  /// edge, where the mask over the next page starts, is well inside the
-  /// viewport, and returns that edge's screen y.
+  /// edge, where the mask over the next page starts, is on screen with room
+  /// for a finger below it, and returns that edge's screen y. Paging stops
+  /// the page bottom just above the viewport bottom, so little room remains.
   private func revealPageBottom(_ app: XCUIApplication, _ viewport: XCUIElement) -> CGFloat {
     let mask = element(app, "ink-viewport-page-mask-bottom")
     XCTAssertTrue(mask.waitForExistence(timeout: 10), "Horizontal paging must mask the next page")
-    let limit = viewport.frame.maxY - 260
+    let limit = viewport.frame.maxY - 12
     for _ in 0..<6 where mask.frame.minY > limit {
       // The right margin stays clear of the ink drawn mid-page.
       let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.7))
@@ -322,12 +323,7 @@ final class PaperAndTrashUITests: NotebookUITestCase {
   /// under the mask onto a page the user cannot see or off the document.
   func testHorizontalLassoDragStopsAtThePageEdge() {
     let app = launchApp()
-    var live = app
-    setPageDirection(app, "horizontal")
-    defer {
-      if element(live, "editor-back").exists { element(live, "editor-back").tap() }
-      setPageDirection(live, "vertical")
-    }
+    usePageDirection(app, "horizontal")
     let title = uniqueTitle("Lasso edge")
     let viewport = createNote(app, title: title)
     addPage(app)
@@ -348,7 +344,9 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     tap(app, "tool-select")
     drag(app, from: CGPoint(x: x - 80, y: bottom - 160), to: CGPoint(x: x + 80, y: bottom - 160))
     attach(app, "Lasso crossing the stroke near the page bottom")
-    drag(app, from: CGPoint(x: x, y: bottom - 160), to: CGPoint(x: x, y: bottom + 200))
+    // Grab near the selection's top so the finger stays on screen while the
+    // ink (now 120 pt above the edge) travels about 75 pt past the edge.
+    drag(app, from: CGPoint(x: x, y: bottom - 190), to: CGPoint(x: x, y: bottom + 6))
     attach(app, "Selection dragged past the page bottom")
     tap(app, "tool-pen")
     let moved = app.screenshot().image
@@ -361,7 +359,6 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     tap(app, "editor-back")
     app.terminate()
     let relaunched = launchApp()
-    live = relaunched
     let reopened = openNote(relaunched, title: title)
     setFingerDrawing(relaunched, false)
     let reopenedBottom = revealPageBottom(relaunched, reopened)

@@ -49,11 +49,7 @@ final class PageSwipeUITests: NotebookUITestCase {
 
   func testHorizontalPageSwipeDrawingAndDoubleTapZoom() {
     let app = launchLibrary()
-    setPageDirection(app, "horizontal")
-    defer {
-      if element(app, "editor-back").exists { element(app, "editor-back").tap() }
-      setPageDirection(app, "vertical")
-    }
+    usePageDirection(app, "horizontal")
     var viewport = openNote(app)
     waitForPage(app, 1)
     XCTAssertTrue(element(app, "ink-viewport-page-mask-bottom").exists,

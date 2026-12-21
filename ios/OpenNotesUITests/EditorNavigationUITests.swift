@@ -206,7 +206,8 @@ final class EditorNavigationUITests: NotebookUITestCase {
   /// width change; closing the second note then widens that pane by width alone.
   func testPageRefitsToThePaneWidthWhenSplitViewCloses() {
     XCUIDevice.shared.orientation = .portrait
-    defer { XCUIDevice.shared.orientation = .portrait }
+    // Unlike defer, a teardown block also runs after a failed assertion.
+    addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
     let app = launchLibrary()
     tap(app, "note-audit-split-primary")
     tap(app, "editor-open-split")

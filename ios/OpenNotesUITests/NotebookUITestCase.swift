@@ -102,6 +102,22 @@ class NotebookUITestCase: XCTestCase {
     tap(app, "Done")
   }
 
+  /// Switches the page layout and restores Vertical when the test ends.
+  /// A teardown block runs even after a failed assertion stops the test,
+  /// which a Swift `defer` does not, so the layout never leaks into later
+  /// suites. It finds the app by bundle identifier, so a relaunch is fine.
+  func usePageDirection(_ app: XCUIApplication, _ direction: String) {
+    setPageDirection(app, direction)
+    addTeardownBlock { [unowned self] in
+      let current = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+      if current.state != .runningForeground { self.launchPrepared(current) }
+      for label in ["Not now", "Not Now"] where current.buttons[label].exists { current.buttons[label].tap() }
+      let back = self.element(current, "editor-back")
+      if back.exists { back.tap() }
+      self.setPageDirection(current, "vertical")
+    }
+  }
+
   /// Drawing on the last page appends a blank page, so only the page number is fixed.
   func waitForPage(_ app: XCUIApplication, _ page: Int,
     file: StaticString = #filePath, line: UInt = #line) {
