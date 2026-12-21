@@ -315,6 +315,13 @@ jobs:
           phone_destination=$(IOS_SIMULATOR_FAMILY=iphone node scripts/ci/resolve-ios-simulator.mjs)
           phone_id="${phone_destination##*id=}"
           trap 'xcrun simctl shutdown "$phone_id" 2>/dev/null || true' EXIT
+          # A fresh iPhone simulator covers the screen with the first-run
+          # slide-to-type tip the first time a keyboard appears. Mark it seen
+          # before the test so it cannot cover the find bar or the toolbar.
+          xcrun simctl boot "$phone_id" 2>/dev/null || true
+          xcrun simctl bootstatus "$phone_id" -b
+          xcrun simctl spawn "$phone_id" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl spawn "$phone_id" defaults write com.apple.keyboard.ContinuousPath DidShowContinuousPathIntroduction -bool true
           xcodebuild test-without-building \
             -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
             -derivedDataPath /tmp/opennotes-ui-deriveddata \

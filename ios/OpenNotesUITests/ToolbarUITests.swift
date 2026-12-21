@@ -366,6 +366,7 @@ final class ToolbarUITests: NotebookUITestCase {
 
     // Find docks below the header; the toolbar moves below the find bar and stays on top.
     tap(app, "editor-search")
+    dismissKeyboardIntroduction(app)
     assertDocked(app, edge: "top")
     let findField = element(app, "note-find-field")
     XCTAssertTrue(findField.waitForExistence(timeout: 10))
@@ -389,6 +390,18 @@ final class ToolbarUITests: NotebookUITestCase {
     XCTAssertTrue(element(app, "popover-preset-save").waitForExistence(timeout: 10))
     attach(app, "Phone pen popover with presets")
     closePopover(app)
+  }
+
+  /// The first keyboard on a fresh iPhone simulator opens the system
+  /// slide-to-type tip over the bottom half of the screen. CI marks it seen
+  /// before launch; this covers local simulators that have never shown it.
+  private func dismissKeyboardIntroduction(_ app: XCUIApplication) {
+    let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
+    guard tip.waitForExistence(timeout: 3) else { return }
+    let proceed = app.buttons["Continue"]
+    XCTAssertTrue(proceed.waitForExistence(timeout: 5), "The slide-to-type tip must offer Continue")
+    proceed.tap()
+    XCTAssertTrue(tip.waitForNonExistence(timeout: 5), "The slide-to-type tip must close")
   }
 
   private func drag(_ app: XCUIApplication, toolbarTo point: CGVector) {
