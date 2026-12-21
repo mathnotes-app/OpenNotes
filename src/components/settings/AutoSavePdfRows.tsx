@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { usePdfMirror } from '../../hooks/usePdfMirror';
 import { t } from '../../i18n';
 import {
@@ -55,9 +55,11 @@ export function AutoSavePdfRows() {
   const shown = requested ?? enabled;
   const blocked = state.status?.error === 'permission' || state.status?.error === 'missing';
 
+  // On iOS a folder in iCloud Drive is how PDFs reach the person's other devices.
+  const detail = Platform.OS === 'ios' ? `${t.portable.autoSaveDetail} ${t.portable.autoSaveDriveHint}` : t.portable.autoSaveDetail;
   const rows = [
     <SwitchRow key="switch" testID="pdf-autosave-switch" label={t.portable.autoSave}
-      detail={shown ? t.portable.autoSaveDetail : `${t.portable.autoSaveDetail} ${t.portable.offDetail}`}
+      detail={shown ? detail : `${detail} ${t.portable.offDetail}`}
       value={shown} onChange={toggle} />,
   ];
   if (folder) {

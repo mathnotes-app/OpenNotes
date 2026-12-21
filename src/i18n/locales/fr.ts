@@ -175,10 +175,9 @@ export const fr: Strings = {
   },
   githubStar: {
     title: "Un petit service ?",
-    body: "OpenNotes est gratuit, open source et créé par un seul développeur indépendant. Une étoile sur GitHub aide davantage de personnes à le découvrir et permet au projet de continuer. Il faut un compte GitHub gratuit ; cela prend environ 10 secondes.",
+    body: "OpenNotes est gratuit et conçu par un seul développeur indépendant. Une étoile sur GitHub aide d’autres personnes à le découvrir.",
     star: "Mettre une étoile sur GitHub",
-    alreadyStarred: "C’est déjà fait",
-    settingsRow: "Mettre une étoile à OpenNotes sur GitHub",
+    dismiss: "Fermer et ne plus demander",
   },
   tabs: {
     openNotes: "Notes ouvertes",
@@ -439,5 +438,20 @@ export const fr: Strings = {
     play: (when: string) => `Écouter l’enregistrement du ${when}`,
     stop: (when: string) => `Arrêter la lecture de l’enregistrement du ${when}`,
     delete: (when: string) => `Supprimer l’enregistrement du ${when}`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "Dans la bibliothèque, ouvrez le menu d’une note et choisissez « Ajouter à iCloud Drive ».",
+    enabled: "Dans la bibliothèque, ouvrez le menu d’une note et choisissez « Ajouter à iCloud Drive ». Les modifications se synchronisent quand vous revenez à la bibliothèque.",
+    pending: "Synchronisation en attente. Vérifiez votre connexion et l’espace iCloud disponible.",
+    unavailable: "iCloud Drive n’est pas disponible. Vérifiez votre compte Apple et les réglages d’iCloud Drive.",
+    add: "Ajouter à iCloud Drive",
+    addTitle: "Ajouter ce carnet à iCloud Drive ?",
+    addDetails: "Votre carnet et ses pièces jointes apparaîtront dans le dossier OpenNotes de Fichiers et se synchroniseront via votre compte Apple.",
+    added: "Carnet ajouté à la synchronisation",
+    savedDetails: "Une fois synchronisé, retrouvez-le dans Fichiers › iCloud Drive › OpenNotes. S’il n’y est pas, vérifiez l’espace iCloud disponible.",
+    failed: "Impossible d’ouvrir ou de synchroniser ce carnet. Vos notes locales sont toujours sur cet appareil.",
+    conflictCopy: (title: string) => `${title} (copie en conflit)`,
   },
 };

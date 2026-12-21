@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Seed an installed OpenNotes simulator app so the GitHub star card is eligible.
+"""Seed an installed OpenNotes simulator app so the GitHub star card is eligible
+and owns the library promo slot it shares with the MathNotes invitation.
 
 Writes only the AsyncStorage keys below; every other stored value is kept.
 The app is stopped first. Simulator only; never targets a physical device.
@@ -34,8 +35,9 @@ def day_key(days):
 
 values = {
     '@opennotes:onboarding:v1': 'complete',
-    # Keep the higher-priority MathNotes invitation and community invite out of the way.
-    '@opennotes:mathnotes-invitation-dismissed:v1': 'true',
+    # The star card owns the shared promo slot, so the MathNotes invitation
+    # (first in line on an unclaimed slot) stays out of the way.
+    '@opennotes:libraryPromoSlot:v1': {'card': 'githubStar', 'claimedAt': ago(1)},
     '@opennotes:lifecycle:v1': {
         'firstSeenAt': ago(30), 'lastSuccessfulSaveAt': ago(1),
         'savedNoteIds': ['seed-1', 'seed-2', 'seed-3'],
@@ -47,7 +49,7 @@ values = {
     '@opennotes:promptActivity:v1': {'mathNotesInvitation': ago(25), 'communityInvite': ago(20)},
     '@opennotes:githubStarPrompt:v1': {
         'firstOpenedAt': ago(30), 'openDays': [day_key(10), day_key(5), day_key(2)],
-        'status': 'pending', 'snoozedUntil': None, 'resolvedAt': None,
+        'status': 'pending', 'resolvedAt': None,
     },
 }
 for key, value in values.items():

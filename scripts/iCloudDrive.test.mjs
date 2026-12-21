@@ -317,7 +317,6 @@ test('sync ignores the PDF mirror folder and anything that is not a top-level pa
   assert.equal(await ipad.sync(), 'complete');
   assert.deepEqual(ipad.reads, [...cloud.keys()]);
   assert.equal(ipad.notes().length, 1, 'no PDF became a note or a conflict copy');
-  assert.equal(format.DRIVE_PDF_FOLDER, 'PDFs');
   for (const name of ['PDFs', 'PDFs/a.opennotes', 'a.pdf', '.a.opennotes', '.opennotes', 'a\\b.opennotes']) {
     assert.equal(format.isSyncedNotebookName(name), false, name);
   }

@@ -10,9 +10,12 @@ import type { LibraryFolderRecord } from './libraryArchive.ts';
  * kept, so a restore onto a new device is exact. Otherwise a new id is made.
  * Folders reconstructed from paths ("path:" ids) reuse a live folder with the
  * same name under the same parent.
+ *
+ * Top-level records go under `rootParentId` (the library root by default; the
+ * open folder when importing a .zip of PDFs into it).
  */
 export function mapImportFolders(
-  catalog: Catalog, records: LibraryFolderRecord[], newId: () => string,
+  catalog: Catalog, records: LibraryFolderRecord[], newId: () => string, rootParentId: string | null = null,
 ): { create: FolderMetadata[]; idMap: Map<string, string> } {
   const idMap = new Map<string, string>();
   const create: FolderMetadata[] = [];
@@ -54,7 +57,7 @@ export function mapImportFolders(
       current = current.parentId ? byId.get(current.parentId) : undefined;
     }
     // A parent cycle in a damaged archive is cut at the folder that closes it.
-    let parentId = current && idMap.has(current.id) ? idMap.get(current.id)! : null;
+    let parentId = current && idMap.has(current.id) ? idMap.get(current.id)! : rootParentId;
     for (let index = chain.length - 1; index >= 0; index--) {
       assign(chain[index], parentId);
       parentId = idMap.get(chain[index].id)!;

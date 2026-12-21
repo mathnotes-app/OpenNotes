@@ -174,10 +174,9 @@ export const zhHant: Strings = {
   },
   githubStar: {
     title: "幫個小忙？",
-    body: "OpenNotes 免費、開源，由一位獨立開發者打造。在 GitHub 上按個星號，能幫助更多人發現它，也能讓它持續發展。你需要一個免費的 GitHub 帳號，大約只需 10 秒。",
+    body: "OpenNotes 免費，由一位獨立開發者打造。在 GitHub 上加個星號，能幫助更多人發現它。",
     star: "在 GitHub 上按星號",
-    alreadyStarred: "已經按過了",
-    settingsRow: "在 GitHub 上為 OpenNotes 按星號",
+    dismiss: "關閉且不再詢問",
   },
   tabs: {
     openNotes: "已開啟的筆記",
@@ -436,5 +435,20 @@ export const zhHant: Strings = {
     play: (when: string) => `播放 ${when} 的錄音`,
     stop: (when: string) => `停止播放 ${when} 的錄音`,
     delete: (when: string) => `刪除 ${when} 的錄音`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud 雲碟",
+    details: "在資料庫中打開筆記的選單，然後選擇「加入 iCloud 雲碟」。",
+    enabled: "在資料庫中打開筆記的選單，然後選擇「加入 iCloud 雲碟」。返回資料庫時會同步變更。",
+    pending: "等待同步。請檢查網路連線和 iCloud 可用空間。",
+    unavailable: "iCloud 雲碟無法使用。請檢查你的 Apple 帳號和 iCloud 雲碟設定。",
+    add: "加入 iCloud 雲碟",
+    addTitle: "要將此筆記本加入 iCloud 雲碟嗎？",
+    addDetails: "筆記本及其附件將出現在「檔案」的 OpenNotes 資料夾中，並透過你的 Apple 帳號同步。",
+    added: "已加入筆記本以進行同步",
+    savedDetails: "同步完成後，可在「檔案 › iCloud 雲碟 › OpenNotes」中找到。如果沒有，請檢查 iCloud 可用空間。",
+    failed: "無法打開或同步此筆記本。你的本機筆記仍在此裝置上。",
+    conflictCopy: (title: string) => `${title}（衝突副本）`,
   },
 };

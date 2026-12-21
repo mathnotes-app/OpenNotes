@@ -2,7 +2,7 @@ import XCTest
 import UIKit
 
 /// Nested folders: create inside a folder, navigate in and out with the
-/// breadcrumb and back button, move notes and folders across levels (with the
+/// breadcrumb (from the second level) and back button, move notes and folders across levels (with the
 /// move picker refusing a folder's own subtree), survive a relaunch, and send a
 /// whole subtree to Trash and back. Requires the seeded `audit-pdf-detail` note.
 final class LibraryFolderUITests: NotebookUITestCase {
@@ -69,7 +69,7 @@ final class LibraryFolderUITests: NotebookUITestCase {
     createFolder(app, named: parent)
     tap(app, "folder-\(parent)")
     waitForTitle(app, parent)
-    XCTAssertTrue(element(app, "breadcrumb-root").exists, "Folder screens show the path back to the library")
+    XCTAssertFalse(element(app, "breadcrumb-root").exists, "A first-level folder needs only the back button, not a breadcrumb")
     createFolder(app, named: child)
 
     // Into Child, then back out with the breadcrumb.
@@ -77,6 +77,8 @@ final class LibraryFolderUITests: NotebookUITestCase {
     waitForTitle(app, child)
     let parentCrumb = app.links[parent]
     XCTAssertTrue(parentCrumb.waitForExistence(timeout: 8), "The breadcrumb must list the parent folder")
+    XCTAssertTrue(element(app, "breadcrumb-root").exists, "Nested folders show the path back to the library")
+    XCTAssertFalse(app.links[child].exists, "The breadcrumb omits the open folder; the title already names it")
     attach(app, "Nested folder breadcrumb")
     parentCrumb.tap()
     waitForTitle(app, parent)
@@ -125,7 +127,7 @@ final class LibraryFolderUITests: NotebookUITestCase {
     waitForTitle(app, parent)
 
     // A folder cannot move into itself or its own subfolder.
-    tap(app, "breadcrumb-root")
+    tap(app, "Library")
     openFolderMenu(app, parent)
     tap(app, "Move to Folder")
     let selfRow = element(app, "folder-picker-\(parent)")
@@ -142,7 +144,7 @@ final class LibraryFolderUITests: NotebookUITestCase {
     tap(app, "Move to Folder")
     tap(app, "folder-picker-root")
     XCTAssertTrue(element(app, "folder-\(child)").waitForNonExistence(timeout: 10))
-    tap(app, "breadcrumb-root")
+    tap(app, "Library")
     XCTAssertTrue(element(app, "folder-\(child)").waitForExistence(timeout: 10), "Child moved to the root")
     openFolderMenu(app, child)
     tap(app, "Move to Folder")
@@ -172,7 +174,7 @@ final class LibraryFolderUITests: NotebookUITestCase {
     XCTAssertTrue(element(app, "folder-\(child)").waitForExistence(timeout: 10), "Restore brings back the nested folder")
 
     // Clean up: trash and permanently delete the test folders.
-    tap(app, "breadcrumb-root")
+    tap(app, "Library")
     openFolderMenu(app, parent)
     tap(app, "Delete folder and contents")
     confirmAlert(app, "Delete All")

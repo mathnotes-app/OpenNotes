@@ -4,6 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import type { NotebookPage, SerializedNotebookData } from '@mathnotes/mobile-ink';
 import { PDFUtilsModule } from './pdfUtilsModule';
+import { ANDROID_ZIP_PICKER_TYPES } from './portable/pdfArchive';
 import { isForeignContentUri } from '../utils/contentUri';
 import { LEGACY_PAGE_SIZE, pdfPageSize, type NotePageSize } from '../utils/pageSize';
 
@@ -41,23 +42,42 @@ export interface PickedPdfResult {
   pageSize: NotePageSize;
 }
 
-export async function importPdf(noteId: string): Promise<PickedPdfResult | null> {
+/** A file the user picked in the library's import menu. */
+export interface PickedDocument {
+  uri: string;
+  name: string;
+  mimeType?: string;
+  size?: number;
+}
+
+const ZIP_TYPES = Platform.OS === 'android' ? ANDROID_ZIP_PICKER_TYPES : ['application/zip'];
+
+/**
+ * The library's import picker: PDFs, photos, text and Markdown, and .zip
+ * archives (of PDFs, or an OpenNotes export), several at a time. Every result
+ * is a private copy OpenNotes may delete. Returns null when the user cancels.
+ */
+export async function pickImportDocuments(): Promise<PickedDocument[] | null> {
   const result = await DocumentPicker.getDocumentAsync({
-    type: importTypes,
+    type: [...importTypes, ...ZIP_TYPES],
     // iOS already uses UIDocumentPicker(asCopy: true). A second copy here
     // would run synchronously on the main thread before the picker returns.
     copyToCacheDirectory: Platform.OS !== 'ios',
-    multiple: false,
+    multiple: true,
   });
   if (result.canceled) return null;
-  const asset = result.assets?.[0];
-  if (!asset?.uri) return null;
+  const picked = (result.assets ?? []).filter(asset => !!asset.uri)
+    .map(asset => ({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? undefined, size: asset.size ?? undefined }));
+  return picked.length ? picked : null;
+}
 
-  const uri = await asPdf(asset);
+/** Converts a picked PDF, photo or text file and stores it as the note's PDF. */
+export async function importPickedDocument(noteId: string, document: PickedDocument): Promise<PickedPdfResult> {
+  const uri = await asPdf(document);
   try {
-    return await storePdf(noteId, uri, asset.name.replace(/\.[^.]+$/, '') + '.pdf');
+    return await storePdf(noteId, uri, document.name.replace(/\.[^.]+$/, '') + '.pdf');
   } finally {
-    if (uri !== asset.uri) await FileSystem.deleteAsync(uri, { idempotent: true });
+    if (uri !== document.uri) await FileSystem.deleteAsync(uri, { idempotent: true });
   }
 }
 
@@ -81,7 +101,8 @@ export async function importPdfFromUri(
   }
 }
 
-async function storePdf(noteId: string, from: string, name: string): Promise<PickedPdfResult> {
+/** Copies a readable local PDF into the note's storage and reads its page count and size. */
+export async function storePdf(noteId: string, from: string, name: string): Promise<PickedPdfResult> {
   await ensureDir();
   const uri = pdfPath(noteId);
   await FileSystem.copyAsync({ from, to: uri });

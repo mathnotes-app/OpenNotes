@@ -8,8 +8,8 @@ export interface SettingsStore<T> {
   /**
    * Applies `change` to the latest settings, shows the result at once and
    * then persists it. Each change reads the settings as they are when it is
-   * applied, so a slow writer (such as a mirror run recording its iCloud
-   * folder) cannot bring back a value the user changed meanwhile. A failed
+   * applied, so a change that started earlier cannot bring back a value the
+   * user changed meanwhile. A failed
    * write restores the previous settings, unless a newer change replaced
    * them, and rethrows.
    */

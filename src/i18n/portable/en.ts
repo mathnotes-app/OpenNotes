@@ -4,6 +4,7 @@ export const portable = {
   section: 'Files & export',
   autoSave: 'Auto-save PDFs',
   autoSaveDetail: 'Keep an up-to-date PDF of every note in a folder you choose, organized like your library.',
+  autoSaveDriveHint: 'Choose a folder in iCloud Drive to read your PDFs on other devices.',
   chooseFolder: 'Choose folder',
   chooseFolderAgain: 'Choose folder again',
   savingTo: (folder: string) => `Saving to “${folder}”`,
@@ -23,14 +24,11 @@ export const portable = {
     ? '1 PDF was changed outside OpenNotes, so it was kept and the update was saved beside it.'
     : `${count} PDFs were changed outside OpenNotes, so they were kept and the updates were saved beside them.`),
   andMore: (count: number) => `and ${count} more`,
-  icloudToggle: 'Also save PDFs to iCloud Drive',
-  icloudDetail: 'A PDF of every note in Files › iCloud Drive › OpenNotes › PDFs. These are copies for reading; they are not imported back.',
-  icloudFolder: (folder: string) => `Saving to Files › iCloud Drive › OpenNotes › ${folder}`,
-  exportAll: 'Export all notes (.zip)',
-  exportAllDetail: 'Every note as a PDF plus a lossless OpenNotes copy (.opennotes), in your folders.',
-  importNotes: 'Import notes (.zip or .opennotes)',
-  importNotesZip: 'Import notes (.zip)',
-  importDetail: 'Restore an OpenNotes export. Notes you already have are not duplicated.',
+  exportAll: 'Export all notes',
+  exportAllDetail: 'A .zip with every note as a PDF plus a lossless OpenNotes copy (.opennotes), in your folders.',
+  importNotes: 'Restore from export',
+  importDetail: 'Restores an OpenNotes export (.zip or .opennotes). Notes you already have are not duplicated.',
+  importDetailZip: 'Restores an OpenNotes export (.zip). Notes you already have are not duplicated.',
   exportTitle: 'Exporting all notes',
   importTitle: 'Importing notes',
   preparing: 'Preparing…',
@@ -84,6 +82,12 @@ export const portable = {
     rendering: "Rendering pages",
     combining: "Combining PDF pages",
     sharing: "Opening the share sheet",
+  },
+  /** Importing PDFs (one or many, or a .zip of PDFs) from the library's + menu. */
+  pdfImport: {
+    skipped: (count: number) => (count === 1 ? '1 file was skipped because it isn’t a PDF.' : `${count} files were skipped because they aren’t PDFs.`),
+    noPdfs: 'This .zip contains no PDFs.',
+    fileProblem: (name: string, reason: string) => `“${name}”: ${reason}`,
   },
 };
 

@@ -151,13 +151,6 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
     run(resolve, reject) { PortableDestinations.pickedFolderInfo() }
   }
 
-  @objc func driveInfo(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) {
-      guard let account = PortableDestinations.accountId() else { return ["state": "unavailable"] }
-      return ["state": "ready", "id": account, "device": UIDevice.current.name]
-    }
-  }
-
   // MARK: Destination file operations
 
   @objc func stat(_ kind: String, folder: String, path: String,
@@ -196,16 +189,6 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
   @objc func removeEmptyDirectory(_ kind: String, folder: String, path: String,
                                   resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     run(resolve, reject) { try self.withRoot(kind, folder) { try PortableFileOps.removeEmptyDirectory(root: $0, path: path) } }
-  }
-
-  @objc func readText(_ kind: String, folder: String, path: String,
-                      resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) { try self.withRoot(kind, folder) { try PortableFileOps.readText(root: $0, path: path) } }
-  }
-
-  @objc func writeText(_ kind: String, folder: String, path: String, text: String,
-                       resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) { try self.withRoot(kind, folder) { try PortableFileOps.writeText(root: $0, path: path, text: text) } }
   }
 
   // MARK: Archives

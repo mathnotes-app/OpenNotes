@@ -363,3 +363,15 @@ test('permanently deleting a trashed folder removes its notes and folders in one
   assert.deepEqual(current.folders.map((f) => f.id).sort(), ['art', 'school', 'work']);
   assert.deepEqual(listTrashEntries(current), []);
 });
+
+test('breadcrumbs appear from depth 2 and leave out the open folder', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  const f = (id, parentId) => ({ id, name: id.toUpperCase(), parentId, createdAt: at, updatedAt: at });
+  const folders = [f('school', null), f('math', 'school'), f('algebra', 'math')];
+  const { breadcrumbAncestors, folderPath: pathOf } = folderTree;
+  assert.deepEqual(breadcrumbAncestors(pathOf(folders, 'school')), [], 'A top-level folder relies on its back button');
+  assert.deepEqual(breadcrumbAncestors(pathOf(folders, 'math')).map(folder => folder.id), ['school']);
+  assert.deepEqual(breadcrumbAncestors(pathOf(folders, 'algebra')).map(folder => folder.id), ['school', 'math']);
+  assert.deepEqual(breadcrumbAncestors([]), []);
+  assert.deepEqual(breadcrumbAncestors(pathOf(folders, 'missing')), []);
+});

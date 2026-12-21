@@ -174,10 +174,9 @@ export const zhHans: Strings = {
   },
   githubStar: {
     title: "帮个小忙？",
-    body: "OpenNotes 免费、开源，由一位独立开发者打造。在 GitHub 上点个星标，能帮助更多人发现它，也能让它持续发展。你需要一个免费的 GitHub 账户，大约只需 10 秒。",
+    body: "OpenNotes 免费，由一位独立开发者打造。在 GitHub 上点个星标，能帮助更多人发现它。",
     star: "在 GitHub 上点星标",
-    alreadyStarred: "已经点过了",
-    settingsRow: "在 GitHub 上为 OpenNotes 点星标",
+    dismiss: "关闭且不再询问",
   },
   tabs: {
     openNotes: "已打开的笔记",
@@ -436,5 +435,20 @@ export const zhHans: Strings = {
     play: (when: string) => `播放 ${when} 的录音`,
     stop: (when: string) => `停止播放 ${when} 的录音`,
     delete: (when: string) => `删除 ${when} 的录音`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud 云盘",
+    details: "在资料库中打开笔记的菜单，然后选择“添加到 iCloud 云盘”。",
+    enabled: "在资料库中打开笔记的菜单，然后选择“添加到 iCloud 云盘”。返回资料库时会同步更改。",
+    pending: "等待同步。请检查网络连接和 iCloud 可用空间。",
+    unavailable: "iCloud 云盘不可用。请检查你的 Apple 账户和 iCloud 云盘设置。",
+    add: "添加到 iCloud 云盘",
+    addTitle: "将此笔记本添加到 iCloud 云盘？",
+    addDetails: "笔记本及其附件将出现在“文件”的 OpenNotes 文件夹中，并通过你的 Apple 账户同步。",
+    added: "已添加笔记本以进行同步",
+    savedDetails: "同步完成后，可在“文件 › iCloud 云盘 › OpenNotes”中找到。如果没有，请检查 iCloud 可用空间。",
+    failed: "无法打开或同步此笔记本。你的本地笔记仍在此设备上。",
+    conflictCopy: (title: string) => `${title}（冲突副本）`,
   },
 };

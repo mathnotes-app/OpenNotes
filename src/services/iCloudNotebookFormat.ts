@@ -29,13 +29,12 @@ export function packageName(title: string, id: string): string {
   return `${cleaned || 'Notebook'} — ${id}.opennotes`;
 }
 
-/** Name of the folder beside the synced packages that holds the PDF mirror. */
-export const DRIVE_PDF_FOLDER = 'PDFs';
-
 /**
  * True only for a top-level notebook package name. Sync reads nothing else, so
- * the PDF mirror (DRIVE_PDF_FOLDER and everything in it) is never imported or
- * treated as a conflict, even if a provider lists nested items.
+ * the "PDFs" folder where internal 1.4 builds kept a PDF copy of every note
+ * (nothing writes there any more, and OpenNotes never deletes it: those PDFs
+ * belong to the user now) and anything else a user keeps in the OpenNotes folder is
+ * never imported or treated as a conflict, even if a provider lists nested items.
  */
 export function isSyncedNotebookName(name: string): boolean {
   return typeof name === 'string' && !name.includes('/') && !name.includes('\\') && !name.startsWith('.') &&

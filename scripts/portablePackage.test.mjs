@@ -235,7 +235,7 @@ test('the PDF mirror re-renders when the paper changes and renders on the note p
     if (name === '../notesRepo') return { readSavedNote: async () => [null, { kind: 'ok', data: { version: '1.0', pages: [{ id: 'p', data: '' }] } }] };
     if (name === '../../utils/paperSpacing') return { paperBackgroundType: type => type };
     if (name === './mirrorEngine') return { DestinationError: class extends Error {} };
-    if (['../catalogEnv', '../atomicFile', '../noteBodyStorage', '../pdfStorage', '../pdfUtilsModule', './portableFilesModule'].includes(name)) return {};
+    if (['../catalogEnv', '../atomicFile', '../noteBodyStorage', '../pdfStorage', '../pdfUtilsModule', './portableFilesModule', './mirrorSettings'].includes(name)) return {};
     throw Error('Unexpected import: ' + name);
   } });
   await exports.renderSavedNotePdf({ ...letter, pageSize: A4 }, () => false);

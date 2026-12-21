@@ -200,7 +200,7 @@ jobs:
           python3 scripts/ci/check-export-page-size.py "$data" "$RUNNER_TEMP/paper-tools-started" 595.28 841.89 3
       # Seeding marks the install as eligible for the GitHub star card and
       # dismisses other library prompts, so it runs after the functional suites
-      # whose library state it would change. The test leaves the card snoozed.
+      # whose library state it would change. The test closes the card for good.
       - name: Test GitHub star prompt
         if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
         run: |

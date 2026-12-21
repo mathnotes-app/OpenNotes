@@ -117,17 +117,4 @@ export const regionCode = resolveRegionCode();
 const catalog = CATALOGS[resolveLanguage()];
 
 /** The active string catalog. Import `t` and read `t.section.key`. */
-export const t = { ...catalog.strings, portable: catalog.portable, drive: {
-  title: 'iCloud Drive',
-  details: 'To create the OpenNotes folder in Files, open a notebook’s ••• menu and choose Add to iCloud Drive.',
-  enabled: 'Use ••• → Add to iCloud Drive on each notebook. Changes sync when you return to the library.',
-  pending: 'Sync pending. Check your connection and available iCloud storage.',
-  unavailable: 'iCloud Drive is unavailable. Check your Apple Account and iCloud Drive settings.',
-  add: 'Add to iCloud Drive',
-  addTitle: 'Add this notebook to iCloud Drive?',
-  addDetails: 'Your notebook and its attachments will appear in the OpenNotes folder in Files and sync through your Apple Account.',
-  added: 'Notebook added for syncing',
-  savedDetails: 'Once synced, find it in Files → iCloud Drive → OpenNotes. If it’s missing, check your available iCloud storage.',
-  failed: 'Could not open or sync this notebook. Your local notes are still on this device.',
-  conflictCopy: (title: string) => `${title} (Conflict copy)`,
-} };
+export const t = { ...catalog.strings, portable: catalog.portable };

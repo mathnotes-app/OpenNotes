@@ -134,9 +134,13 @@ export class ArchiveError extends Error {
  * an archive with absolute paths, "..", backslashes or links is rejected
  * outright, and only package files and library.json are ever extracted.
  */
-export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits: ArchiveLimits = DEFAULT_LIMITS): ImportPlan {
+/**
+ * Checks every entry of an untrusted archive before anything is planned:
+ * entry count, paths (absolute, "..", backslashes, links), per-entry size and
+ * duplicate names. Returns the file entries (directories left out).
+ */
+export function validateArchiveEntries(entries: ArchiveEntry[], limits: ArchiveLimits): ArchiveEntry[] {
   if (entries.length > limits.maxEntries) throw new ArchiveError('too-large', 'The archive has too many files');
-  const files = entries.filter(entry => !entry.isDirectory && !entry.name.endsWith('/'));
   for (const entry of entries) {
     const name = entry.isDirectory ? entry.name.replace(/\/$/, '') : entry.name;
     if (entry.isSymlink || (name && !safeRelativePath(name))) {
@@ -146,14 +150,38 @@ export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits
       throw new ArchiveError('too-large', 'A file in the archive is too large');
     }
   }
+  const files = entries.filter(entry => !entry.isDirectory && !entry.name.endsWith('/'));
   const seen = new Set<string>();
   for (const entry of files) {
     const key = pathKey(entry.name);
     if (seen.has(key)) throw new ArchiveError('malformed', 'The archive contains duplicate files');
     seen.add(key);
   }
+  return files;
+}
 
-  const manifests = files.filter(entry => /^(?:[^/]+\/)?library\.json$/.test(entry.name) && !entry.name.startsWith('__MACOSX/'));
+/** Caps what the planned entries inflate to, in total and relative to the archive's size. */
+export function checkArchiveExpansion(totalBytes: number, archiveBytes: number, limits: ArchiveLimits): void {
+  if (totalBytes > limits.maxTotalBytes) throw new ArchiveError('too-large', 'The archive is too large');
+  if (totalBytes > Math.max(limits.minExpansionAllowance, archiveBytes * limits.maxExpansion)) {
+    throw new ArchiveError('too-large', 'The archive expands to more data than it can contain');
+  }
+}
+
+/** library.json at the archive root or one folder down (a zip of the export folder). */
+export function isLibraryManifestEntry(name: string): boolean {
+  return /^(?:[^/]+\/)?library\.json$/.test(name) && !name.startsWith('__MACOSX/');
+}
+
+/** True when the entry's folder (split into `parts`) is a notebook package. */
+export function isPackageEntry(parts: string[]): boolean {
+  return parts.length >= 2 && parts[parts.length - 2].toLowerCase().endsWith(PACKAGE_EXTENSION);
+}
+
+export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits: ArchiveLimits = DEFAULT_LIMITS): ImportPlan {
+  const files = validateArchiveEntries(entries, limits);
+
+  const manifests = files.filter(entry => isLibraryManifestEntry(entry.name));
   if (manifests.length > 1) throw new ArchiveError('malformed', 'The archive contains more than one library');
   const manifestEntry = manifests[0] ?? null;
   if (manifestEntry && manifestEntry.size > limits.maxManifestBytes * 64) {
@@ -169,7 +197,7 @@ export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits
     if (parts.length < 2) continue;
     const directory = parts.slice(0, -1);
     const leaf = parts[parts.length - 1];
-    if (!directory[directory.length - 1].toLowerCase().endsWith(PACKAGE_EXTENSION) || !PACKAGE_FILE.test(leaf)) continue;
+    if (!isPackageEntry(parts) || !PACKAGE_FILE.test(leaf)) continue;
     if (directory.slice(0, -1).some(part => part.toLowerCase().endsWith(PACKAGE_EXTENSION))) continue;
     if (leaf === 'manifest.json' && entry.size > limits.maxManifestBytes) {
       throw new ArchiveError('too-large', 'A notebook description is too large');
@@ -190,10 +218,7 @@ export function planImport(entries: ArchiveEntry[], archiveBytes: number, limits
   }
   const complete = [...packages.values()].filter(item => [...item.files.values()].includes('manifest.json'));
   if (complete.length > limits.maxNotebooks) throw new ArchiveError('too-large', 'The archive has too many notebooks');
-  if (totalBytes > limits.maxTotalBytes) throw new ArchiveError('too-large', 'The archive is too large');
-  if (totalBytes > Math.max(limits.minExpansionAllowance, archiveBytes * limits.maxExpansion)) {
-    throw new ArchiveError('too-large', 'The archive expands to more data than it can contain');
-  }
+  checkArchiveExpansion(totalBytes, archiveBytes, limits);
   if (!complete.length) throw new ArchiveError('empty', 'The archive contains no OpenNotes notebooks');
   complete.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return { manifestEntry: manifestEntry?.name ?? null, root, packages: complete, totalBytes };
@@ -302,8 +327,8 @@ export function libraryReadme(exportedAt: string, app: string): string {
     '',
     `${NOTEBOOK_DIRECTORY}/  Every notebook as a lossless .opennotes package (a folder of`,
     '      JSON, images, the original PDF, voice recordings and the deleted pages',
-    '      in its Trash). Import this .zip in OpenNotes (Settings > Library >',
-    '      Import) to restore everything.',
+    '      in its Trash). Restore everything in OpenNotes with Settings > Files &',
+    '      export > Restore from export, choosing this .zip.',
     '',
     `${LIBRARY_MANIFEST}  Folder structure and the list of notebooks.`,
     '',

@@ -121,7 +121,7 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
     }
 
     private fun requireFolder(kind: String) {
-        if (kind != "folder") throw PortableException("E_UNAVAILABLE", "Only picked folders are available on Android")
+        if (kind != "folder") throw PortableException("E_UNAVAILABLE", "Only the picked folder is a destination")
     }
 
     private fun fileOf(uri: String): File {
@@ -196,8 +196,6 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod fun folderInfo(promise: Promise) = run(promise) { folderState() }
 
-    @ReactMethod fun driveInfo(promise: Promise) = run(promise) { mapOf("state" to "unavailable") }
-
     // Destination file operations
 
     @ReactMethod fun stat(kind: String, folder: String, path: String, promise: Promise) = run(promise) {
@@ -226,14 +224,6 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod fun removeEmptyDirectory(kind: String, folder: String, path: String, promise: Promise) = run(promise) {
         requireFolder(kind)
         tree().removeEmptyDirectory(path)
-    }
-
-    @ReactMethod fun readText(kind: String, folder: String, path: String, promise: Promise) = run(promise) {
-        throw PortableException("E_UNAVAILABLE", "Not available on Android")
-    }
-
-    @ReactMethod fun writeText(kind: String, folder: String, path: String, text: String, promise: Promise) = run(promise) {
-        throw PortableException("E_UNAVAILABLE", "Not available on Android")
     }
 
     // Archives
