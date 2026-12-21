@@ -59,6 +59,7 @@ import { t } from '../src/i18n';
 import { PAPER_SIZES, type PaperSizeKind } from '../src/utils/pageSize';
 import { LibrarySearchField } from '../src/components/search/LibrarySearchField';
 import { LibrarySearchResults } from '../src/components/search/LibrarySearchResults';
+import { useLibraryQuery } from '../src/hooks/useLibraryQuery';
 import { useLibrarySearch } from '../src/hooks/useLibrarySearch';
 import { useSearchBackfill } from '../src/hooks/useSearchBackfill';
 
@@ -85,7 +86,7 @@ export default function LibraryScreen() {
   const [selection, setSelection] = useState<LibrarySelection>({ kind: 'all' });
   const creatingNoteRef = useRef(false);
   const onboarding = useOnboarding();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useLibraryQuery();
 
   const refresh = useCallback(async () => {
     const [allNotes, allFolders] = await Promise.all([
