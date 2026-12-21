@@ -12,6 +12,7 @@ import android.util.Base64
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -21,6 +22,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @ReactModule(name = PDFUtilsModule.NAME)
 class PDFUtilsModule(private val reactContext: ReactApplicationContext) :
@@ -31,6 +33,54 @@ class PDFUtilsModule(private val reactContext: ReactApplicationContext) :
     }
 
     override fun getName() = NAME
+
+    /** Notebook PDFs being written page by page (exportService.ts on Android). */
+    private val rasterPdfs = ConcurrentHashMap<String, RasterPdfWriter>()
+
+    @ReactMethod
+    fun beginRasterPdf(promise: Promise) {
+        try {
+            val directory = File(reactContext.cacheDir, "pdf-raster")
+            if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Could not create the export folder")
+            RasterPdfWriter.removeStale(directory)
+            val id = UUID.randomUUID().toString()
+            rasterPdfs[id] = RasterPdfWriter(File(directory, "$id.pdf"))
+            promise.resolve(id)
+        } catch (e: Exception) {
+            promise.reject("E_EXPORT_FAILED", e.message ?: "Could not start the PDF", e)
+        }
+    }
+
+    @ReactMethod
+    fun addRasterPdfPage(id: String, page: ReadableMap, promise: Promise) {
+        val writer = rasterPdfs[id] ?: return promise.reject("E_EXPORT_FAILED", "The PDF export is no longer open")
+        try {
+            writer.addPage(page)
+            promise.resolve(null)
+        } catch (e: Exception) {
+            rasterPdfs.remove(id)?.cancel()
+            promise.reject("E_EXPORT_FAILED", e.message ?: "Could not draw a PDF page", e)
+        } catch (e: OutOfMemoryError) {
+            rasterPdfs.remove(id)?.cancel()
+            promise.reject("E_EXPORT_MEMORY", "Not enough memory to draw a PDF page", e)
+        }
+    }
+
+    @ReactMethod
+    fun finishRasterPdf(id: String, promise: Promise) {
+        val writer = rasterPdfs.remove(id) ?: return promise.reject("E_EXPORT_FAILED", "The PDF export is no longer open")
+        try {
+            promise.resolve(Uri.fromFile(writer.finish()).toString())
+        } catch (e: Exception) {
+            promise.reject("E_EXPORT_FAILED", e.message ?: "Could not save the PDF", e)
+        }
+    }
+
+    @ReactMethod
+    fun cancelRasterPdf(id: String, promise: Promise) {
+        rasterPdfs.remove(id)?.cancel()
+        promise.resolve(null)
+    }
 
     @ReactMethod
     fun getPageCount(filePath: String, promise: Promise) {

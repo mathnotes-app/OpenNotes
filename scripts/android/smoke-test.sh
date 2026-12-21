@@ -133,9 +133,17 @@ flow import-library
 wait_for_file "/sdcard/Documents/OpenNotesPDFs/Smoke folder/Imported from zip.pdf" 180 \
   || fail "auto-save did not mirror the imported note into its folder"
 adb shell ls -lR /sdcard/Documents/OpenNotesPDFs > "$OUT/autosave-listing.txt"
-for pdf in "Android smoke.pdf" "opennotes-smoke.pdf" "Smoke folder/Imported from zip.pdf"; do
-  adb shell "head -c 5 \"/sdcard/Documents/OpenNotesPDFs/$pdf\"" | grep -q '%PDF-' || fail "$pdf is not a PDF"
-done
+# Pull each PDF and check its structure; the two smoke notes are two Letter pages each.
+mkdir -p "$OUT/autosave"
+check_pdf() {
+  local pdf=$1 local_copy
+  local_copy="$OUT/autosave/$(basename "$pdf")"
+  adb pull "/sdcard/Documents/OpenNotesPDFs/$pdf" "$local_copy" > /dev/null || fail "could not pull $pdf"
+  python3 "$ROOT/scripts/android/check-pdf.py" "$local_copy" "${@:2}" || fail "$pdf is not a valid exported PDF"
+}
+check_pdf "Android smoke.pdf" 2 612 792
+check_pdf "opennotes-smoke.pdf" 2 612 792
+check_pdf "Smoke folder/Imported from zip.pdf"
 
 # 9. Export all notes (.zip) to the sharesheet.
 flow export-library

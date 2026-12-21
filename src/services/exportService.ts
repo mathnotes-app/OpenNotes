@@ -4,7 +4,9 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { PixelRatio, Platform } from 'react-native';
 import { batchExportPages, projectDocumentPages, splitProjectedPageByLayers, supportsVectorPdfExport, type SerializedNotebookData } from '@mathnotes/mobile-ink';
-import { buildPdfHtml, type PrintablePage } from './pdfExportHtml';
+import { buildPdfHtml } from './pdfExportHtml';
+import { nativePdfPage, requireRasterPdfNative, writeRasterPdf } from './nativeRasterPdf';
+import { preparePrintablePages, type RenderedPage } from './printablePages';
 import { PDFUtilsModule, resolvePdfRenderUri } from './pdfUtilsModule';
 import { indexAssetsByPage } from '../utils/continuousAssets';
 import { overlayLayerBoundaries } from '../utils/visualLayerOrder';
@@ -48,78 +50,6 @@ function getPdfPageIndex(
     : pageIndex;
 }
 
-function mimeTypeForImage(uri: string): string {
-  const extension = uri.match(/\.([a-z0-9]+)(?:[?#]|$)/i)?.[1]?.toLowerCase();
-  switch (extension) {
-    case 'jpg':
-    case 'jpeg':
-      return 'image/jpeg';
-    case 'png':
-      return 'image/png';
-    case 'gif':
-      return 'image/gif';
-    case 'webp':
-      return 'image/webp';
-    case 'heic':
-      return 'image/heic';
-    case 'heif':
-      return 'image/heif';
-    default:
-      throw new Error('Unsupported inserted image format');
-  }
-}
-
-async function embedInsertedImage(uri: string): Promise<string> {
-  if (/^data:image\/(?:png|jpeg|gif|webp|heic|heif);base64,[A-Za-z0-9+/=]+$/.test(uri)) {
-    return uri;
-  }
-  if (!uri.startsWith('file://')) {
-    throw new Error('Inserted image is not stored in a readable file');
-  }
-  const mimeType = mimeTypeForImage(uri);
-  const base64 = await FileSystem.readAsStringAsync(uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-  if (!base64) throw new Error('Inserted image file is empty');
-  return 'data:' + mimeType + ';base64,' + base64;
-}
-
-async function preparePrintablePages(
-  indexedAssets: ReturnType<typeof indexAssetsByPage>,
-  rasters: RenderedPage[],
-  pageIndexes: number[],
-): Promise<PrintablePage[]> {
-  const cachedImages = new Map<string, string>();
-  const pages: PrintablePage[] = [];
-  for (let index = 0; index < pageIndexes.length; index += 1) {
-    const page = indexedAssets[pageIndexes[index]];
-    const images: PrintablePage['images'] = [];
-    for (const element of page.insertedElements ?? []) {
-      const sourceUri = element.sourceUri ?? element.renderedImageUri;
-      if (!sourceUri) {
-        if (element.type === 'image') throw new Error('Inserted image has no source');
-        continue;
-      }
-      let dataUri = cachedImages.get(sourceUri);
-      if (!dataUri) {
-        dataUri = await embedInsertedImage(sourceUri);
-        cachedImages.set(sourceUri, dataUri);
-      }
-      images.push({ element, dataUri });
-    }
-    pages.push({
-      rasterUri: rasters[index].background,
-      inkUri: rasters[index].ink,
-      inkGroups: rasters[index].inkGroups,
-      layerBoundaries: rasters[index].boundaries,
-      images,
-      textBoxes: page.textBoxes ?? [],
-    });
-  }
-  return pages;
-}
-
-type RenderedPage = { background: string; ink?: string; inkGroups?: (string | null)[]; boundaries?: number[] };
 
 async function renderNativePagesInChunks(options: {
   data: SerializedNotebookData;
@@ -393,29 +323,40 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
   const sheets = await printSheets(data, selected, backgroundType, pdfBackgroundUri, pageSize, layout);
   const passes = groupPrintPasses(sheets, PRINT_PASS_PAGES);
 
-  let printedPages = 0;
-  for (const pass of passes) {
-    progress?.update({ label: 'Rendering pages', done: printedPages, total: pageCount });
+  /** Renders one pass of pages and prepares them for either printer. */
+  const preparePass = async (pass: number[], printedPages: number) => {
     const pageIndexes = pass.map(position => selected[position]);
-    const sheet = sheets[pass[0]];
     const rasterUris = await collectExportImages({
-      data,
-      pageIndexes,
-      exportWidth,
-      exportHeight,
-      pdfBackgroundUri: renderPdfUri,
-      backgroundType,
-      layerBoundaries,
+      data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri: renderPdfUri, backgroundType, layerBoundaries,
     });
     if (rasterUris.length !== pageIndexes.length) {
       throw new Error(`Export rendered ${printedPages + rasterUris.length} of ${pageCount} pages`);
     }
+    return preparePrintablePages(indexedAssets, rasterUris, pageIndexes);
+  };
 
-    const printablePages = await preparePrintablePages(
-      indexedAssets,
-      rasterUris,
-      pageIndexes,
-    );
+  if (Platform.OS === 'android') {
+    // Drawn natively page by page into one file: no WebView, no merge.
+    const native = requireRasterPdfNative(PDFUtilsModule);
+    temps.mergedUri = await writeRasterPdf(native, async add => {
+      let printedPages = 0;
+      for (const pass of passes) {
+        progress?.update({ label: 'Rendering pages', done: printedPages, total: pageCount });
+        const pages = await preparePass(pass, printedPages);
+        for (const [offset, page] of pages.entries()) {
+          await add(nativePdfPage(page, { layout, sheet: sheets[pass[offset]] }));
+        }
+        printedPages += pass.length;
+      }
+    });
+    return temps.mergedUri;
+  }
+
+  let printedPages = 0;
+  for (const pass of passes) {
+    progress?.update({ label: 'Rendering pages', done: printedPages, total: pageCount });
+    const sheet = sheets[pass[0]];
+    const printablePages = await preparePass(pass, printedPages);
     const printed = await Print.printToFileAsync({
       html: buildPdfHtml(printablePages, { layout, sheet }),
       width: sheet.width,
@@ -423,7 +364,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
       base64: false,
     });
     passUris.push(printed.uri);
-    printedPages += pageIndexes.length;
+    printedPages += pass.length;
   }
 
   progress?.update({ label: 'Combining PDF pages' });

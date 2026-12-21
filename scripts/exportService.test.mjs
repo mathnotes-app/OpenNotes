@@ -8,6 +8,7 @@ import { buildPdfHtml } from '../src/services/pdfExportHtml.ts';
 import { overlayLayerBoundaries } from '../src/utils/visualLayerOrder.ts';
 import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
 import * as pageSizeModule from '../src/utils/pageSize.ts';
+import * as nativeRasterPdf from '../src/services/nativeRasterPdf.ts';
 
 const LETTER_GEOMETRY = {
   layout: pageSizeModule.pageLayout(pageSizeModule.LEGACY_PAGE_SIZE),
@@ -18,6 +19,44 @@ const source = ts.transpileModule(
   readFileSync(new URL('../src/services/exportService.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
+const printablePagesSource = ts.transpileModule(
+  readFileSync(new URL('../src/services/printablePages.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+
+/** printablePages.ts reading files through the harness's file system. */
+function printablePages(fileSystem) {
+  const exports = {};
+  vm.runInNewContext(printablePagesSource, { exports, Error, require(name) {
+    if (name === 'expo-file-system/legacy') return fileSystem;
+    throw new Error('Unexpected import: ' + name);
+  } });
+  return exports;
+}
+
+/** The Android native PDF writer, recording the pages it is given. */
+function rasterWriter({ failOnPage } = {}) {
+  const sessions = [];
+  return {
+    sessions,
+    async beginRasterPdf() {
+      sessions.push({ pages: [], finished: false, cancelled: false });
+      return 'pdf-' + sessions.length;
+    },
+    async addRasterPdfPage(id, page) {
+      const session = sessions[Number(id.slice(4)) - 1];
+      if (failOnPage === session.pages.length) throw new Error('Not enough memory to draw a PDF page');
+      session.pages.push(structuredClone(page));
+    },
+    async finishRasterPdf(id) {
+      sessions[Number(id.slice(4)) - 1].finished = true;
+      return 'file:///cache/pdf-raster/' + id + '.pdf';
+    },
+    async cancelRasterPdf(id) {
+      sessions[Number(id.slice(4)) - 1].cancelled = true;
+    },
+  };
+}
 
 function notebook(pages) {
   return {
@@ -33,7 +72,7 @@ function notebook(pages) {
   };
 }
 
-function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project, pdfPageSizes } = {}) {
+function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project, pdfPageSizes, platform = 'ios', rasterPdf } = {}) {
   const pageSizeReads = [];
   const printCalls = [];
   const batchCalls = [];
@@ -84,14 +123,14 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === 'expo-sharing') {
         return { isAvailableAsync: async () => false };
       }
-      if (name === 'react-native') return { PixelRatio: { get: () => 2 }, Platform: { OS: 'ios' } };
+      if (name === 'react-native') return { PixelRatio: { get: () => 2 }, Platform: { OS: platform } };
       if (name === './pdfUtilsModule') {
         return {
           resolvePdfRenderUri: async uri => uri ? preparePdfForRendering?.(uri) ?? uri : undefined,
           PDFUtilsModule: mergePdfFiles === null
             ? {}
             : {
-                shareNotebookPdf, exportBookPages,
+                shareNotebookPdf, exportBookPages, ...rasterPdf,
                 getPageSizes: async (uri) => {
                   pageSizeReads.push(uri);
                   return pdfPageSizes ?? Array.from({ length: 20 }, () => ({ width: 612, height: 792 }));
@@ -109,6 +148,8 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === '../utils/paperSpacing') return { pageBackgroundType };
       if (name === './vectorNotebookExport') return { exportVectorNotebook: vectorExport };
       if (name === '../utils/pageSize') return pageSizeModule;
+      if (name === './nativeRasterPdf') return nativeRasterPdf;
+      if (name === './printablePages') return printablePages(fileSystem);
       if (name === './pdfExportHtml') {
         return {
           buildPdfHtml,
@@ -691,5 +732,86 @@ test('a PDF export rejects non-finite source page sizes instead of printing them
   });
   assert.equal(result.ok, false);
   assert.match(result.error, /no readable size/);
+  assert.equal(h.printCalls.length, 0);
+});
+
+test('Android writes an A4 note natively on exact A4 sheets, with no WebView print and no merge', async () => {
+  const writer = rasterWriter();
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}, {}, {}]), filename: 'a4', pageSize: a4 });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.uri, 'file:///cache/pdf-raster/pdf-1.pdf');
+  assert.equal(h.printCalls.length, 0);
+  assert.equal(h.mergeCalls.length, 0);
+  const [session] = writer.sessions;
+  assert.equal(session.finished, true);
+  assert.deepEqual(session.pages.map(page => [page.sheet.width, page.sheet.height]), Array(3).fill([595.28, 841.89]));
+  assert.deepEqual(session.pages[0].layout, { width: 820, height: 1160 });
+  assert.deepEqual(session.pages.map(page => page.layers.map(layer => layer.kind)), Array(3).fill(['raster']));
+  const letter = rasterWriter();
+  await harness({}, { platform: 'android', rasterPdf: letter }).renderNotebookPdf({ data: notebook([{}]), backgroundType: 'plain' });
+  assert.deepEqual([letter.sessions[0].pages[0].sheet], [{ width: 612, height: 792 }], 'a note without a size stays Letter');
+});
+
+test('Android writes a long notebook into one file in page order while rendering in bounded batches', async () => {
+  const writer = rasterWriter();
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook(Array.from({ length: 20 }, () => ({}))), filename: 'long' });
+
+  assert.equal(result.ok, true);
+  assert.equal(writer.sessions.length, 1);
+  assert.equal(writer.sessions[0].pages.length, 20);
+  assert.ok(h.batchCalls.every(call => call[0].length <= 8));
+  assert.deepEqual(writer.sessions[0].pages.map(page => page.layers[0].uri),
+    [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4].map(n => 'data:image/png;base64,' + n));
+  assert.equal(h.mergeCalls.length, 0);
+});
+
+test('Android pages carry their photo, text and ink as positioned layers', async () => {
+  const writer = rasterWriter();
+  const h = harness({ 'file:///photo.png': 'cGhvdG8=' }, { platform: 'android', rasterPdf: writer });
+  const data = notebook([{
+    insertedElements: [{ id: 'p', type: 'image', sourceUri: 'file:///photo.png', x: 40, y: 50, width: 200, height: 100,
+      rotation: 90, cropRect: { x: 0.25, y: 0, width: 0.5, height: 1 } }],
+    textBoxes: [{ id: 't', x: 10, y: 20, width: 300, height: 80, content: 'Lab <notes>', color: '#1a2b3c', fontSize: 22 }],
+  }]);
+
+  assert.equal((await h.exportNotebookAsPdf({ data, filename: 'layers' })).ok, true);
+
+  const [page] = writer.sessions[0].pages;
+  // Same order as the HTML printer: visualLayerOrder puts an unordered text box under the photo.
+  assert.deepEqual(page.layers.map(layer => layer.kind), ['raster', 'text', 'image', 'raster']);
+  assert.equal(page.layers[3].ink, true, 'ink is drawn above the overlays it was split from');
+  assert.deepEqual(page.layers[2], {
+    kind: 'image', uri: 'data:image/png;base64,cGhvdG8=', x: 40, y: 50, width: 200, height: 100, rotation: 90,
+    image: { left: -100, top: -0, width: 400, height: 100 },
+  });
+  assert.deepEqual(page.layers[1], { kind: 'text', content: 'Lab <notes>', x: 10, y: 20, width: 300, height: 80, fontSize: 22, color: '#1a2b3c' });
+});
+
+test('an Android page that cannot be drawn fails the export and discards the partial PDF', async () => {
+  const writer = rasterWriter({ failOnPage: 1 });
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}, {}, {}]), filename: 'oom' });
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Not enough memory/);
+  assert.equal(writer.sessions[0].cancelled, true);
+  assert.equal(writer.sessions[0].finished, false);
+  assert.deepEqual(h.deletedFiles, []);
+});
+
+test('Android never falls back to the WebView printer when the native writer is missing', async () => {
+  const h = harness({}, { platform: 'android' });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}]), filename: 'missing-writer' });
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /PDF export is unavailable on this device/);
   assert.equal(h.printCalls.length, 0);
 });

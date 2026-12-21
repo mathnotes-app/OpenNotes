@@ -301,6 +301,11 @@ OpenNotes > PDFs**.
 - **Page sizes.** PDFs are printed on the notebook's paper (Letter or A4), and
   pages of an imported PDF keep their own size. Changing a notebook's paper
   writes its PDF again.
+- **Android PDFs.** On Android, every PDF (auto-saved or exported) has one
+  lossless image per page. That image holds the page with its ink, photos and
+  typed text, drawn at the screen's resolution. Typed text is part of that image,
+  so it cannot be selected or searched in the PDF. On iPhone and iPad, ink and
+  text stay vector.
 - **Trash.** Moving a notebook to Trash removes its PDF; restoring it writes
   the PDF again. Deleting a page, or restoring one from Trash, writes the
   notebook's PDF again with its current pages. The PDF folder then always matches the notebooks you can

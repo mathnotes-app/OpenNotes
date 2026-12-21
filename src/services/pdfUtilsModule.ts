@@ -1,4 +1,5 @@
 import { NativeModules } from 'react-native';
+import type { RasterPdfNative } from './nativeRasterPdf';
 
 /** The app's own native PDF helpers (ios/OpenNotes and android PDFUtilsModule). */
 export type PDFUtilsModuleType = {
@@ -14,7 +15,7 @@ export type PDFUtilsModuleType = {
   mergePdfFiles?: (fileUris: string[]) => Promise<string>;
   preparePdfForRendering?: (fileUri: string) => Promise<string>;
   readImageForThumbnail?: (fileUri: string) => Promise<string>;
-};
+} & Partial<RasterPdfNative>;
 
 export const PDFUtilsModule = NativeModules.PDFUtilsModule as PDFUtilsModuleType | undefined;
 
