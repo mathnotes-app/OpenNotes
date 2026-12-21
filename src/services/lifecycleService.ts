@@ -55,6 +55,12 @@ export async function claimCommunityPrompt(): Promise<boolean> {
     if (communityPromptClaimedThisSession) return false;
     const state = await readStateUnlocked();
     if (!shouldOfferCommunity(state)) return false;
+    // Persist before presenting so quitting without answering still counts.
+    await writeStateUnlocked({
+      ...state,
+      communityPromptState: state.communityPromptState === 'pending' ? 'reminder' : 'exhausted',
+      communityHandledAt: new Date().toISOString(),
+    });
     communityPromptClaimedThisSession = true;
     return true;
   });
