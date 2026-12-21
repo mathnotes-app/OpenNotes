@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import * as FS from 'expo-file-system/legacy';
 import { voiceDirectory } from './voiceStorage';
@@ -9,20 +10,21 @@ import {
   registerPlaybackStopper,
   reportVoiceFailure as report,
   stopVoiceRecording,
-  toggleVoiceRecording,
-  useRecorderStatus,
-  useRecordingSeconds,
 } from './voiceRecorder';
+import { useTheme } from '../hooks/useTheme';
+import { spacing } from '../theme/spacing';
+import { t } from '../i18n';
 
-function RecordLabel({ scope }: { scope: string }) {
-  const seconds = useRecordingSeconds(scope);
-  return <Text style={{ color: 'white', fontWeight: '600' }}>{'Stop and save  ' + clock(seconds * 1000)}</Text>;
-}
+const CLIP_NAME = /^\d+\.m4a$/;
 
-export function useVoiceNotes(scope: string, ink: string, accent: string, open: boolean) {
+/**
+ * Saved recordings of one note, with playback. Recording itself starts and
+ * stops from the microphone in the editor header. Playback keeps going after
+ * the note menu closes and stops when the note closes or the app goes to the
+ * background.
+ */
+export function useVoiceNotes(scope: string, open: boolean) {
   const dir = voiceDirectory(scope);
-  // The editor pane that owns this notebook saves an active recording when it closes.
-  const recording = useRecorderStatus(scope) !== 'idle';
   const [clips, setClips] = useState<string[]>([]);
   const [playing, setPlaying] = useState('');
   const [position, setPosition] = useState(0);
@@ -31,7 +33,7 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
   const mounted = useRef(true);
   const refresh = useCallback(async () => {
     const files = await FS.readDirectoryAsync(dir);
-    if (mounted.current) setClips(files.filter(name => /^\d+\.m4a$/.test(name)).sort().reverse());
+    if (mounted.current) setClips(files.filter(name => CLIP_NAME.test(name)).sort().reverse());
   }, [dir]);
   const stopPlayback = useCallback(async () => {
     const sound = player.current;
@@ -58,6 +60,7 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
   useEffect(() => {
     if (open) void FS.makeDirectoryAsync(dir, { intermediates: true }).then(refresh).catch(report);
   }, [dir, open, refresh]);
+
   async function togglePlayback(name: string) {
     const wasPlaying = name === playing;
     await stopPlayback();
@@ -74,31 +77,69 @@ export function useVoiceNotes(scope: string, ink: string, accent: string, open: 
     if (mounted.current && AppState.currentState !== 'background') setPlaying(name);
     else await stopPlayback();
   }
-  async function run(action: () => Promise<void>) {
+
+  async function remove(name: string) {
+    if (playing === name) await stopPlayback();
+    await FS.deleteAsync(dir + name);
+    await refresh();
+  }
+
+  function run(action: () => Promise<void>) {
     if (busy.current) return;
     busy.current = true;
-    try {
-      await action();
-    } catch {
-      report();
-    } finally { busy.current = false; }
+    action().catch(report).finally(() => { busy.current = false; });
   }
-  return { recording, panel: <View style={{ borderTopWidth: 1, borderColor: '#8884', paddingTop: 18 }}>
-    <Text style={{ color: ink, fontWeight: '600' }}>Voice notes</Text>
-    <Text style={{ color: ink, opacity: 0.72, marginVertical: 6 }}>Saved with this notebook on this device. Close this panel to write while recording. Reopen to stop and save.</Text>
-    <Pressable onPress={() => void run(() => toggleVoiceRecording(scope))} style={{ alignItems: 'center', backgroundColor: '#BE3446', borderRadius: 12, padding: 12, marginVertical: 10 }}>
-      {recording ? <RecordLabel scope={scope} /> : <Text style={{ color: 'white', fontWeight: '600' }}>Record voice note</Text>}
-    </Pressable>
-    {clips.map(name => <View key={name} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
-      <Pressable style={{ flex: 1 }} onPress={() => void run(() => togglePlayback(name))}>
-        <Text style={{ color: accent }}>{playing === name ? 'Stop  ' + clock(position) : 'Play  ·  ' + new Date(parseInt(name, 10)).toLocaleString()}</Text>
-      </Pressable>
-      <Pressable hitSlop={6} onPress={() => Alert.alert('Delete recording permanently?', undefined, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => {
-          void (playing === name ? stopPlayback() : Promise.resolve()).then(() => FS.deleteAsync(dir + name)).then(refresh).catch(report);
-        } },
-      ])}><Text style={{ color: '#DE4654' }}>Delete</Text></Pressable>
-    </View>)}
-  </View> };
+
+  return {
+    clips,
+    playing,
+    position,
+    toggle: (name: string) => run(() => togglePlayback(name)),
+    confirmDelete: (name: string) => Alert.alert(t.recordings.deleteTitle, undefined, [
+      { text: t.common.cancel, style: 'cancel' },
+      { text: t.common.delete, style: 'destructive', onPress: () => run(() => remove(name)) },
+    ]),
+  };
 }
+
+export type VoiceNotes = ReturnType<typeof useVoiceNotes>;
+
+/** Recording time from the clip's file name (its start time in milliseconds). */
+function recordedAt(name: string): string {
+  return new Date(parseInt(name, 10)).toLocaleString();
+}
+
+/** One row per saved recording: play or stop, and delete. */
+export function RecordingsList({ voice }: { voice: VoiceNotes }) {
+  const theme = useTheme();
+  return <View>
+    {voice.clips.map((name, index) => {
+      const active = voice.playing === name;
+      const when = recordedAt(name);
+      return <View key={name} style={[styles.row, index > 0 && { borderTopColor: theme.colors.divider, borderTopWidth: StyleSheet.hairlineWidth }]}>
+        <Pressable testID={`recording-play-${index}`} accessibilityRole="button"
+          accessibilityLabel={active ? t.recordings.stop(when) : t.recordings.play(when)}
+          onPress={() => voice.toggle(name)} style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
+          <Ionicons name={active ? 'stop-circle' : 'play-circle'} size={26} color={theme.colors.accent} />
+          <View style={styles.copy}>
+            <Text numberOfLines={1} style={[styles.when, { color: theme.colors.text }]}>{when}</Text>
+            {active ? <Text style={[styles.clock, { color: theme.colors.textSecondary }]}>{clock(voice.position)}</Text> : null}
+          </View>
+        </Pressable>
+        <Pressable testID={`recording-delete-${index}`} accessibilityRole="button" accessibilityLabel={t.recordings.delete(when)}
+          hitSlop={8} onPress={() => voice.confirmDelete(name)} style={({ pressed }) => pressed && styles.pressed}>
+          <Ionicons name="trash-outline" size={20} color={theme.colors.destructive} />
+        </Pressable>
+      </View>;
+    })}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, minHeight: 52 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+  copy: { flex: 1 },
+  when: { fontSize: 15 },
+  clock: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  pressed: { opacity: 0.5 },
+});

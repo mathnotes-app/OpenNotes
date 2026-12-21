@@ -1,63 +1,95 @@
-import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
-import { changeOptions, useNotebookOptions } from './preferences';
+import { useTheme } from '../hooks/useTheme';
+import { spacing } from '../theme/spacing';
+import { Sheet, useCloseThen } from '../components/ui/Sheet';
+import { PreferencesSheet } from '../components/ui/PreferencesSheet';
+import { LinkRow, SettingsSection, SwitchRow } from '../components/settings/SettingsRows';
+import { PaperColorRow } from '../components/settings/PagesPaperSection';
 import { setAnnotationsHidden, useAnnotationsHidden } from './annotationVisibility';
-import { useVoiceNotes } from './VoiceNotes';
+import { RecordingsList, useVoiceNotes } from './VoiceNotes';
+import {
+  NoteLineSpacingRows,
+  NotePageSizeRow,
+  NoteZoomLockRow,
+  type NoteLineSpacingControl,
+  type NotePageSizeControl,
+  type NoteZoomLockControl,
+} from './NoteSettingsRows';
 
-export function NotebookTools({ dark, scope, color, isPdf = false }: {
-  dark: boolean; scope: string; color: string;
-  /** PDF notebooks can hide their annotations to show the clean page. */
-  isPdf?: boolean;
-}) {
+export interface NotebookToolsProps {
+  scope: string;
+  /** PDF notes can hide their annotations to show the clean page. */
+  isPdf: boolean;
+  /** Absent for PDF notes, whose pages keep the document's size. */
+  pageSize?: NotePageSizeControl;
+  /** Present for lined paper. */
+  lineSpacing?: NoteLineSpacingControl;
+  /** Present once the note is open and can be zoomed. */
+  zoomLock?: NoteZoomLockControl;
+}
+
+/**
+ * The note's ••• menu: options for this note, paper color for all notes, the
+ * note's recordings, and the way into Settings. Settings opens once this
+ * sheet has closed, since iOS presents one sheet at a time.
+ */
+export function NotebookTools({ scope, isPdf, pageSize, lineSpacing, zoomLock }: NotebookToolsProps) {
+  const theme = useTheme();
   const [open, setOpen] = useState(false);
-  const { paper, pull } = useNotebookOptions(dark);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const { closeThen, onDismiss } = useCloseThen(close);
   const annotationsHidden = useAnnotationsHidden(scope, isPdf);
-  const ink = dark ? '#fafafa' : '#202124';
-  const voice = useVoiceNotes(scope, ink, color, open);
+  const voice = useVoiceNotes(scope, open);
+
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={voice.recording ? 'Recording voice note' : 'Paper, pages and voice notes'}
-      style={{ padding: 7 }} onPress={() => setOpen(true)}>
-      <Text style={{ color: voice.recording ? '#DC414C' : color, fontSize: 19, fontWeight: '700' }}>{voice.recording ? '●' : '•••'}</Text>
+    <Pressable testID="editor-notebook-menu" accessibilityRole="button" accessibilityLabel={t.notebookMenu.open}
+      hitSlop={8} onPress={() => setOpen(true)} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+      <Ionicons name="ellipsis-horizontal-circle-outline" size={23} color={theme.colors.accent} />
     </Pressable>
-    <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)}>
-      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: '#0006', padding: 18 }}>
-        <Pressable accessibilityLabel="Close" style={{ position: 'absolute', inset: 0 }} onPress={() => setOpen(false)} />
-        <View style={{ width: '100%', maxWidth: 420, maxHeight: '88%', alignSelf: 'center', padding: 22,
-          borderRadius: 22, backgroundColor: dark ? '#222226' : 'white' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
-            <Text style={{ color: ink, flex: 1, fontSize: 21, fontWeight: '600' }}>Notebook</Text>
-            <Pressable hitSlop={10} onPress={() => setOpen(false)}><Text style={{ color }}>Done</Text></Pressable>
-          </View>
-          <ScrollView>
-            {isPdf && <>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                <Text style={{ flex: 1, color: ink, fontWeight: '600' }}>{t.annotations.show}</Text>
-                <Switch testID="notebook-show-annotations" accessibilityLabel={t.annotations.show}
-                  value={!annotationsHidden} onValueChange={value => setAnnotationsHidden(scope, !value)} />
-              </View>
-              <Text style={{ color: ink, opacity: 0.72, lineHeight: 19, marginBottom: 22 }}>{t.annotations.detail}</Text>
-            </>}
-            <Text style={{ color: ink, fontWeight: '600' }}>Paper color</Text>
-            <View style={{ flexDirection: 'row', backgroundColor: '#8882', padding: 4, borderRadius: 12, marginVertical: 12 }}>
-              {(['auto', 'light', 'dark'] as const).map((value, i) =>
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: paper === value }}
-                  style={{ flex: 1, borderRadius: 9, paddingVertical: 10, backgroundColor: paper === value ? '#3670CE' : 'transparent' }}
-                  onPress={() => changeOptions({ paper: value })}>
-                  <Text style={{ color: paper === value ? 'white' : ink, textAlign: 'center' }}>{['Match app', 'White', 'Dark'][i]}</Text>
-                </Pressable>)}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 10 }}>
-              <Text style={{ flex: 1, color: ink, fontWeight: '600' }}>Pull to add a page</Text>
-              <Switch value={pull} onValueChange={value => changeOptions({ pull: value })} />
-            </View>
-            <Text style={{ color: ink, opacity: 0.72, lineHeight: 19, marginBottom: 22 }}>
-              {pull ? 'Drag up past the bottom of the last page and release. Use two fingers when drawing with a finger.' : 'New pages are added automatically.'} These preferences apply to all notebooks.
-            </Text>
-            {voice.panel}
-          </ScrollView>
-        </View>
+    <Sheet visible={open} onClose={close} onDismiss={onDismiss}>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.colors.text }]}>{t.notebookMenu.title}</Text>
+        <Pressable testID="notebook-menu-done" accessibilityRole="button" accessibilityLabel={t.preferences.done} hitSlop={10} onPress={close}>
+          <Text style={[styles.done, { color: theme.colors.accent }]}>{t.preferences.done}</Text>
+        </Pressable>
       </View>
-    </Modal>
+      <ScrollView testID="notebook-menu-scroll" style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <SettingsSection title={t.notebookMenu.thisNote} testID="notebook-section-note">
+          {isPdf ? <SwitchRow testID="notebook-show-annotations" label={t.annotations.show} detail={t.annotations.detail}
+            value={!annotationsHidden} onChange={value => setAnnotationsHidden(scope, !value)} /> : null}
+          {pageSize ? <NotePageSizeRow control={pageSize} /> : null}
+          {lineSpacing ? <NoteLineSpacingRows control={lineSpacing} /> : null}
+          {zoomLock ? <NoteZoomLockRow control={zoomLock} /> : null}
+        </SettingsSection>
+        <SettingsSection title={t.notebookMenu.allNotes} testID="notebook-section-all">
+          <PaperColorRow testIDPrefix="notebook-paper" />
+        </SettingsSection>
+        {voice.clips.length ? <SettingsSection title={t.notebookMenu.recordings} testID="notebook-section-recordings">
+          <Text style={[styles.note, { color: theme.colors.textSecondary }]}>{t.notebookMenu.recordingsDetail}</Text>
+          <RecordingsList voice={voice} />
+        </SettingsSection> : null}
+        <SettingsSection>
+          <LinkRow testID="notebook-open-settings" label={t.notebookMenu.settings} icon="chevron-forward"
+            onPress={() => closeThen(() => setSettingsOpen(true))} />
+        </SettingsSection>
+      </ScrollView>
+    </Sheet>
+    {/* Mounted only while open: a closed Settings sheet costs nothing on header re-renders. */}
+    {settingsOpen ? <PreferencesSheet visible onClose={() => setSettingsOpen(false)} /> : null}
   </>;
 }
+
+const styles = StyleSheet.create({
+  button: { alignItems: 'center', justifyContent: 'center', width: 36, height: 36 },
+  pressed: { opacity: 0.5 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontSize: 22, fontWeight: '600' },
+  done: { fontSize: 17, fontWeight: '600' },
+  scroll: { flexShrink: 1 },
+  content: { paddingBottom: spacing.sm, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  note: { fontSize: 13, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+});

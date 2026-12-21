@@ -40,21 +40,28 @@ export function useZoomLock({ noteId, canvasRef, store, paneWidth, ready }: {
     if (ready && scale !== null) canvasRef.current?.zoomTo(scale, { animated: false });
   }, [canvasRef, ready, scale]);
 
+  /** The ratio a lock would keep right now: the current zoom relative to fit-to-width. */
+  const currentRatio = useCallback(() => {
+    const scaleNow = store.getSnapshot()?.scale;
+    return lockRatio(scaleNow !== undefined && scaleNow > 0 && Number.isFinite(scaleNow) ? scaleNow : fitScale, fitScale);
+  }, [fitScale, store]);
+
   const toggle = useCallback(() => {
     const previous = ratioRef.current;
-    const next = previous === null ? lockRatio(store.getSnapshot()?.scale ?? fitScale, fitScale) : null;
+    const next = previous === null ? currentRatio() : null;
     setRatio(next);
     saveZoomLock(noteId, next).catch(error => {
       console.warn('[useZoomLock] could not save the zoom lock', error);
       setRatio(previous);
       Alert.alert(t.zoomLock.saveFailed, t.common.pleaseTryAgain);
     });
-  }, [fitScale, noteId, store]);
+  }, [currentRatio, noteId]);
 
   return {
     locked: ratio !== null,
     ratio,
     toggle,
+    currentRatio,
     minScale: scale ?? MIN_ZOOM,
     maxScale: scale ?? MAX_ZOOM,
   };

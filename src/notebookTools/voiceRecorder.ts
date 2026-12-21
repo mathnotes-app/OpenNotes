@@ -6,9 +6,9 @@ import { voiceDirectory } from './voiceStorage';
 import { t } from '../i18n';
 import { createPromiseQueue } from '../utils/promiseQueue';
 
-// One microphone, one recording. The toolbar button, the notebook panel and
-// Apple Pencil actions all drive this single recorder, so a recording started
-// in one place shows and stops everywhere. Every public operation runs on one
+// One microphone, one recording. The editor header's microphone drives this
+// single recorder, so a recording started in one split-view pane shows and
+// stops in the other. Every public operation runs on one
 // queue and makes its start/stop decision there, so callers need no guards
 // against rapid repeated taps.
 

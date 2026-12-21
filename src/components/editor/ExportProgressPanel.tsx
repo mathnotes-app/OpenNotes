@@ -27,7 +27,7 @@ export function ExportProgressPanel({ job, cancel }: { job: ExportProgress; canc
     return () => clearInterval(timer);
   }, [job]);
 
-  const { label, done, total, sharing } = job.step;
+  const { stage, done, total, sharing } = job.step;
   const elapsed = Math.max(0, Math.floor((now - job.started) / 1000));
   const idle = Math.floor((now - job.changed) / 1000);
   const measured = total && done !== undefined ? { done, total } : null;
@@ -35,24 +35,24 @@ export function ExportProgressPanel({ job, cancel }: { job: ExportProgress; canc
     <View style={[styles.overlay, { backgroundColor: colors.overlayScrim }]} accessibilityViewIsModal>
       <View style={[styles.card, { backgroundColor: colors.surfaceElevated }]} testID="pdf-export-progress">
         <View style={styles.line}>
-          <Text style={[styles.title, { color: colors.text }]}>{sharing ? 'PDF ready' : 'Exporting PDF'}</Text>
-          <Text style={[styles.number, { color: colors.textSecondary }]}>{clock(elapsed)} elapsed</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{sharing ? t.portable.pdfReady : t.portable.exportingPdf}</Text>
+          <Text style={[styles.number, { color: colors.textSecondary }]}>{t.portable.elapsed(clock(elapsed))}</Text>
         </View>
         <Text accessibilityLiveRegion="polite" style={{ color: colors.text, fontSize: 16 }}>
-          {measured && measured.done === measured.total ? 'Finishing this step' : label}
+          {measured && measured.done === measured.total ? t.portable.finishingStep : t.portable.stages[stage]}
         </Text>
         {measured ? <>
           <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, now: measured.done, max: measured.total }}
             style={[styles.track, { backgroundColor: colors.accentMuted }]}>
             <View style={{ height: 6, backgroundColor: colors.accent, width: `${100 * measured.done / measured.total}%` }} />
           </View>
-          <Text style={[styles.number, { color: colors.text }]}>{measured.done} of {measured.total} pages</Text>
+          <Text style={[styles.number, { color: colors.text }]}>{t.portable.pagesProgress(measured.done, measured.total)}</Text>
         </> : <View style={styles.line}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={{ flex: 1, color: colors.textSecondary }}>{job.pages} {job.pages === 1 ? 'page' : 'pages'} in export</Text>
+          <Text style={{ flex: 1, color: colors.textSecondary }}>{t.portable.pagesInExport(job.pages)}</Text>
         </View>}
         {idle >= 10 && !sharing && <Text style={{ color: colors.textSecondary }}>
-          No new progress reported for {idle}s. Your original notebook is unchanged by export.
+          {t.portable.stalled(idle)}
         </Text>}
         {!sharing && <Pressable testID="cancel-pdf-export" onPress={cancel} accessibilityRole="button"
           style={({ pressed }) => [styles.cancel, { backgroundColor: colors.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}>

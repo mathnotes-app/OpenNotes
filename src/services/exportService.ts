@@ -258,7 +258,7 @@ async function exportBook(
   const assets = indexAssetsByPage(data.pages, layout.height);
   const hasInk = payloads.some(payload => payload !== empty && payload !== '{"documentStrokeOrder":[],"pages":{}}');
   if (hasInk && payloads.reduce((sum, p) => sum + p.length, 0) > 8 * 1024 * 1024) return null;
-  progress?.update({ label: 'Checking pages for handwriting and images' });
+  progress?.update({ stage: 'checking' });
   const drawings = hasInk
     ? await projectDocumentPages(payloads, Math.round(layout.height * density), payloads.map((_, i) => i))
     : payloads.map(() => empty);
@@ -266,15 +266,15 @@ async function exportBook(
   const edited = drawings.flatMap((ink, i) =>
     ink !== empty || assets[i].insertedElements.length || assets[i].textBoxes.length ? [i] : []);
   if (edited.length * 2 >= count) return null;
-  const job = edited.length ? progress?.writing('Preparing marked pages', edited.length)
-    : progress?.writing('Copying the original PDF');
+  const job = edited.length ? progress?.writing('preparingMarked', edited.length)
+    : progress?.writing('copyingOriginal');
   const excerpt = await book(source, count, edited, null, job ?? '');
   if (!excerpt || !edited.length) return excerpt;
   const temporary = [excerpt];
   try {
     const changes = await exportVectorNotebook(data, excerpt, 'pdf', density, edited, drawings, progress, pageSize);
     temporary.push(changes);
-    const writing = progress?.writing('Writing the full PDF', count);
+    const writing = progress?.writing('writingFull', count);
     return await book(source, count, edited, changes, writing ?? '');
   } finally {
     await deleteFiles(temporary);
@@ -294,7 +294,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
     throw new Error('Invalid page selection');
   }
   const { passUris } = temps;
-  progress?.update({ label: 'Preparing notebook pages' });
+  progress?.update({ stage: 'preparingPages' });
   const pixelRatio = PixelRatio.get();
   const nativeScale = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
   if (supportsVectorPdfExport()) {
@@ -305,7 +305,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
       temps.mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book, pageSize, progress);
     }
     if (!temps.mergedUri) {
-      if (pdfBackgroundUri) progress?.update({ label: 'Preparing existing PDF annotations' });
+      if (pdfBackgroundUri) progress?.update({ stage: 'preparingAnnotations' });
       const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
       temps.mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected, undefined, progress, pageSize);
     }
@@ -341,7 +341,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
     temps.mergedUri = await writeRasterPdf(native, async add => {
       let printedPages = 0;
       for (const pass of passes) {
-        progress?.update({ label: 'Rendering pages', done: printedPages, total: pageCount });
+        progress?.update({ stage: 'rendering', done: printedPages, total: pageCount });
         const pages = await preparePass(pass, printedPages);
         for (const [offset, page] of pages.entries()) {
           await add(nativePdfPage(page, { layout, sheet: sheets[pass[offset]] }));
@@ -354,7 +354,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
 
   let printedPages = 0;
   for (const pass of passes) {
-    progress?.update({ label: 'Rendering pages', done: printedPages, total: pageCount });
+    progress?.update({ stage: 'rendering', done: printedPages, total: pageCount });
     const sheet = sheets[pass[0]];
     const printablePages = await preparePass(pass, printedPages);
     const printed = await Print.printToFileAsync({
@@ -367,7 +367,7 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
     printedPages += pass.length;
   }
 
-  progress?.update({ label: 'Combining PDF pages' });
+  progress?.update({ stage: 'combining' });
   const pdfUri = await mergePrintedPasses(passUris);
   if (pdfUri !== passUris[0]) temps.mergedUri = pdfUri;
   await deleteFiles(passUris.filter((uri) => uri !== pdfUri));
@@ -397,7 +397,7 @@ export async function exportNotebookAsPdf(
   foregroundExports++;
   try {
     const uri = await renderPdf(options, temps);
-    progress?.update({ label: 'Opening the share sheet', sharing: true });
+    progress?.update({ stage: 'sharing', sharing: true });
     if (supportsVectorPdfExport() && Platform.OS === 'ios' && PDFUtilsModule?.shareNotebookPdf) {
       await PDFUtilsModule.shareNotebookPdf(uri, filename);
     } else {

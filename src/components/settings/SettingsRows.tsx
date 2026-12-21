@@ -4,11 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 
-/** A titled group of rows, separated by dividers. Sections stack inside the Settings sheet. */
-export function SettingsSection({ title, children, testID }: { title: string; children: React.ReactNode; testID?: string }) {
+/**
+ * A group of rows, separated by dividers, with an optional title. Sections
+ * stack inside the Settings sheet and the note menu. A section whose rows all
+ * render nothing is left out.
+ */
+export function SettingsSection({ title, children, testID }: { title?: string; children: React.ReactNode; testID?: string }) {
   const theme = useTheme();
+  if (!React.Children.toArray(children).length) return null;
   return <View style={styles.section} testID={testID}>
-    <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
+    {title ? <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.colors.textSecondary }]}>{title}</Text> : null}
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
       <RowGroup>{children}</RowGroup>
     </View>

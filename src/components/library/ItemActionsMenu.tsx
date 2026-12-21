@@ -10,6 +10,8 @@ export interface MenuAction {
   label: string;
   destructive?: boolean;
   afterDismiss?: boolean;
+  /** Accessibility identifier for UI tests. */
+  testID?: string;
   onPress: () => void;
 }
 
@@ -45,6 +47,9 @@ export function ItemActionsMenu({ visible, title, actions, onClose, onDismiss }:
         {actions.map((action, idx) => (
           <Pressable
             key={action.key}
+            testID={action.testID}
+            accessibilityRole="button"
+            accessibilityLabel={action.label}
             onPress={() => {
               if (action.afterDismiss) {
                 closeThen(action.onPress);

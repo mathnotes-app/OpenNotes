@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -10,8 +10,8 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
+import { radius, spacing } from '../../theme/spacing';
 import { t } from '../../i18n';
-import { toolbarButtonStyles, toolbarIconSize } from './toolbarButtonStyles';
 import {
   formatRecordingClock,
   reportVoiceFailure,
@@ -22,12 +22,17 @@ import {
 
 const RECORDING_RED = '#D93445';
 
-/** Toolbar button that starts and stops a voice note for the open notebook. */
-export function RecordButton({ scope, compact }: { scope: string; compact: boolean }) {
+/**
+ * Header microphone that starts and stops a voice note for the open note.
+ * While recording it turns red with a stop square and a pulsing dot, the only
+ * recording indicator in the editor; wide headers also show the elapsed time.
+ */
+export function RecordButton({ scope, showElapsed }: { scope: string; showElapsed: boolean }) {
   const theme = useTheme();
   const status = useRecorderStatus(scope);
   const seconds = useRecordingSeconds(scope);
   const active = status !== 'idle';
+  const elapsed = formatRecordingClock(seconds * 1000);
   const pulse = useSharedValue(1);
 
   useEffect(() => {
@@ -43,52 +48,50 @@ export function RecordButton({ scope, compact }: { scope: string; compact: boole
 
   return (
     <Pressable
-      testID="toolbar-record"
+      testID="editor-record"
       onPress={() => {
         void Haptics.selectionAsync();
         toggleVoiceRecording(scope).catch(reportVoiceFailure);
       }}
-      hitSlop={4}
+      hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={active ? t.voiceRecorder.stop : t.voiceRecorder.start}
-      accessibilityValue={active ? { text: t.voiceRecorder.elapsed(formatRecordingClock(seconds * 1000)) } : undefined}
+      accessibilityValue={active ? { text: t.voiceRecorder.elapsed(elapsed) } : undefined}
       accessibilityState={{ selected: active, busy: status === 'starting' || status === 'stopping' }}
       style={({ pressed }) => [
-        toolbarButtonStyles.button,
-        compact && toolbarButtonStyles.compact,
-        { backgroundColor: active ? RECORDING_RED : pressed ? theme.colors.surfaceMuted : 'transparent' },
+        styles.button,
+        active && [styles.recording, { backgroundColor: RECORDING_RED }],
+        pressed && !active && styles.pressed,
       ]}
     >
       {active ? (
-        <View style={styles.recordingContent}>
-          <View style={styles.stopSquare} />
-          <Animated.View style={[styles.liveDot, dotStyle]} />
-        </View>
+        <>
+          <View>
+            <View style={styles.stopSquare} />
+            <Animated.View style={[styles.liveDot, dotStyle]} />
+          </View>
+          {showElapsed ? <Text style={styles.elapsed}>{elapsed}</Text> : null}
+        </>
       ) : (
-        <Ionicons name="mic-outline" size={toolbarIconSize(compact)} color={theme.colors.text} />
+        <Ionicons name="mic-outline" size={22} color={theme.colors.accent} />
       )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  recordingContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stopSquare: {
-    width: 12,
-    height: 12,
-    borderRadius: 2,
-    backgroundColor: '#FFFFFF',
-  },
+  button: { alignItems: 'center', justifyContent: 'center', height: 36, minWidth: 36, borderRadius: radius.sm },
+  recording: { flexDirection: 'row', gap: spacing.xs, paddingHorizontal: spacing.sm, borderRadius: radius.pill, height: 30 },
+  pressed: { opacity: 0.5 },
+  stopSquare: { width: 11, height: 11, borderRadius: 2, backgroundColor: '#FFFFFF' },
   liveDot: {
     position: 'absolute',
-    top: -9,
-    right: -9,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+    top: -6,
+    right: -6,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: '#FFFFFF',
   },
+  elapsed: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

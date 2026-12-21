@@ -5,6 +5,7 @@ import {
   PanResponder,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -24,8 +25,10 @@ import { TOOL_BY_TYPE, WIDTH_RANGE } from '../../utils/toolPalette';
 import type { SupportedTool } from '../../utils/toolPalette';
 import type { DockedEdge } from './FloatingToolbar';
 import { InkColorWheel } from './InkColorWheel';
-import { HIGHLIGHTER_TIPS, type HighlighterTip } from '../../toolbar/penPresets';
+import { HIGHLIGHTER_TIPS, isPresetTool, type HighlighterTip } from '../../toolbar/penPresets';
+import { usePreferences } from '../../hooks/Preferences';
 import { t } from '../../i18n';
+import { POPOVER_PRESET_ROW_HEIGHT, PopoverPresetRow, type PopoverPresetRowProps } from './PopoverPresetRow';
 
 const CARD_WIDTH = 288;
 const CARD_PADDING = 12;
@@ -50,7 +53,13 @@ export interface ToolSettingsPopoverProps {
   anchor: ToolSettingsAnchor | null;
   onChange: (next: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip }) => void;
   onClose: () => void;
+  /** iOS: runs once the popover is fully gone, so another modal can open. */
+  onDismiss?: () => void;
+  /** Saved presets and Save, shown for the pen, highlighter, crayon and calligraphy pen. */
+  presetRow?: PopoverPresetRowProps;
 }
+
+const ERASER_RETURN_HEIGHT = 64;
 
 export function ToolSettingsPopover({
   visible,
@@ -62,8 +71,11 @@ export function ToolSettingsPopover({
   anchor,
   onChange,
   onClose,
+  onDismiss,
+  presetRow,
 }: ToolSettingsPopoverProps) {
   const theme = useTheme();
+  const { returnToPen, setReturnToPen } = usePreferences();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const descriptor = TOOL_BY_TYPE[toolType];
@@ -84,36 +96,41 @@ export function ToolSettingsPopover({
     transform: [{ scale: 0.97 + progress.value * 0.03 }],
   }));
 
-  if (!visible || !anchor) {
-    return null;
-  }
-
-  const palette = toolType === 'highlighter' ? HIGHLIGHTER_COLORS : STROKE_COLORS;
-  const [minWidth, maxWidth] = WIDTH_RANGE[toolType];
-
-  const estimatedHeight = wheel ? 266 : 110 + (descriptor.supportsColor ? 76 : 0) + (toolType === 'eraser' || toolType === 'highlighter' ? 48 : 0) + (descriptor.supportsWidth ? 88 : 0);
-  let left = anchor.screenX + anchor.width / 2 - CARD_WIDTH / 2;
-  let top = anchor.screenY + anchor.height + GAP_FROM_ANCHOR;
-
-  if (anchor.dockedEdge === 'bottom') {
-    top = anchor.screenY - estimatedHeight - GAP_FROM_ANCHOR;
-  } else if (anchor.dockedEdge === 'left') {
-    left = anchor.screenX + anchor.width + GAP_FROM_ANCHOR;
-    top = anchor.screenY + anchor.height / 2 - estimatedHeight / 2;
-  } else if (anchor.dockedEdge === 'right') {
-    left = anchor.screenX - CARD_WIDTH - GAP_FROM_ANCHOR;
-    top = anchor.screenY + anchor.height / 2 - estimatedHeight / 2;
-  }
-
-  // Clamp to screen
-  left = Math.max(spacing.md, Math.min(screenWidth - CARD_WIDTH - spacing.md, left));
-  top = Math.max(
-    insets.top + spacing.sm,
-    Math.min(screenHeight - estimatedHeight - insets.bottom - spacing.md, top),
+  const open = visible && anchor !== null;
+  return (
+    <Modal visible={open} transparent animationType="none" statusBarTranslucent onRequestClose={onClose} onDismiss={onDismiss}>
+      {anchor ? renderCard(anchor) : null}
+    </Modal>
   );
 
-  return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+  function renderCard(anchor: ToolSettingsAnchor) {
+    const presets = isPresetTool(toolType) && !wheel ? presetRow : undefined;
+    const palette = toolType === 'highlighter' ? HIGHLIGHTER_COLORS : STROKE_COLORS;
+    const [minWidth, maxWidth] = WIDTH_RANGE[toolType];
+
+    const estimatedHeight = wheel ? 266 : 110 + (descriptor.supportsColor ? 76 : 0) + (toolType === 'eraser' || toolType === 'highlighter' ? 48 : 0)
+      + (descriptor.supportsWidth ? 88 : 0) + (toolType === 'eraser' ? ERASER_RETURN_HEIGHT : 0) + (presets ? POPOVER_PRESET_ROW_HEIGHT : 0);
+    let left = anchor.screenX + anchor.width / 2 - CARD_WIDTH / 2;
+    let top = anchor.screenY + anchor.height + GAP_FROM_ANCHOR;
+
+    if (anchor.dockedEdge === 'bottom') {
+      top = anchor.screenY - estimatedHeight - GAP_FROM_ANCHOR;
+    } else if (anchor.dockedEdge === 'left') {
+      left = anchor.screenX + anchor.width + GAP_FROM_ANCHOR;
+      top = anchor.screenY + anchor.height / 2 - estimatedHeight / 2;
+    } else if (anchor.dockedEdge === 'right') {
+      left = anchor.screenX - CARD_WIDTH - GAP_FROM_ANCHOR;
+      top = anchor.screenY + anchor.height / 2 - estimatedHeight / 2;
+    }
+
+    // Clamp to screen
+    left = Math.max(spacing.md, Math.min(screenWidth - CARD_WIDTH - spacing.md, left));
+    top = Math.max(
+      insets.top + spacing.sm,
+      Math.min(screenHeight - estimatedHeight - insets.bottom - spacing.md, top),
+    );
+
+    return (
       <View style={StyleSheet.absoluteFill}>
         <Pressable accessibilityRole="button" accessibilityLabel={t.preferences.done} style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View
@@ -237,10 +254,23 @@ export function ToolSettingsPopover({
               theme={theme}
             />
           ) : null}
+
+          {toolType === 'eraser' ? (
+            <View style={[styles.eraserReturn, { borderTopColor: theme.colors.divider }]}>
+              <View style={styles.eraserReturnCopy}>
+                <Text style={[typography.callout, { color: theme.colors.text, fontWeight: '600' }]}>{t.preferences.returnToPen}</Text>
+                <Text style={[typography.caption, { color: theme.colors.textSecondary }]}>{t.preferences.returnToPenDetail}</Text>
+              </View>
+              <Switch testID="eraser-return-to-pen" accessibilityLabel={t.preferences.returnToPen}
+                accessibilityHint={t.preferences.returnToPenDetail} value={returnToPen} onValueChange={setReturnToPen} />
+            </View>
+          ) : null}
+
+          {presets ? <PopoverPresetRow {...presets} /> : null}
         </Animated.View>
       </View>
-    </Modal>
-  );
+    );
+  }
 }
 
 function WidthControl({
@@ -357,6 +387,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.md,
   },
+  eraserReturn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  eraserReturnCopy: { flex: 1, gap: 2 },
   tipItem: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs },
   tipRound: { width: 12, height: 12, borderRadius: 6 },
   tipChisel: { width: 5, height: 14, borderRadius: 1, transform: [{ rotate: '20deg' }] },

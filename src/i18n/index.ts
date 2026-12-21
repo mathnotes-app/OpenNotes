@@ -93,6 +93,27 @@ function resolveLanguage(): Language {
   return 'en';
 }
 
+/**
+ * The device's region (for example "US" or "DE") from its first preferred
+ * locale, or null when it is unknown or the localization module is missing.
+ * The region, not the language, decides conventions such as paper size.
+ */
+function resolveRegionCode(): string | null {
+  try {
+    const { getLocales } = require('expo-localization') as {
+      getLocales: () => DeviceLocale[];
+    };
+    for (const locale of getLocales()) {
+      if (locale.regionCode) return locale.regionCode;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export const regionCode = resolveRegionCode();
+
 const catalog = CATALOGS[resolveLanguage()];
 
 /** The active string catalog. Import `t` and read `t.section.key`. */

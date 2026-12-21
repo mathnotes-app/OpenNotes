@@ -1,5 +1,25 @@
+/**
+ * What the export is doing. Services report a stage; the progress panel shows
+ * it in the user's language (services stay free of UI strings so they can be
+ * tested under plain Node).
+ */
+export type ExportStage =
+  | 'saving'
+  | 'reading'
+  | 'checking'
+  | 'preparingMarked'
+  | 'copyingOriginal'
+  | 'writingFull'
+  | 'addingNotes'
+  | 'renderingPdf'
+  | 'preparingPages'
+  | 'preparingAnnotations'
+  | 'rendering'
+  | 'combining'
+  | 'sharing';
+
 export type ExportStep = {
-  label: string;
+  stage: ExportStage;
   done?: number;
   total?: number;
   nativeID?: string;
@@ -13,7 +33,7 @@ let nextID = 0;
 export class ExportProgress {
   readonly started = Date.now();
   changed = this.started;
-  step: ExportStep = { label: 'Saving notebook' };
+  step: ExportStep = { stage: 'saving' };
   cancelled = false;
 
   readonly pages: number;
@@ -21,13 +41,13 @@ export class ExportProgress {
 
   update(step: ExportStep) {
     if (this.cancelled) throw new Error('Export cancelled');
-    if (step.label !== this.step.label || step.done !== this.step.done) this.changed = Date.now();
+    if (step.stage !== this.step.stage || step.done !== this.step.done) this.changed = Date.now();
     this.step = step;
   }
 
-  writing(label: string, total?: number) {
+  writing(stage: ExportStage, total?: number) {
     const nativeID = String(++nextID);
-    this.update({ label, total, nativeID });
+    this.update({ stage, total, nativeID });
     return nativeID;
   }
 

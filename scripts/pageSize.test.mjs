@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LEGACY_PAGE_SIZE, PAPER_SIZES, canChangePageSize, exportSheet, groupPrintPasses, pageLayout,
+  LEGACY_PAGE_SIZE, PAPER_SIZES, canChangePageSize, defaultPaperSizeForRegion, exportSheet, groupPrintPasses, pageLayout,
   pageLayoutHeight, parseNotePageSize, pdfPageSize, pdfSourceSheet, resolvePageSize, samePageSize,
 } from '../src/utils/pageSize.ts';
 
@@ -68,4 +68,19 @@ test('page size comparison and PDF lock', () => {
   assert.equal(samePageSize(PAPER_SIZES.a4, PAPER_SIZES.letter), false);
   assert.equal(canChangePageSize('pdf'), false);
   assert.equal(canChangePageSize('lined'), true);
+});
+
+test('new notes default to US Letter only where Letter is the standard paper', () => {
+  for (const region of ['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'PR', 'us']) {
+    assert.equal(defaultPaperSizeForRegion(region), 'letter', region);
+  }
+  for (const region of ['DE', 'GB', 'FR', 'JP', 'CN', 'TW', 'KR', 'BR', 'ES', 'IN', 'AU', 'RU', 'NL']) {
+    assert.equal(defaultPaperSizeForRegion(region), 'a4', region);
+  }
+});
+
+test('an unknown region defaults new notes to A4, the international standard', () => {
+  assert.equal(defaultPaperSizeForRegion(null), 'a4');
+  assert.equal(defaultPaperSizeForRegion(undefined), 'a4');
+  assert.equal(defaultPaperSizeForRegion(''), 'a4');
 });

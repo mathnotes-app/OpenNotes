@@ -235,7 +235,7 @@ export default function LibraryScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.colors.background }]}>
-      {trash && <Trash items={trash} dark={theme.isDark} close={() => setTrash(null)} change={async (item, purge) => {
+      {trash && <Trash items={trash} close={() => setTrash(null)} change={async (item, purge) => {
         await changeTrash(item, purge);
         await refresh();
         const next = await listTrash();
@@ -402,7 +402,7 @@ export default function LibraryScreen() {
         actions={
           action?.kind === 'noteMenu'
             ? [
-                { key: 'presets', label: 'Preset covers', afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
+                { key: 'presets', label: t.library.presetCovers, afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
                 { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
                 ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),
