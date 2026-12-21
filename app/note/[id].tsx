@@ -696,6 +696,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     readTextBoxes: () => enginePagesRef.current.map(page => overlayMapRef.current.get(page.id)?.textBoxes ?? page.textBoxes ?? []),
     currentPage: currentPageIndex, ready: !loading && !bodyLoadFailed && nativeContentReady, store,
     layout: searchLayout });
+  // The open find bar sits under the header, so the floating toolbar docks below it.
+  const [findBarHeight, setFindBarHeight] = useState(0);
   const markPencilPane = usePencilActions({
     history: toolHistory,
     // Pencil double-tap and squeeze would edit hidden content.
@@ -1128,6 +1130,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
   );
 
   const headerHeight = insets.top + EDITOR_HEADER_BAR_HEIGHT;
+  const toolbarTopInset = headerHeight + (search.find.open ? findBarHeight : 0);
 
   const pagesForOverlay = useMemo(() => {
     return enginePages.map((page) => {
@@ -1285,7 +1288,9 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} onTouchStart={markPencilPane}>
       {header}
-      {search.findBar}
+      {search.findBar ? (
+        <View onLayout={event => setFindBarHeight(event.nativeEvent.layout.height)}>{search.findBar}</View>
+      ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1368,7 +1373,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         historyEnabled={nativeContentReady}
         activeTool={toolState.toolType as ToolDescriptor['type']}
         toolColors={toolColors}
-        topInset={headerHeight}
+        topInset={toolbarTopInset}
         containerWidth={isSplit ? paneWidth : undefined}
         screenOffsetX={screenOffsetX}
         fingerDrawingEnabled={fingerDrawingEnabled}
