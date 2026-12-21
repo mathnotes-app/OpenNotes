@@ -41,11 +41,16 @@ appId: com.builderpro.opennotes
     visible:
       id: library-search-field
     timeout: 20000
-- runFlow:
-    when:
-      visible:
-        id: library-search-clear
-    commands:
-      - tapOn:
-          id: library-search-clear
+# The library keeps the query when a result is closed; clearing it brings
+# the folders and notes back for the steps that follow.
+- extendedWaitUntil:
+    visible:
+      id: library-search-clear
+    timeout: 20000
+- tapOn:
+    id: library-search-clear
+- extendedWaitUntil:
+    notVisible:
+      id: library-search-clear
+    timeout: 10000
 - hideKeyboard
