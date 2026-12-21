@@ -291,7 +291,15 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/PortabilityUITests \
+            -resultBundlePath "$RUNNER_TEMP/portability.xcresult" \
             -collect-test-diagnostics never
+      - name: Preserve auto-save, export and import test evidence
+        if: ${{ always() && (steps.portability.outcome == 'success' || steps.portability.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: portability-results
+          path: ${{ runner.temp }}/portability.xcresult
+          retention-days: 7
       - name: Verify auto-saved PDFs on disk
         if: ${{ !cancelled() && (steps.portability.outcome == 'success' || steps.portability.outcome == 'failure') }}
         run: |
@@ -301,6 +309,7 @@ jobs:
       # The same test build runs on an iPhone simulator: the phone toolbar
       # must dock at the top with every control on screen.
       - name: Test the iPhone toolbar layout
+        id: phone_toolbar
         if: ${{ !cancelled() }}
         run: |
           phone_destination=$(IOS_SIMULATOR_FAMILY=iphone node scripts/ci/resolve-ios-simulator.mjs)
@@ -311,7 +320,15 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$phone_destination" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/ToolbarUITests/testPhoneToolbarDocksAtTopWithEveryControlVisible \
+            -resultBundlePath "$RUNNER_TEMP/phone-toolbar.xcresult" \
             -collect-test-diagnostics never
+      - name: Preserve iPhone toolbar test evidence
+        if: ${{ always() && (steps.phone_toolbar.outcome == 'success' || steps.phone_toolbar.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-toolbar-results
+          path: ${{ runner.temp }}/phone-toolbar.xcresult
+          retention-days: 7
       - name: Validate native responsiveness and render budgets
         id: canvas_budgets
         if: always()

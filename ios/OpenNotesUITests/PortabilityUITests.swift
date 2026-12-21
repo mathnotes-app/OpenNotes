@@ -31,7 +31,11 @@ final class PortabilityUITests: NotebookUITestCase {
     let scroll = element(app, "settings-scroll")
     XCTAssertTrue(scroll.waitForExistence(timeout: 10))
     let item = element(app, id)
-    for _ in 0..<12 where !(item.exists && item.isHittable) { scroll.swipeUp() }
+    // Scroll toward the row: rows above the visible area (for example after
+    // status rows grew below them) need a swipe down, rows below a swipe up.
+    for _ in 0..<12 where !(item.exists && item.isHittable) {
+      if item.exists && item.frame.midY < scroll.frame.midY { scroll.swipeDown() } else { scroll.swipeUp() }
+    }
     XCTAssertTrue(item.waitForExistence(timeout: 5) && item.isHittable, "Settings must show \(id)")
     return item
   }

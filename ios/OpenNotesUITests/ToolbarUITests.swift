@@ -373,7 +373,15 @@ final class ToolbarUITests: NotebookUITestCase {
       "The toolbar must sit below the find bar")
     attach(app, "Phone toolbar below the find bar")
     tap(app, "note-find-close")
-    XCTAssertTrue(findField.waitForNonExistence(timeout: 10))
+    let closed = findField.waitForNonExistence(timeout: 10)
+    if !closed {
+      attach(app, "Find still open after Close")
+      let tree = XCTAttachment(string: app.debugDescription)
+      tree.name = "Hierarchy with find still open"
+      tree.lifetime = .keepAlways
+      add(tree)
+    }
+    XCTAssertTrue(closed, "Close must dismiss the find bar on iPhone")
     attach(app, "Phone toolbar docked at the top")
 
     // Presets are saved from the pen's popover on phones.
