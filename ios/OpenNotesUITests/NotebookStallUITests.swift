@@ -3,25 +3,27 @@ import XCTest
 final class NotebookStallUITests: NotebookUITestCase {
   private let bundle = "com.builderpro.opennotes"
 
+  /// Opens and closes the page sidebar over 100 dense pages, then types a page
+  /// number in the go-to-page popover, the editor's page-number field since
+  /// the sidebar's jump field was removed. Each tap is its own timing window.
   func testDensePagesAndKeyboardInteractionAudit() {
     let app = prepare()
-    let pagesFrame = element(app, "Pages").frame
-    let pagesPoint = NativeCanvasAudit.point(app, CGPoint(x: pagesFrame.midX, y: pagesFrame.midY))
+    func timedTap(_ target: XCUIElement) {
+      XCTAssertTrue(target.waitForExistence(timeout: 10), "Missing \(target)")
+      let frame = target.frame
+      let point = NativeCanvasAudit.point(app, CGPoint(x: frame.midX, y: frame.midY))
+      NativeCanvasAudit.window(bundle: bundle) { point.tap() }
+    }
     for _ in 0..<3 {
-      NativeCanvasAudit.window(bundle: bundle) { pagesPoint.tap() }
-      let input = app.textFields.firstMatch
-      XCTAssertTrue(input.exists)
-      let inputFrame = input.frame
-      let inputPoint = NativeCanvasAudit.point(app, CGPoint(x: inputFrame.midX, y: inputFrame.midY))
-      NativeCanvasAudit.window(bundle: bundle) { inputPoint.tap() }
-      let one = app.keys["1"].firstMatch
-      XCTAssertTrue(one.exists)
-      let keyFrame = one.frame
-      let keyPoint = NativeCanvasAudit.point(app, CGPoint(x: keyFrame.midX, y: keyFrame.midY))
-      NativeCanvasAudit.window(bundle: bundle) { keyPoint.tap() }
-      let closeFrame = element(app, "Close pages").frame
-      let closePoint = NativeCanvasAudit.point(app, CGPoint(x: closeFrame.midX, y: closeFrame.midY))
-      NativeCanvasAudit.window(bundle: bundle) { closePoint.tap() }
+      timedTap(element(app, "editor-pages"))
+      timedTap(element(app, "Close pages"))
+      XCTAssertTrue(element(app, "Close pages").waitForNonExistence(timeout: 10))
+      timedTap(element(app, "editor-page-indicator"))
+      timedTap(element(app, "go-to-page-input"))
+      timedTap(app.keys["1"].firstMatch)
+      XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), element(app, "go-to-page-input")))
+      timedTap(element(app, "go-to-page-backdrop"))
+      XCTAssertTrue(element(app, "go-to-page-popover").waitForNonExistence(timeout: 10))
       XCTAssertTrue(element(app, "ink-viewport").exists)
     }
     assertDenseInkVisible(app, context: "Repeated Pages and keyboard interactions")

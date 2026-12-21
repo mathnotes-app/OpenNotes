@@ -1,12 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
-  Keyboard,
   Pressable,
   FlatList,
   useWindowDimensions,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,18 +31,13 @@ export interface PageSidebarProps {
   bottomInset: number;
   onClose: () => void;
   onAdd: () => void;
+  /** Deletes the current page (moves it to Trash). */
   onDelete: () => void;
-  onExtract?: () => void;
   onJumpToPage: (pageIndex: number) => void;
   backgroundType: string;
   pdfUri?: string | null;
   pageWidth: number;
   pageHeight: number;
-}
-
-function clampPageNumber(value: number, pageCount: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return Math.max(1, Math.min(pageCount, value));
 }
 
 export function PageSidebar({
@@ -55,7 +48,7 @@ export function PageSidebar({
   bottomInset,
   onClose,
   onJumpToPage,
-  onAdd, onDelete, onExtract,
+  onAdd, onDelete,
   backgroundType,
   pdfUri,
   pageWidth,
@@ -65,12 +58,6 @@ export function PageSidebar({
   const thumbHeight = thumbnailHeight(pageWidth, pageHeight);
   const scrollRef = useRef<FlatList<NotebookPage> | null>(null);
   const { height: windowHeight } = useWindowDimensions();
-  const pageCount = Math.max(1, pages.length);
-  const [draftPage, setDraftPage] = useState(String(currentPage + 1));
-
-  useEffect(() => {
-    setDraftPage(String(currentPage + 1));
-  }, [currentPage]);
 
   useEffect(() => {
     if (!visible || pages.length === 0) return;
@@ -80,16 +67,6 @@ export function PageSidebar({
     });
     return () => cancelAnimationFrame(frame);
   }, [currentPage, pages.length, visible]);
-
-  const jumpToPageNumber = useCallback(
-    (pageNumber: number) => {
-      const nextPage = clampPageNumber(pageNumber, pageCount);
-      setDraftPage(String(nextPage));
-      Keyboard.dismiss();
-      onJumpToPage(nextPage - 1);
-    },
-    [onJumpToPage, pageCount],
-  );
 
   if (!visible) return null;
 
@@ -128,41 +105,13 @@ export function PageSidebar({
           </Pressable>
         </View>
 
-        <View style={styles.jumpRow}>
-          <TextInput
-            accessibilityLabel={t.editor.jumpToPageA11y}
-            value={draftPage}
-            keyboardType="number-pad"
-            returnKeyType="done"
-            selectTextOnFocus
-            maxLength={String(pageCount).length}
-            onChangeText={(value) => setDraftPage(value.replace(/[^0-9]/g, ''))}
-            onEndEditing={event => jumpToPageNumber(Number.parseInt(event.nativeEvent.text, 10))}
-            style={[
-              typography.footnote,
-              styles.jumpInput,
-              {
-                color: theme.colors.text,
-                borderColor: theme.colors.divider,
-                backgroundColor: theme.colors.surface,
-              },
-            ]}
-          />
-          <Text style={[typography.caption, styles.jumpTotal, { color: theme.colors.textSecondary }]}>
-            / {pageCount}
-          </Text>
-        </View>
-
-        <Pressable accessibilityRole="button" accessibilityLabel={t.portable.extractPages} testID="extract-pdf-pages" disabled={!onExtract}
-          onPress={onExtract} style={{ paddingVertical: spacing.sm, alignItems: 'center' }}>
-          <Text style={[typography.footnote, { color: theme.colors.accent, opacity: onExtract ? 1 : 0.5 }]}>
-            {t.portable.extractPages}
-          </Text>
-        </Pressable>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10 }}>
-          <Pressable hitSlop={8} accessibilityLabel="Add page" onPress={onAdd}><Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} /></Pressable>
-          <Pressable hitSlop={8} accessibilityLabel={t.pageTrash.deletePageA11y(currentPage + 1)} disabled={pages.length < 2} onPress={onDelete}>
-            <Ionicons name="trash-outline" size={22} color={pages.length > 1 ? '#DC414C' : theme.colors.textTertiary} />
+          <Pressable testID="page-sidebar-add" hitSlop={8} accessibilityRole="button" accessibilityLabel={t.editor.addPage} onPress={onAdd}>
+            <Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} />
+          </Pressable>
+          <Pressable testID="page-sidebar-delete" hitSlop={8} accessibilityRole="button" accessibilityLabel={t.pageTrash.deletePageA11y(currentPage + 1)}
+            accessibilityState={{ disabled: pages.length < 2 }} disabled={pages.length < 2} onPress={onDelete}>
+            <Ionicons name="trash-outline" size={22} color={pages.length > 1 ? theme.colors.destructive : theme.colors.textTertiary} />
           </Pressable>
         </View>
         <FlatList
@@ -187,7 +136,7 @@ export function PageSidebar({
                 key={page.id}
                 accessibilityRole="button"
                 accessibilityLabel={t.editor.goToPageA11y(index + 1)}
-                onPress={() => jumpToPageNumber(index + 1)}
+                onPress={() => onJumpToPage(index)}
                 style={({ pressed }) => [
                   styles.thumbButton,
                   pressed && { opacity: 0.72 },
@@ -274,28 +223,6 @@ const styles = StyleSheet.create({
     height: 28,
     justifyContent: 'center',
     width: 28,
-  },
-  jumpRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-  },
-  jumpInput: {
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    fontWeight: '600',
-    height: 30,
-    letterSpacing: 0,
-    minWidth: 40,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 0,
-    textAlign: 'center',
-  },
-  jumpTotal: {
-    letterSpacing: 0,
-    marginLeft: spacing.xs,
   },
   thumbList: {
     alignItems: 'center',

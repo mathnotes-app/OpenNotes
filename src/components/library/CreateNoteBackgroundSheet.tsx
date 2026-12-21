@@ -43,8 +43,8 @@ export function CreateNoteBackgroundSheet({
   const pendingPdf = React.useRef<(() => void) | null>(null);
   const [title, setTitle] = useState('');
   const [customCount, setCustomCount] = useState(24);
-  const { defaultPaper, defaultPageSize } = usePreferences();
-  const [pageSize, setPageSize] = useState<PaperSizeKind>(defaultPageSize);
+  const { defaultPaper, newNotePageSize, setNewNotePageSize } = usePreferences();
+  const [pageSize, setPageSize] = useState<PaperSizeKind>(newNotePageSize);
   const defaultKey = defaultPaper === 'ask' ? null : defaultPaper;
   const defaultIndex = PICKER_CHOICES.findIndex(choice => paperChoiceKey(choice.type, choice.lineSpacing) === defaultKey);
   const choices = defaultIndex > 0
@@ -55,9 +55,20 @@ export function CreateNoteBackgroundSheet({
     Math.min(148, Math.floor((width - spacing.lg * 2 - spacing.sm * 2) / 3)),
   );
 
+  // Seed the sheet only when it opens; the remembered size is read through a
+  // ref so saving it on create never resets a sheet that is still open.
+  const rememberedSize = React.useRef(newNotePageSize);
+  rememberedSize.current = newNotePageSize;
   useEffect(() => {
-    if (visible) { setTitle(''); setCustomCount(24); setPageSize(defaultPageSize); }
-  }, [visible, defaultPageSize]);
+    if (visible) { setTitle(''); setCustomCount(24); setPageSize(rememberedSize.current); }
+  }, [visible]);
+
+  // The size used for a new note is remembered for the next one, as GoodNotes
+  // remembers the last template. Imported PDFs keep their own page sizes.
+  const pick = (type: BackgroundType, lineSpacing: LineSpacing) => {
+    if (type !== 'pdf' && pageSize !== newNotePageSize) setNewNotePageSize(pageSize);
+    onPick(type, title, lineSpacing, pageSize);
+  };
 
   return (
     <Sheet visible={visible} onClose={onClose} onDismiss={() => {
@@ -80,7 +91,7 @@ export function CreateNoteBackgroundSheet({
           onSubmitEditing={() => {
             if (!defaultKey) return;
             const paper = parsePaperChoice(defaultKey);
-            onPick(paper.type, title, paper.lineSpacing, pageSize);
+            pick(paper.type, paper.lineSpacing);
           }}
           style={[
             typography.body,
@@ -105,10 +116,10 @@ export function CreateNoteBackgroundSheet({
             testID={`paper-${type}-${lineSpacing}`}
             onPress={() => {
               if (type === 'pdf' && Platform.OS === 'ios') {
-                pendingPdf.current = () => onPick(type, title, lineSpacing, pageSize);
+                pendingPdf.current = () => pick(type, lineSpacing);
                 onClose();
               } else {
-                onPick(type, title, lineSpacing, pageSize);
+                pick(type, lineSpacing);
               }
             }}
             style={({ pressed }) => [
@@ -156,7 +167,7 @@ export function CreateNoteBackgroundSheet({
           </View>
         </View>
         <Pressable accessibilityRole="button" testID="paper-lined-custom-create"
-          onPress={() => onPick('lined', title, customLineSpacing(customCount), pageSize)}
+          onPress={() => pick('lined', customLineSpacing(customCount))}
           style={[styles.customButton, {backgroundColor: theme.colors.accent}]}>
           <Text style={styles.customButtonText}>{t.library.createCustomLined}</Text>
         </Pressable>

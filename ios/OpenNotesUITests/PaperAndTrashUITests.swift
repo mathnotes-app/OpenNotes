@@ -94,23 +94,23 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     addPage(app)
     addPage(app)
     XCTAssertEqual(pageAspect(app), 1160.0 / 820.0, accuracy: 0.015, "An A4 note must draw A4-shaped pages")
-    tap(app, "editor-preferences")
+    tap(app, "editor-notebook-menu")
     XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "note-page-size-a4")),
-      "Settings must show the note's A4 page size")
-    tap(app, "Done")
+      "The note menu must show the note's A4 page size")
+    tap(app, "notebook-menu-done")
 
     // The CI job then checks this export's pages are exactly A4 (check-export-page-size.py).
-    tap(app, "editor-export-pdf")
+    exportPDF(app)
     assertPDFShareSheet(app)
     attach(app, "A4 note export share sheet")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap()
     XCTAssertTrue(element(app, "ShareSheet.RemoteContainerView").waitForNonExistence(timeout: 15))
 
     // Growing never moves content, so Letter applies without a warning.
-    tap(app, "editor-preferences")
+    tap(app, "editor-notebook-menu")
     tap(app, "note-page-size-letter")
     XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "note-page-size-letter")))
-    tap(app, "Done")
+    tap(app, "notebook-menu-done")
     XCTAssertEqual(pageAspect(app), 1061.0 / 820.0, accuracy: 0.015, "Switching to Letter must redraw Letter-shaped pages")
   }
 
@@ -150,25 +150,24 @@ final class PaperAndTrashUITests: NotebookUITestCase {
   func testEraserReturnsToHighlighterWithItsTip() {
     let app = launchApp()
     let viewport = createNote(app, title: uniqueTitle("Eraser return"))
-    tap(app, "editor-preferences")
-    let returnToPen = element(app, "return-to-pen")
-    XCTAssertTrue(returnToPen.waitForExistence(timeout: 10))
-    let wasOn = (returnToPen.value as? String) == "1"
-    if !wasOn { returnToPen.tap() }
-    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), returnToPen))
-    tap(app, "Done")
-    // Restore the preference from the editor before leaving it. The deferred
-    // call covers a failure partway through, while the editor is still open.
-    var restored = wasOn
-    func restorePreference() {
-      guard !restored else { return }
-      restored = true
-      tap(app, "editor-preferences")
-      element(app, "return-to-pen").tap()
-      XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element(app, "return-to-pen")))
-      tap(app, "Done")
+    // Turned off again before leaving the note; if the test stops early the
+    // teardown block below does it instead.
+    var restored = setEraserReturn(app, true)
+    if !restored {
+      // A teardown block runs even after a failed assertion stops the test,
+      // which a Swift `defer` does not, so the preference never leaks into
+      // later suites. The switch lives in the eraser popover, so it needs an
+      // open note; the test leaves one open, or the block opens a new one.
+      addTeardownBlock { [unowned self] in
+        guard !restored else { return }
+        let current = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+        if current.state != .runningForeground { self.launchPrepared(current) }
+        if !self.element(current, "tool-eraser").waitForExistence(timeout: 3) {
+          self.createNote(current, title: self.uniqueTitle("Eraser restore"))
+        }
+        self.setEraserReturn(current, false)
+      }
     }
-    defer { if element(app, "editor-preferences").exists { restorePreference() } }
 
     setFingerDrawing(app, true)
     setHighlighterTip(app, "chisel")
@@ -193,7 +192,10 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     closePopover(app)
     // Leave the shared highlighter round for other suites.
     setHighlighterTip(app, "round")
-    restorePreference()
+    if !restored {
+      setEraserReturn(app, false)
+      restored = true
+    }
     tap(app, "editor-back")
   }
 
@@ -207,11 +209,17 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     XCTAssertTrue(boundary.waitForExistence(timeout: 10))
     let fitWidth = boundary.frame.width
 
-    let lock = element(app, "editor-zoom-lock")
-    XCTAssertTrue(lock.waitForExistence(timeout: 10))
+    XCTAssertFalse(element(app, "editor-zoom-lock-chip").exists, "No lock chip while zoom is free")
+    tap(app, "editor-notebook-menu")
+    let lock = element(app, "notebook-zoom-lock")
+    XCTAssertTrue(lock.waitForExistence(timeout: 10), "Zoom lock lives in the note menu")
+    XCTAssertTrue(lock.label.hasPrefix("Lock zoom at "), "The switch must name the zoom it keeps, found \(lock.label)")
     lock.tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1' AND label CONTAINS 'Locked at'"), lock),
-      "The lock must be on and announce its zoom")
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1'"), lock))
+    tap(app, "notebook-menu-done")
+    let chip = element(app, "editor-zoom-lock-chip")
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == true AND label BEGINSWITH 'Zoom locked at'"), chip),
+      "A locked note must show the lock chip in the header")
     attach(app, "Zoom locked")
 
     viewport.pinch(withScale: 2.2, velocity: 1)
@@ -228,11 +236,16 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     app.terminate()
     let relaunched = launchApp()
     let reopened = openNote(relaunched, title: title)
-    XCTAssertTrue(waitFor(NSPredicate(format: "value == '1' AND label CONTAINS 'Locked at'"), element(relaunched, "editor-zoom-lock")),
+    let reopenedChip = element(relaunched, "editor-zoom-lock-chip")
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == true AND label BEGINSWITH 'Zoom locked at'"), reopenedChip),
       "The note must reopen with its zoom locked")
     setFingerDrawing(relaunched, false)
-    element(relaunched, "editor-zoom-lock").tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element(relaunched, "editor-zoom-lock")))
+    // Tapping the chip unlocks, and the note menu agrees.
+    reopenedChip.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), reopenedChip))
+    tap(relaunched, "editor-notebook-menu")
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element(relaunched, "notebook-zoom-lock")))
+    tap(relaunched, "notebook-menu-done")
     let reopenedBoundary = element(relaunched, "ink-page-boundary-1")
     reopened.pinch(withScale: 2.2, velocity: 1)
     XCTAssertTrue(waitFor(NSPredicate { _, _ in reopenedBoundary.frame.width > fitWidth * 1.3 }, nil),

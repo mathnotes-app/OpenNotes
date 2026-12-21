@@ -19,7 +19,6 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { ToolButton } from './ToolButton';
 import { PresetStrip } from './PresetStrip';
-import { RecordButton } from './RecordButton';
 import { toolbarButtonStyles, toolbarIconSize } from './toolbarButtonStyles';
 import {
   TOOLBAR_PAD_COMPACT,
@@ -32,6 +31,8 @@ import {
   optionalSlots,
   orientationForEdge,
   resolveDockedEdge,
+  showsPresetStrip,
+  toolbarContent,
   type DockInsets,
   type DockedEdge,
   type Size,
@@ -49,10 +50,6 @@ export type { DockedEdge, ToolbarOrientation } from './toolbarDocking';
 const DRAG_ACTIVATE_DISTANCE = 8;
 const SPRING = { damping: 26, stiffness: 260 };
 
-// Tools, the presets menu button, record, finger drawing, undo and redo, with
-// a divider before and after the preset group. Preset buttons are optional
-// and fill whatever room is left.
-const CONTENT: ToolbarContent = { buttons: TOOL_DESCRIPTORS.length + 5, dividers: 2 };
 
 export interface ToolbarButtonAnchor {
   toolType: SupportedTool;
@@ -79,8 +76,6 @@ export interface FloatingToolbarProps {
   /** Split-view pane width, used only to place the first frame before the pane is measured (avoids a visible jump). */
   containerWidth?: number;
   screenOffsetX?: number;
-  /** Notebook that the record button saves voice notes into. */
-  voiceScope: string;
   presets: readonly PenPreset[];
   activePresetId: string | null;
   onSelectPreset: (preset: PenPreset) => void;
@@ -101,6 +96,7 @@ interface Geometry {
   container: Size;
   insets: DockInsets;
   bar: Size | null;
+  content: ToolbarContent;
 }
 
 function sameSize(a: Size, b: Size) {
@@ -120,7 +116,6 @@ export function FloatingToolbar({
   onRedo,
   containerWidth,
   screenOffsetX = 0,
-  voiceScope,
   presets,
   activePresetId,
   onSelectPreset,
@@ -145,10 +140,15 @@ export function FloatingToolbar({
     () => ({ top: topInset, bottom: safeArea.bottom, left: safeArea.left, right: safeArea.right }),
     [safeArea.bottom, safeArea.left, safeArea.right, topInset],
   );
-  const dockedEdge = resolveDockedEdge(preferredEdge, container, dockInsets, CONTENT);
+  // Tools, finger drawing, undo and redo always show. On iPad, once a preset
+  // exists, the presets button joins them between two dividers, and preset
+  // chips fill whatever room is left.
+  const presetStrip = showsPresetStrip(presets.length, container);
+  const content = useMemo(() => toolbarContent(TOOL_DESCRIPTORS.length, presetStrip), [presetStrip]);
+  const dockedEdge = resolveDockedEdge(preferredEdge, container, dockInsets, content);
   const isVertical = orientationForEdge(dockedEdge) === 'vertical';
   const compact = isCompactFor(dockedEdge, container);
-  const presetSlots = Math.min(presets.length, optionalSlots(dockedEdge, container, dockInsets, CONTENT));
+  const presetSlots = presetStrip ? Math.min(presets.length, optionalSlots(dockedEdge, container, dockInsets, content)) : 0;
 
   const preferredRef = useRef(preferredEdge);
   const lastSnapAnimatedRef = useRef(false);
@@ -157,7 +157,7 @@ export function FloatingToolbar({
   // which is updated synchronously; the drag worklets read the shared mirror.
   // A JS read of a shared value right after a JS write can still return the
   // old value, which is exactly how a stale size used to strand the toolbar.
-  const geometryRef = useRef<Geometry>({ container, insets: dockInsets, bar: null });
+  const geometryRef = useRef<Geometry>({ container, insets: dockInsets, bar: null, content });
   const geometry = useSharedValue<Geometry>(geometryRef.current);
   const setGeometry = useCallback((patch: Partial<Geometry>) => {
     geometryRef.current = { ...geometryRef.current, ...patch };
@@ -165,22 +165,22 @@ export function FloatingToolbar({
   }, [geometry]);
 
   const [initial] = useState(() =>
-    dockedPosition(dockedEdge, estimatedBarSize(dockedEdge, container, CONTENT), container, dockInsets));
+    dockedPosition(dockedEdge, estimatedBarSize(dockedEdge, container, content), container, dockInsets));
   const translateX = useSharedValue(initial.x);
   const translateY = useSharedValue(initial.y);
   const dragStartX = useSharedValue(initial.x);
   const dragStartY = useSharedValue(initial.y);
 
   const currentEdge = useCallback(() => {
-    const { container: size, insets } = geometryRef.current;
-    return resolveDockedEdge(preferredRef.current, size, insets, CONTENT);
+    const { container: size, insets, content: current } = geometryRef.current;
+    return resolveDockedEdge(preferredRef.current, size, insets, current);
   }, []);
 
   const barSizeFor = useCallback((edge: DockedEdge): Size => {
-    const { bar, container: size } = geometryRef.current;
+    const { bar, container: size, content: current } = geometryRef.current;
     const horizontal = orientationForEdge(edge) === 'horizontal';
     if (bar && (bar.width >= bar.height) === horizontal) return bar;
-    return estimatedBarSize(edge, size, CONTENT);
+    return estimatedBarSize(edge, size, current);
   }, []);
 
   const snap = useCallback(
@@ -202,13 +202,13 @@ export function FloatingToolbar({
     [barSizeFor, currentEdge, dragStartX, dragStartY, translateX, translateY],
   );
 
-  // Any container or inset change (rotation, split view, Stage Manager)
-  // re-docks immediately to the preferred edge, or its fallback when it no
-  // longer fits.
+  // Any container, inset or content change (rotation, split view, Stage
+  // Manager, the first preset saved) re-docks immediately to the preferred
+  // edge, or its fallback when it no longer fits.
   useEffect(() => {
-    setGeometry({ container, insets: dockInsets });
+    setGeometry({ container, insets: dockInsets, content });
     snap(false);
-  }, [container, dockInsets, setGeometry, snap]);
+  }, [container, content, dockInsets, setGeometry, snap]);
 
   useEffect(() => {
     buttonLayoutsRef.current.clear();
@@ -373,18 +373,18 @@ export function FloatingToolbar({
             })}
 
             {divider}
-            <PresetStrip
-              presets={presets}
-              slots={presetSlots}
-              activeId={activePresetId}
-              compact={compact}
-              onSelect={onSelectPreset}
-              onLongPress={onPresetLongPress}
-              onOpenMenu={onOpenPresetMenu}
-            />
-            {divider}
-
-            <RecordButton scope={voiceScope} compact={compact} />
+            {presetStrip ? <>
+              <PresetStrip
+                presets={presets}
+                slots={presetSlots}
+                activeId={activePresetId}
+                compact={compact}
+                onSelect={onSelectPreset}
+                onLongPress={onPresetLongPress}
+                onOpenMenu={onOpenPresetMenu}
+              />
+              {divider}
+            </> : null}
             <SmallIconButton
               iconName="hand-left-outline"
               active={fingerDrawingEnabled}

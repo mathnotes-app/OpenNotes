@@ -102,6 +102,14 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
     onOpenPresetMenu: () => setDialog({ kind: 'menu' }),
   };
 
+  /** Props for the Presets row in a pen tool's popover; the caller closes the popover around them. */
+  const popoverRow = {
+    presets,
+    activeId,
+    onSave: save,
+    openActions: (preset: PenPreset) => setDialog({ kind: 'actions', preset }),
+  };
+
   const actionsPreset = dialog?.kind === 'actions' ? dialog.preset : null;
   const renamePreset = dialog?.kind === 'rename' ? dialog.preset : null;
   const actionsIndex = actionsPreset ? presets.findIndex((preset) => preset.id === actionsPreset.id) : -1;
@@ -169,5 +177,5 @@ export function useToolbarPresets(current: PresetToolState, applyPreset: (preset
     </>
   );
 
-  return { toolbarProps, dialogs };
+  return { toolbarProps, popoverRow, dialogs };
 }

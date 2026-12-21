@@ -1,10 +1,16 @@
-# Turns off "Hold for shapes" in the editor's settings. Injected pen samples
+# Turns off "Hold for shapes" in Settings, opened from the note menu (•••). Injected pen samples
 # arrive slower than a real pen, and each pause would read as a hold that
 # turns a letter's stroke into a shape.
 appId: com.builderpro.opennotes
 ---
 - tapOn:
-    id: editor-preferences
+    id: editor-notebook-menu
+- extendedWaitUntil:
+    visible:
+      id: notebook-open-settings
+    timeout: 10000
+- tapOn:
+    id: notebook-open-settings
 # Wait for the sheet, then find the switch. The sheet can open scrolled down
 # (it does on the tablet), so look above first and below second.
 - extendedWaitUntil:

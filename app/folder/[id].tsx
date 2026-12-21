@@ -264,7 +264,7 @@ export default function FolderScreen() {
         actions={
           action?.kind === 'noteMenu'
             ? [
-                { key: 'presets', label: 'Preset covers', afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
+                { key: 'presets', label: t.library.presetCovers, afterDismiss: true, onPress: () => setAction({ kind: 'presets', note: action.note }) },
                 { key: 'cover', label: t.preferences.chooseCover, onPress: () => chooseCover(action.note) },
                 ...iCloudDriveActions(action.note),
                 ...(action.note.customCoverUri ? [{ key: 'removeCover', label: t.preferences.removeCover, onPress: () => void removeCover(action.note) }] : []),

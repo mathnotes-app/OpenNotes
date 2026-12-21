@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { radius } from '../../theme/spacing';
-import { BUTTON_MARGIN, BUTTON_SIZE, BUTTON_SIZE_COMPACT, DIVIDER_MARGIN } from './toolbarDocking';
+import { BUTTON_MARGIN, BUTTON_MARGIN_COMPACT, BUTTON_SIZE, BUTTON_SIZE_COMPACT, DIVIDER_MARGIN } from './toolbarDocking';
 
 /** Shared geometry for every floating-toolbar button, derived from the docking metrics. */
 export const toolbarButtonStyles = StyleSheet.create({
@@ -15,6 +15,7 @@ export const toolbarButtonStyles = StyleSheet.create({
   compact: {
     width: BUTTON_SIZE_COMPACT,
     height: BUTTON_SIZE_COMPACT,
+    margin: BUTTON_MARGIN_COMPACT,
   },
   verticalLineDivider: {
     width: StyleSheet.hairlineWidth,

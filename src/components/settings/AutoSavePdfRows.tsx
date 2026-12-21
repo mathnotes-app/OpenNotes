@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { usePdfMirror } from '../../hooks/usePdfMirror';
 import { t } from '../../i18n';
@@ -18,6 +18,11 @@ function report(error: unknown) {
 export function AutoSavePdfRows() {
   const { settings, folder: state } = usePdfMirror();
   const [busy, setBusy] = useState(false);
+  // The switch shows the tapped value at once. Changes apply in order, so a
+  // tap is never dropped, even mid-run or while an earlier change is saving.
+  const [requested, setRequested] = useState<boolean | null>(null);
+  const changes = useRef<Promise<void>>(Promise.resolve());
+  const latestRequest = useRef(0);
   if (!settings) return null;
   const folder = settings.folder;
   const enabled = !!folder?.enabled;
@@ -35,30 +40,32 @@ export function AutoSavePdfRows() {
       setBusy(false);
     }
   };
-  const toggle = async (next: boolean) => {
-    if (next && !folder) return pick();
-    setBusy(true);
-    try {
-      await setFolderMirrorEnabled(next);
-    } catch (error) {
-      report(error);
-    } finally {
-      setBusy(false);
+  const toggle = (next: boolean) => {
+    if (next && !folder) {
+      if (!busy) void pick();
+      return;
     }
+    const request = ++latestRequest.current;
+    setRequested(next);
+    changes.current = changes.current
+      .then(() => setFolderMirrorEnabled(next))
+      .catch(report)
+      .finally(() => { if (latestRequest.current === request) setRequested(null); });
   };
+  const shown = requested ?? enabled;
   const blocked = state.status?.error === 'permission' || state.status?.error === 'missing';
 
   const rows = [
     <SwitchRow key="switch" testID="pdf-autosave-switch" label={t.portable.autoSave}
-      detail={enabled ? t.portable.autoSaveDetail : `${t.portable.autoSaveDetail} ${t.portable.offDetail}`}
-      value={enabled} onChange={value => { if (!busy) void toggle(value); }} />,
+      detail={shown ? t.portable.autoSaveDetail : `${t.portable.autoSaveDetail} ${t.portable.offDetail}`}
+      value={shown} onChange={toggle} />,
   ];
   if (folder) {
     rows.push(<LinkRow key="folder" testID="pdf-autosave-folder" icon="folder-open-outline"
       label={blocked ? t.portable.chooseFolderAgain : t.portable.chooseFolder}
       detail={t.portable.savingTo(folder.name)} onPress={() => { if (!busy) void pick(); }} />);
   }
-  if (enabled) {
+  if (shown) {
     rows.push(<MirrorStatusRow key="status" testID="pdf-autosave" state={state}
       onSaveNow={() => { syncMirrorNow().catch(report); }} />);
   }

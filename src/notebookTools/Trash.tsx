@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '../hooks/useTheme';
+import { radius } from '../theme/spacing';
 import { folderContentsText } from '../utils/folderText';
 import type { TrashEntry } from '../services/folderTree';
 import { t } from '../i18n';
@@ -44,14 +46,12 @@ function confirmRestore(item: TrashEntry, restore: () => void): void {
   ]);
 }
 
-export function Trash({ items, close, change, dark }: {
-  items: TrashEntry[]; close: () => void; dark: boolean;
+export function Trash({ items, close, change }: {
+  items: TrashEntry[]; close: () => void;
   change: (item: TrashEntry, purge: boolean) => Promise<void>;
 }) {
+  const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
-  const ink = dark ? '#FAFAFA' : '#191922';
-  const accent = dark ? '#83BAFF' : '#2158BD';
-  const destructive = dark ? '#FF6B73' : '#DC414C';
   async function run(item: TrashEntry, purge: boolean) {
     setBusy(true);
     try { await change(item, purge); }
@@ -62,26 +62,25 @@ export function Trash({ items, close, change, dark }: {
     finally { setBusy(false); }
   }
   return <Modal transparent animationType="fade" onRequestClose={close}>
-    <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: '#0006' }}>
-      <View accessibilityViewIsModal style={{ backgroundColor: dark ? '#242428' : 'white', borderRadius: 20, padding: 20,
-        alignSelf: 'center', maxWidth: 500, width: '100%', maxHeight: '80%' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
-          <Text accessibilityRole="header" style={{ flex: 1, color: ink, fontWeight: '600', fontSize: 22 }}>{t.pageTrash.title}</Text>
+    <View style={[styles.scrim, { backgroundColor: colors.overlayScrim }]}>
+      <View accessibilityViewIsModal style={[styles.card, { backgroundColor: colors.surfaceElevated }]}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{t.pageTrash.title}</Text>
           <Pressable testID="trash-done" accessibilityRole="button" onPress={close} hitSlop={10}>
-            <Text style={{ color: accent }}>{t.preferences.done}</Text>
+            <Text style={[styles.action, { color: colors.accent }]}>{t.preferences.done}</Text>
           </Pressable>
         </View>
         <ScrollView>
-          {!items.length && <Text style={{ color: ink, paddingVertical: 20 }}>{t.pageTrash.empty}</Text>}
+          {!items.length && <Text style={[styles.empty, { color: colors.textSecondary }]}>{t.pageTrash.empty}</Text>}
           {items.map(item => <View key={(item.page ? 'page' : String(item.folder)) + item.id}
-            style={{ paddingVertical: 14, borderTopWidth: 1, borderColor: '#8884' }}>
-            <Text numberOfLines={2} style={{ color: ink, fontWeight: '500' }}>{titleLine(item)}</Text>
-            {detailLine(item) ? <Text style={{ color: ink, opacity: 0.6, marginTop: 3 }}>{detailLine(item)}</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 26, marginTop: 12 }}>
+            style={[styles.item, { borderColor: colors.divider }]}>
+            <Text numberOfLines={2} style={[styles.itemTitle, { color: colors.text }]}>{titleLine(item)}</Text>
+            {detailLine(item) ? <Text style={[styles.detail, { color: colors.textSecondary }]}>{detailLine(item)}</Text> : null}
+            <View style={styles.actions}>
               <Pressable testID={`trash-restore-${testKey(item)}`} accessibilityRole="button"
                 accessibilityHint={titleLine(item)} disabled={busy}
                 onPress={() => confirmRestore(item, () => void run(item, false))} hitSlop={6}>
-                <Text style={{ color: accent }}>{t.pageTrash.restore}</Text>
+                <Text style={[styles.action, { color: colors.accent }]}>{t.pageTrash.restore}</Text>
               </Pressable>
               <Pressable testID={`trash-delete-${testKey(item)}`} accessibilityRole="button"
                 accessibilityHint={titleLine(item)} disabled={busy} hitSlop={6}
@@ -89,7 +88,7 @@ export function Trash({ items, close, change, dark }: {
                   { text: t.common.cancel, style: 'cancel' },
                   { text: t.common.delete, style: 'destructive', onPress: () => void run(item, true) },
                 ])}>
-                <Text style={{ color: destructive }}>{t.pageTrash.deletePermanently}</Text>
+                <Text style={[styles.action, { color: colors.destructive }]}>{t.pageTrash.deletePermanently}</Text>
               </Pressable>
             </View>
           </View>)}
@@ -98,3 +97,16 @@ export function Trash({ items, close, change, dark }: {
     </View>
   </Modal>;
 }
+
+const styles = StyleSheet.create({
+  scrim: { flex: 1, justifyContent: 'center', padding: 20 },
+  card: { borderRadius: radius.xl, padding: 20, alignSelf: 'center', maxWidth: 500, width: '100%', maxHeight: '80%' },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  title: { flex: 1, fontWeight: '600', fontSize: 22 },
+  empty: { paddingVertical: 20 },
+  item: { paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  itemTitle: { fontWeight: '500' },
+  detail: { marginTop: 3 },
+  actions: { flexDirection: 'row', gap: 26, marginTop: 12 },
+  action: { fontSize: 16 },
+});

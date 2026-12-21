@@ -46,6 +46,39 @@ class NotebookUITestCase: XCTestCase {
       "The PDF share sheet must provide its actions")
   }
 
+  /// Share opens a menu; Export PDF presents the share sheet once the menu has closed.
+  func exportPDF(_ app: XCUIApplication) {
+    tap(app, "editor-export")
+    XCTAssertTrue(element(app, "export-menu-pages").waitForExistence(timeout: 10), "The share menu must offer Export pages")
+    tap(app, "export-menu-pdf")
+  }
+
+  /// Opens the eraser's popover, sets "Return to pen" and returns its previous value.
+  @discardableResult
+  func setEraserReturn(_ app: XCUIApplication, _ on: Bool) -> Bool {
+    let eraser = element(app, "tool-eraser")
+    XCTAssertTrue(eraser.waitForExistence(timeout: 10))
+    if !eraser.isSelected { eraser.tap() }
+    eraser.tap()
+    let toggle = element(app, "eraser-return-to-pen")
+    XCTAssertTrue(toggle.waitForExistence(timeout: 10), "The eraser popover must offer Return to pen")
+    let was = (toggle.value as? String) == "1"
+    if was != on { toggle.tap() }
+    XCTAssertTrue(waitFor(NSPredicate(format: "value == %@", on ? "1" : "0"), toggle))
+    closePopover(app)
+    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), toggle))
+    return was
+  }
+
+  /// Opens the note menu (•••), runs `body`, and closes it with Done.
+  func withNoteMenu(_ app: XCUIApplication, _ body: () -> Void) {
+    tap(app, "editor-notebook-menu")
+    XCTAssertTrue(element(app, "notebook-menu-done").waitForExistence(timeout: 10))
+    body()
+    tap(app, "notebook-menu-done")
+    XCTAssertTrue(element(app, "notebook-menu-done").waitForNonExistence(timeout: 10))
+  }
+
   func launchPrepared(_ app: XCUIApplication) {
     app.launchEnvironment["MOBILE_INK_AUDIT"] = "1"
     app.launchEnvironment["MOBILE_INK_AUDIT_SCENARIO"] = name

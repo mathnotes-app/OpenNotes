@@ -1,4 +1,3 @@
-import { NotebookTools } from '../../notebookTools/NotebookTools';
 import React, { memo, useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,9 +8,10 @@ import { typography } from '../../theme/typography';
 import type { AutosaveStatus } from '../../hooks/useAutosave';
 import { t } from '../../i18n';
 import { NoteTabStrip as TabStrip, type NoteTabActions } from '../../editorTabs/NoteTabStrip';
-import { PreferencesSheet } from '../ui/PreferencesSheet';
-import type { NoteLineSpacingControl, NotePageSizeControl } from '../settings/PagesPaperSection';
+import { NotebookTools, type NotebookToolsProps } from '../../notebookTools/NotebookTools';
+import { ItemActionsMenu } from '../library/ItemActionsMenu';
 import { GoToPagePopover, type PopoverAnchor } from './GoToPagePopover';
+import { RecordButton } from './RecordButton';
 import { zoomPercent } from '../../utils/zoomLock';
 
 export const EDITOR_HEADER_BAR_HEIGHT = 44;
@@ -36,17 +36,18 @@ export interface EditorHeaderProps {
   onBack: () => void;
   onRename: () => void;
   onTogglePageSidebar: () => void;
+  /** Exports the whole note as a PDF. */
   onExport: () => void;
+  /** Asks which pages to export. */
+  onExportPages: () => void;
   /** Animated jump to a page (closes other page UI). */
   onJumpToPage: (pageIndex: number) => void;
   /** Immediate jump while scrubbing; must not change React state. */
   onScrubToPage: (pageIndex: number) => void;
   /** Present for the primary pane: shows note tabs instead of the title. */
   tabs?: NoteTabActions;
-  noteLineSpacing?: NoteLineSpacingControl;
-  notePageSize?: NotePageSizeControl;
-  /** Locked zoom for this note; ratio is the locked scale relative to fit-to-width. */
-  zoomLock?: { locked: boolean; ratio: number | null; onToggle: () => void };
+  /** This note's options for the ••• menu. */
+  noteMenu: Omit<NotebookToolsProps, 'scope' | 'isPdf'>;
   onSplit?: () => void;
   closePane?: boolean;
   /** Opens find in this note. */
@@ -60,11 +61,12 @@ export function EditorHeader(props: EditorHeaderProps) {
   const [barWidth, setBarWidth] = useState(props.paneWidth);
   // Menus opened from the header keep their state here, so opening one
   // re-renders only the header rather than the whole note screen.
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [pageAnchor, setPageAnchor] = useState<PopoverAnchor | null>(null);
   const pagePill = useRef<View>(null);
   const compact = barWidth < TAB_STRIP_MIN_BAR_WIDTH;
   const { noteId, title, status, currentPage, pageCount, closePane = false } = props;
+  const zoomLock = props.noteMenu.zoomLock;
   const latestRename = useRef(props.onRename);
   latestRename.current = props.onRename;
   const rename = useCallback(() => latestRename.current(), []);
@@ -104,56 +106,51 @@ export function EditorHeader(props: EditorHeaderProps) {
             </Text>
           </Pressable>
         </View>
+        {zoomLock && zoomLock.ratio !== null ? <Pressable testID="editor-zoom-lock-chip" accessibilityRole="button"
+          accessibilityLabel={t.zoomLock.chipA11y(zoomPercent(zoomLock.ratio))} accessibilityHint={t.zoomLock.unlockHint}
+          onPress={zoomLock.onToggle} hitSlop={6}
+          style={({ pressed }) => [styles.lockChip, { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
+          <Ionicons name="lock-closed" size={12} color={theme.colors.accent} />
+          <Text style={[styles.lockText, { color: theme.colors.accent }]}>{zoomPercent(zoomLock.ratio)}</Text>
+        </Pressable> : null}
         {status === 'error' ? <Text testID="editor-save-error" numberOfLines={1}
           style={[styles.errorText, { color: theme.colors.destructive }]}>{t.editor.statusError}</Text> : null}
 
+        {/* Order: search, microphone, pages, share, then the note menu. */}
         <View style={styles.rightActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={t.search.findA11y}
             accessibilityState={{ selected: props.findOpen }} testID="editor-search" onPress={props.onFind} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, props.findOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
             <Ionicons name="search" size={21} color={theme.colors.accent} />
           </Pressable>
-          <NotebookTools key={noteId} scope={noteId} isPdf={props.isPdf ?? false} dark={theme.isDark} color={theme.colors.accent} />
+          <RecordButton scope={noteId} showElapsed={!compact} />
           {props.onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={props.onSplit} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
             <Ionicons name="copy-outline" size={21} color={theme.colors.accent} />
           </Pressable>}
-          {props.zoomLock ? <Pressable testID="editor-zoom-lock" accessibilityRole="switch"
-            // A switch reports only on/off as its value, so the locked zoom goes in the label.
-            accessibilityLabel={props.zoomLock.locked && props.zoomLock.ratio !== null
-              ? `${t.zoomLock.label}, ${t.zoomLock.lockedAt(zoomPercent(props.zoomLock.ratio))}` : t.zoomLock.label}
-            accessibilityState={{ checked: props.zoomLock.locked }}
-            accessibilityHint={props.zoomLock.locked ? t.zoomLock.unlockHint : t.zoomLock.lockHint}
-            onPress={props.zoomLock.onToggle} hitSlop={8}
-            style={({ pressed }) => [styles.iconButton, props.zoomLock?.locked && [styles.lockedZoom, { backgroundColor: theme.colors.accentMuted }],
-              pressed && styles.pressed]}>
-            <Ionicons name={props.zoomLock.locked ? 'lock-closed' : 'lock-open-outline'} size={18} color={theme.colors.accent} />
-            {props.zoomLock.locked && props.zoomLock.ratio !== null && !compact
-              ? <Text style={[styles.lockText, { color: theme.colors.accent }]}>{zoomPercent(props.zoomLock.ratio)}</Text> : null}
-          </Pressable> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={t.preferences.title}
-            testID="editor-preferences" onPress={() => setSettingsOpen(true)} hitSlop={8}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-            <Ionicons name="settings-outline" size={21} color={theme.colors.accent} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t.editor.pagesA11y}
+          <Pressable testID="editor-pages" accessibilityRole="button" accessibilityLabel={t.editor.pagesA11y}
             accessibilityState={{ selected: props.isPageSidebarOpen }} onPress={props.onTogglePageSidebar} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, props.isPageSidebarOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
             <Ionicons name="albums-outline" size={21} color={theme.colors.accent} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t.portable.exportPdf} testID="editor-export-pdf" onPress={props.onExport}
-            disabled={props.isExporting} hitSlop={8}
+          <Pressable testID="editor-export" accessibilityRole="button" accessibilityLabel={t.editor.exportA11y}
+            accessibilityState={{ busy: props.isExporting, disabled: props.isExporting }}
+            onPress={() => setExportMenuOpen(true)} disabled={props.isExporting} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, (pressed || props.isExporting) && styles.pressed]}>
             <Ionicons name={props.isExporting ? 'hourglass-outline' : 'share-outline'} size={21} color={theme.colors.accent} />
           </Pressable>
+          <NotebookTools key={noteId} scope={noteId} isPdf={props.isPdf ?? false} {...props.noteMenu} />
         </View>
       </View>
 
       {/* Mounted only while open: closed menus cost nothing on header re-renders. */}
       {pageAnchor ? <GoToPagePopover anchor={pageAnchor} currentPage={currentPage} pageCount={pageCount}
         onJump={props.onJumpToPage} onScrub={props.onScrubToPage} onClose={() => setPageAnchor(null)} /> : null}
-      {settingsOpen ? <PreferencesSheet visible onClose={() => setSettingsOpen(false)} noteLineSpacing={props.noteLineSpacing} notePageSize={props.notePageSize} /> : null}
+      <ItemActionsMenu visible={exportMenuOpen} title={t.editor.exportA11y} onClose={() => setExportMenuOpen(false)} actions={[
+        { key: 'pdf', testID: 'export-menu-pdf', label: t.portable.exportPdf, afterDismiss: true, onPress: props.onExport },
+        { key: 'pages', testID: 'export-menu-pages', label: t.portable.exportPages, afterDismiss: true, onPress: props.onExportPages },
+      ]} />
     </View>
   );
 }
@@ -168,7 +165,7 @@ const styles = StyleSheet.create({
   pagePill: { height: 28, minWidth: 52, paddingHorizontal: spacing.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   pageText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   errorText: { fontSize: 12, fontWeight: '600', maxWidth: 110 },
-  lockedZoom: { flexDirection: 'row', gap: 3, width: undefined, minWidth: 36, paddingHorizontal: spacing.xs },
+  lockChip: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 28, paddingHorizontal: spacing.sm, borderRadius: radius.pill },
   lockText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.5 },
 });

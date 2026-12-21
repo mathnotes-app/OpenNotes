@@ -18,8 +18,8 @@ export async function exportVectorNotebook(
   progress?: ExportProgress,
   pageSize: NotePageSize = LEGACY_PAGE_SIZE,
 ): Promise<string> {
-  const label = bookDrawings ? 'Adding notes to marked pages' : 'Rendering PDF pages';
-  progress?.update({ label, done: 0, total: selected.length });
+  const stage = bookDrawings ? 'addingNotes' : 'renderingPdf';
+  progress?.update({ stage, done: 0, total: selected.length });
   const layout = pageLayout(pageSize);
   const width = Math.round(layout.width * density);
   const height = Math.round(layout.height * density);
@@ -32,7 +32,7 @@ export async function exportVectorNotebook(
   let projected: string[] = [];
   return writeVectorPdf(pdfUri, selected.length, async outputIndex => {
     // The native writer awaits the previous append before requesting the next page.
-    progress?.update({ label, done: outputIndex, total: selected.length });
+    progress?.update({ stage, done: outputIndex, total: selected.length });
     const index = selected[outputIndex];
     const page = data.pages[index];
     const paper = pageBackgroundType(backgroundType, page.pageType, page.pdfPageNumber);

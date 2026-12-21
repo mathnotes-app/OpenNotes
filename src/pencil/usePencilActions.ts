@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
-import { commandForAction, gestureForEvent, resolvePencilAction, type PencilCommand, type PencilToolContext } from './pencilActions';
+import { commandForAction, resolvePencilAction, type PencilCommand, type PencilToolContext } from './pencilActions';
 import type { PencilEvent } from './pencilInteraction';
 import { getPencilSettings, loadPencilSettings } from './pencilPreferences';
 import { markPencilPane, registerPencilPane } from './pencilFocus';
@@ -16,7 +16,6 @@ export interface PencilActionHandlers {
   selectTool: (tool: SupportedTool) => void;
   applyPreset: (preset: PenPreset) => void;
   openColorPicker: (tool: SupportedTool) => void;
-  toggleRecording: () => void;
   undo: () => void;
   /** The pane's tool history, shared with switch-back-after-erasing. */
   history: ToolHistory;
@@ -39,9 +38,7 @@ export function usePencilActions(handlers: PencilActionHandlers) {
       const current = latest.current;
       if (current.inert) return;
       const settings = getPencilSettings();
-      const gesture = gestureForEvent(event, settings);
-      if (!gesture) return;
-      const action = resolvePencilAction(settings[gesture], event.preferredAction);
+      const action = resolvePencilAction(settings[event.kind], event.preferredAction);
       const command = commandForAction(action, {
         current: current.current,
         previousTool: current.history.previousTool(),
@@ -66,9 +63,6 @@ function execute(command: PencilCommand, handlers: PencilActionHandlers) {
       break;
     case 'openColorPicker':
       handlers.openColorPicker(command.tool);
-      break;
-    case 'toggleRecording':
-      handlers.toggleRecording();
       break;
     case 'undo':
       handlers.undo();

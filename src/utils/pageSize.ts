@@ -26,7 +26,18 @@ export const PAPER_SIZES: Readonly<Record<PaperSizeKind, NotePageSize>> = {
 };
 
 export const PAPER_SIZE_KINDS: readonly PaperSizeKind[] = ['letter', 'a4'];
-export const DEFAULT_PAPER_SIZE: PaperSizeKind = 'letter';
+
+/** Regions where US Letter is the standard office paper; everywhere else uses A4. */
+const LETTER_REGIONS: ReadonlySet<string> = new Set(['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'PR']);
+
+/**
+ * Page size for new notes before the user has picked one: the paper sold in
+ * the device's region. An unknown region falls back to A4, the international
+ * standard.
+ */
+export function defaultPaperSizeForRegion(regionCode: string | null | undefined): PaperSizeKind {
+  return regionCode && LETTER_REGIONS.has(regionCode.toUpperCase()) ? 'letter' : 'a4';
+}
 export const LEGACY_PAGE_SIZE = PAPER_SIZES.letter;
 
 /** PDF pages outside this range are clamped to it (points; 14400 is the PDF user-space limit). */

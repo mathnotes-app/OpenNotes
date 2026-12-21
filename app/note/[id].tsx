@@ -51,10 +51,9 @@ import type { HighlighterTip, PenPreset } from '../../src/toolbar/penPresets';
 import { usePencilActions } from '../../src/pencil/usePencilActions';
 import { useToolHistory } from '../../src/pencil/useToolHistory';
 import { eraserReturnTool } from '../../src/pencil/pencilActions';
-import { reportVoiceFailure, stopVoiceRecordingFor, toggleVoiceRecording } from '../../src/notebookTools/voiceRecorder';
+import { reportVoiceFailure, stopVoiceRecordingFor } from '../../src/notebookTools/voiceRecorder';
 import { PageSidebar } from '../../src/components/editor/PageSidebar';
 import { SplitNotePicker } from '../../src/components/editor/SplitNotePicker';
-import { ToolSettingsPopover } from '../../src/components/editor/ToolSettingsPopover';
 import { useNoteTabNavigation } from '../../src/editorTabs/useNoteTabNavigation';
 import type { NoteTabActions } from '../../src/editorTabs/NoteTabStrip';
 import { useKeepScreenAwake } from '../../src/hooks/useKeepScreenAwake';
@@ -299,7 +298,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
   const { toolState, setToolState, selectTool, selectToolIfActive, applyToolSettings, toolColors } = useToolState();
   const toolHistory = useToolHistory(toolState.toolType as SupportedTool);
   const toolbarAnchorRef = useRef<ToolbarAnchorResolver | null>(null);
-  const { returnToPen, holdToShape, smoothing, pageDirection } = usePreferences();
+  const { returnToPen, holdToShape, smoothing, pageDirection, confirmTrash } = usePreferences();
   const { store } = useViewportTransformStore();
 
   const safeStatusChange = useCallback((next: AutosaveStatus) => {
@@ -656,6 +655,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     [setToolState],
   );
 
+  const closeToolPopover = useCallback(() => setToolPopover(null), []);
+
   const handleUndo = useCallback(() => {
     history.undoHistory();
     scheduleAutosave();
@@ -711,7 +712,6 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       const anchor = toolbarAnchorRef.current?.(tool);
       if (anchor) setToolPopover({ descriptor: TOOL_BY_TYPE[tool], anchor });
     },
-    toggleRecording: () => void toggleVoiceRecording(id).catch(reportVoiceFailure),
     undo: handleUndo,
   });
   useEffect(() => () => { void stopVoiceRecordingFor(id).catch(reportVoiceFailure); }, [id]);
@@ -1005,7 +1005,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       await flushNow();
       if (progress.cancelled) return;
       await flushHistoryRef.current();
-      progress.update({ label: 'Reading handwriting and images' });
+      progress.update({ stage: 'reading' });
       const canvasData = await canvasRef.current.getNotebookData();
       if (progress.cancelled) return;
       const overlay = overlayMapRef.current;
@@ -1206,19 +1206,23 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       onRename={() => { if (noteOpen) setAction({ kind: 'rename' }); }}
       onTogglePageSidebar={() => { if (noteOpen) setIsPageSidebarOpen((value) => !value); }}
       onExport={() => void handleExport()}
+      onExportPages={() => { if (noteOpen) setAction({ kind: 'exportPages' }); }}
       onJumpToPage={handleJumpToPage}
       onScrubToPage={pageIndex => canvasRef.current?.scrollToPage(pageIndex, false)}
       onFind={() => { if (noteOpen) search.find.show(); }}
       findOpen={search.find.open}
       tabs={tabs}
-      noteLineSpacing={metadata?.backgroundType === 'lined' ? {
-        value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
-      } : undefined}
-      notePageSize={metadata ? {
-        value: pageSize.kind, busy: notePageSize.busy, locked: !canChangePageSize(metadata.backgroundType),
-        onChange: value => void notePageSize.change(value),
-      } : undefined}
-      zoomLock={noteOpen ? { locked: zoomLock.locked, ratio: zoomLock.ratio, onToggle: zoomLock.toggle } : undefined}
+      noteMenu={{
+        lineSpacing: metadata?.backgroundType === 'lined' ? {
+          value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
+        } : undefined,
+        pageSize: metadata && canChangePageSize(metadata.backgroundType) && pageSize.kind !== 'pdf' ? {
+          value: pageSize.kind, busy: notePageSize.busy, onChange: value => void notePageSize.change(value),
+        } : undefined,
+        zoomLock: noteOpen ? {
+          ratio: zoomLock.ratio, currentRatio: zoomLock.currentRatio, onToggle: zoomLock.toggle,
+        } : undefined,
+      }}
       onSplit={onSplit}
       closePane={Boolean(onClosed)}
     />
@@ -1388,8 +1392,10 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         onToolLongPress={handleToolLongPress}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        voiceScope={id}
         anchorRef={toolbarAnchorRef}
+        toolPopover={toolPopover ? { toolType: toolPopover.descriptor.type, anchor: toolPopover.anchor } : null}
+        onChangeToolSettings={handleChangeToolSettings}
+        onCloseToolPopover={closeToolPopover}
       />
       </View>
 
@@ -1408,37 +1414,21 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         onAdd={() => void addSheet()}
         onDelete={() => {
           const page = enginePages[currentPageIndex];
-          if (page) Alert.alert(t.pageTrash.deleteTitle(currentPageIndex + 1), t.pageTrash.deleteBody, [
+          if (!page) return;
+          // Pages go to Trash like notes, so they follow the same "Confirm before moving to Trash" switch.
+          if (!confirmTrash) {
+            void removePage(page.id);
+            return;
+          }
+          Alert.alert(t.pageTrash.deleteTitle(currentPageIndex + 1), t.pageTrash.deleteBody, [
             { text: t.common.cancel, style: 'cancel' },
             { text: t.common.delete, style: 'destructive', onPress: () => void removePage(page.id) },
           ]);
         }}
-        onExtract={isExporting ? undefined : () => setAction({ kind: 'exportPages' })}
       />
 
       {exportJob && <ExportProgressPanel job={exportJob} cancel={cancelExport} />}
       {changingPages && <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: "#0003", zIndex: 9999 }]}><ActivityIndicator /></View>}
-      <ToolSettingsPopover
-        visible={toolPopover !== null}
-        toolType={(toolPopover?.descriptor.type ?? 'pen') as ToolDescriptor['type']}
-        width={toolState.width}
-        color={toolState.color}
-        eraserMode={toolState.eraserMode}
-        tip={toolState.tip ?? 'round'}
-        anchor={
-          toolPopover
-            ? {
-                screenX: toolPopover.anchor.screenX,
-                screenY: toolPopover.anchor.screenY,
-                width: toolPopover.anchor.width,
-                height: toolPopover.anchor.height,
-                dockedEdge: toolPopover.anchor.dockedEdge,
-              }
-            : null
-        }
-        onChange={handleChangeToolSettings}
-        onClose={() => setToolPopover(null)}
-      />
 
       <ItemActionsMenu
         visible={action?.kind === 'insertImage'}
@@ -1464,12 +1454,12 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
 
       <RenameDialog
         visible={action?.kind === 'exportPages'}
-        title={t.portable.exportPagesTitle(enginePages.length)}
+        title={t.portable.exportPagesTitle}
         initialValue={String(currentPageIndex + 1)}
         placeholder="1, 3-5, 8"
-        confirmLabel={t.portable.exportPdf}
+        confirmLabel={t.portable.exportConfirm}
         validate={value => !!pageSelection(value, enginePages.length)}
-        hint={t.editor.pageRangeHint}
+        hint={t.portable.exportPagesHint(enginePages.length)}
         onDismiss={() => {
           const indexes = pendingExport.current;
           pendingExport.current = null;

@@ -10,21 +10,23 @@ export const PENCIL_ACTIONS = [
   'toggleLasso',
   'cyclePresets',
   'colorPicker',
-  'toggleRecording',
   'undo',
   'none',
 ] as const;
 export type PencilAction = (typeof PENCIL_ACTIONS)[number];
 export type ResolvedPencilAction = Exclude<PencilAction, 'system'>;
 /**
- * Gestures with their own action setting. longSqueeze is Apple Pencil Pro
- * held past LONG_SQUEEZE_MS; stylusButton is the Android stylus side button
- * (S Pen and others reporting MotionEvent.BUTTON_STYLUS_PRIMARY).
+ * Gestures with their own action setting: Apple Pencil double-tap and squeeze,
+ * and the Android stylus side button (S Pen and others reporting
+ * MotionEvent.BUTTON_STYLUS_PRIMARY).
+ *
+ * Earlier 1.4 builds also had an app-made "long squeeze" and a "Start or stop
+ * recording" action. Stored values for either are ignored by
+ * parsePencilSettings and dropped on the next save, so those gestures fall
+ * back to their defaults.
  */
-export const PENCIL_GESTURES = ['tap', 'squeeze', 'longSqueeze', 'stylusButton'] as const;
+export const PENCIL_GESTURES = ['tap', 'squeeze', 'stylusButton'] as const;
 export type PencilGesture = (typeof PENCIL_GESTURES)[number];
-/** How long a squeeze is held before it counts as a long squeeze (matches the native timer). */
-export const LONG_SQUEEZE_MS = 500;
 
 /** UIPencilPreferredAction as reported by the native module. */
 export type SystemPencilAction =
@@ -40,11 +42,11 @@ export type SystemPencilAction =
 export type PencilSettings = Record<PencilGesture, PencilAction>;
 
 /**
- * Long squeeze and the stylus button do nothing until chosen: a long squeeze
- * then keeps acting as a plain squeeze, and the S Pen button keeps opening
- * Samsung's Air Command without the app also reacting.
+ * Apple Pencil follows Settings > Apple Pencil. The stylus side button
+ * switches to the eraser and back, the behavior Android note apps and the
+ * usual Apple Pencil system default lead people to expect.
  */
-export const DEFAULT_PENCIL_SETTINGS: PencilSettings = { tap: 'system', squeeze: 'system', longSqueeze: 'none', stylusButton: 'none' };
+export const DEFAULT_PENCIL_SETTINGS: PencilSettings = { tap: 'system', squeeze: 'system', stylusButton: 'toggleEraser' };
 
 /** Actions offered for a gesture. Android has no system Pencil preference, so no "System setting". */
 export function actionsForGesture(gesture: PencilGesture): readonly PencilAction[] {
@@ -73,6 +75,17 @@ export function parsePencilSettings(raw: string | null): PencilSettings {
 }
 
 /**
+ * Whether a stored value differs from what parsePencilSettings keeps (a removed
+ * gesture such as the old long squeeze, a removed action such as "Start or
+ * stop recording", or unreadable JSON), so the cleaned settings should be
+ * written back. Saves always serialize the parsed shape, so a clean value
+ * round-trips unchanged.
+ */
+export function pencilSettingsNeedRewrite(raw: string | null): boolean {
+  return raw !== null && raw !== JSON.stringify(parsePencilSettings(raw));
+}
+
+/**
  * Maps the user's system-wide Pencil preference (Settings > Apple Pencil) to
  * the matching editor action. A system shortcut is run by iOS itself, so the
  * app must not also act on it.
@@ -98,31 +111,9 @@ export function resolvePencilAction(configured: PencilAction, preferred: SystemP
   return configured === 'system' ? actionForSystemPreference(preferred) : configured;
 }
 
-/** A gesture as the native modules report it. */
+/** A gesture as the native modules report it. Each gesture acts on its own setting. */
 export interface PencilGestureEvent {
   kind: PencilGesture;
-  /** For a squeeze release: whether it was held long enough to have fired longSqueeze. */
-  heldPastLongSqueeze?: boolean;
-}
-
-/**
- * Which setting a native event acts on. With a long-squeeze action chosen,
- * holding fires it once at the threshold and the release does nothing; a
- * quick squeeze still fires on release. With none chosen, every squeeze acts
- * on release as before, however long it was held.
- */
-export function gestureForEvent(event: PencilGestureEvent, settings: PencilSettings): PencilGesture | null {
-  const longSqueezeEnabled = settings.longSqueeze !== 'none';
-  switch (event.kind) {
-    case 'tap':
-      return 'tap';
-    case 'stylusButton':
-      return 'stylusButton';
-    case 'longSqueeze':
-      return longSqueezeEnabled ? 'longSqueeze' : null;
-    case 'squeeze':
-      return longSqueezeEnabled && event.heldPastLongSqueeze ? null : 'squeeze';
-  }
 }
 
 export interface PencilToolContext {
@@ -141,7 +132,6 @@ export type PencilCommand =
   | { kind: 'selectTool'; tool: SupportedTool }
   | { kind: 'applyPreset'; preset: PenPreset }
   | { kind: 'openColorPicker'; tool: SupportedTool }
-  | { kind: 'toggleRecording' }
   | { kind: 'undo' }
   | { kind: 'none' };
 
@@ -175,8 +165,6 @@ export function commandForAction(action: ResolvedPencilAction, ctx: PencilToolCo
     }
     case 'colorPicker':
       return { kind: 'openColorPicker', tool: ctx.supportsColor(active) ? active : ctx.lastDrawingTool };
-    case 'toggleRecording':
-      return { kind: 'toggleRecording' };
     case 'undo':
       return { kind: 'undo' };
     case 'none':
