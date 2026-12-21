@@ -120,10 +120,6 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
-    private fun requireFolder(kind: String) {
-        if (kind != "folder") throw PortableException("E_UNAVAILABLE", "Only the picked folder is a destination")
-    }
-
     private fun fileOf(uri: String): File {
         val parsed = Uri.parse(uri)
         if (parsed.scheme != "file" || parsed.path.isNullOrEmpty()) throw PortableException("E_INVALID", "Expected a file URI")
@@ -198,31 +194,26 @@ class PortableFilesModule(private val reactContext: ReactApplicationContext) :
 
     // Destination file operations
 
-    @ReactMethod fun stat(kind: String, folder: String, path: String, promise: Promise) = run(promise) {
-        requireFolder(kind)
+    @ReactMethod fun stat(path: String, promise: Promise) = run(promise) {
         val tree = tree()
         tree.find(path)?.let { if (it.isDirectory) mapOf("size" to -1.0, "modified" to null, "directory" to true) else tree.identity(it) }
     }
 
-    @ReactMethod fun writeFile(kind: String, folder: String, path: String, source: String, promise: Promise) = run(promise) {
-        requireFolder(kind)
+    @ReactMethod fun writeFile(path: String, source: String, promise: Promise) = run(promise) {
         tree().write(path, fileOf(source))
     }
 
     @ReactMethod
-    fun moveFile(kind: String, folder: String, from: String, to: String, size: Double, modified: Double, promise: Promise) = run(promise) {
-        requireFolder(kind)
+    fun moveFile(from: String, to: String, size: Double, modified: Double, promise: Promise) = run(promise) {
         tree().move(from, to, size.toLong(), if (modified < 0) null else modified.toLong())
     }
 
     @ReactMethod
-    fun removeFile(kind: String, folder: String, path: String, size: Double, modified: Double, promise: Promise) = run(promise) {
-        requireFolder(kind)
+    fun removeFile(path: String, size: Double, modified: Double, promise: Promise) = run(promise) {
         tree().remove(path, size.toLong(), if (modified < 0) null else modified.toLong())
     }
 
-    @ReactMethod fun removeEmptyDirectory(kind: String, folder: String, path: String, promise: Promise) = run(promise) {
-        requireFolder(kind)
+    @ReactMethod fun removeEmptyDirectory(path: String, promise: Promise) = run(promise) {
         tree().removeEmptyDirectory(path)
     }
 

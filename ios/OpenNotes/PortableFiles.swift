@@ -34,8 +34,8 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
     }
   }
 
-  private func withRoot<T>(_ kind: String, _ folder: String, _ body: (URL) throws -> T) throws -> T {
-    let root = try PortableDestinations.root(kind: kind, folder: folder)
+  private func withRoot<T>(_ body: (URL) throws -> T) throws -> T {
+    let root = try PortableDestinations.pickedFolder()
     defer { root.release() }
     return try body(root.url)
   }
@@ -153,42 +153,42 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
 
   // MARK: Destination file operations
 
-  @objc func stat(_ kind: String, folder: String, path: String,
+  @objc func stat(_ path: String,
                   resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) { try self.withRoot(kind, folder) { try PortableFileOps.identity(PortableDestinations.resolve($0, path)) } }
+    run(resolve, reject) { try self.withRoot { try PortableFileOps.identity(PortableDestinations.resolve($0, path)) } }
   }
 
-  @objc func writeFile(_ kind: String, folder: String, path: String, source: String,
+  @objc func writeFile(_ path: String, source: String,
                        resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     run(resolve, reject) {
       guard let url = URL(string: source), url.isFileURL else { throw DestinationError.invalid }
-      return try self.withRoot(kind, folder) { try PortableFileOps.write(root: $0, path: path, source: url) }
+      return try self.withRoot { try PortableFileOps.write(root: $0, path: path, source: url) }
     }
   }
 
-  @objc func moveFile(_ kind: String, folder: String, from: String, to: String, size: NSNumber, modified: NSNumber,
+  @objc func moveFile(_ from: String, to: String, size: NSNumber, modified: NSNumber,
                       resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     run(resolve, reject) {
-      try self.withRoot(kind, folder) {
+      try self.withRoot {
         try PortableFileOps.move(root: $0, from: from, to: to, size: size.intValue,
                                  modified: modified.doubleValue < 0 ? nil : modified.doubleValue)
       }
     }
   }
 
-  @objc func removeFile(_ kind: String, folder: String, path: String, size: NSNumber, modified: NSNumber,
+  @objc func removeFile(_ path: String, size: NSNumber, modified: NSNumber,
                         resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     run(resolve, reject) {
-      try self.withRoot(kind, folder) {
+      try self.withRoot {
         try PortableFileOps.remove(root: $0, path: path, size: size.intValue,
                                    modified: modified.doubleValue < 0 ? nil : modified.doubleValue)
       }
     }
   }
 
-  @objc func removeEmptyDirectory(_ kind: String, folder: String, path: String,
+  @objc func removeEmptyDirectory(_ path: String,
                                   resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    run(resolve, reject) { try self.withRoot(kind, folder) { try PortableFileOps.removeEmptyDirectory(root: $0, path: path) } }
+    run(resolve, reject) { try self.withRoot { try PortableFileOps.removeEmptyDirectory(root: $0, path: path) } }
   }
 
   // MARK: Archives

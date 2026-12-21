@@ -121,20 +121,18 @@ function written(result: NativeWrite) {
 /** The folder the user picked, through the native module. */
 export function nativeDestination(key: string): MirrorDestination {
   const native = requirePortableFiles();
-  const kind = 'folder';
-  const folder = '';
   return {
     key,
     stat: path => call(async () => {
-      const result = await native.stat(kind, folder, path);
+      const result = await native.stat(path);
       // A folder where a PDF should be is someone else's; report it as occupied.
       return result ? { size: result.directory ? -1 : result.size, modified: result.modified } : null;
     }),
-    write: (path, source) => call(async () => written(await native.writeFile(kind, folder, path, source))),
+    write: (path, source) => call(async () => written(await native.writeFile(path, source))),
     move: (from, to, expected) => call(async () =>
-      written(await native.moveFile(kind, folder, from, to, expected.size, expected.modified ?? -1))),
-    remove: (path, expected) => call(() => native.removeFile(kind, folder, path, expected.size, expected.modified ?? -1)),
-    removeEmptyDirectory: path => call(() => native.removeEmptyDirectory(kind, folder, path)),
+      written(await native.moveFile(from, to, expected.size, expected.modified ?? -1))),
+    remove: (path, expected) => call(() => native.removeFile(path, expected.size, expected.modified ?? -1)),
+    removeEmptyDirectory: path => call(() => native.removeEmptyDirectory(path)),
   };
 }
 

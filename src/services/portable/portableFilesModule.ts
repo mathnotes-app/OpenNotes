@@ -1,7 +1,6 @@
 import { NativeModules } from 'react-native';
 
 /** ios/OpenNotes/PortableFiles.swift and android PortableFilesModule.kt. The picked folder is the only destination. */
-export type DestinationKind = 'folder';
 
 export type FolderInfo =
   | { state: 'ready'; id: string; name: string }
@@ -20,12 +19,12 @@ export interface PortableFilesNative {
   /** iOS only: Android picks archives through expo-document-picker. */
   pickImport?(): Promise<PickedImport | null>;
   folderInfo(): Promise<FolderInfo>;
-  stat(kind: DestinationKind, folder: string, path: string): Promise<NativeIdentity | null>;
-  writeFile(kind: DestinationKind, folder: string, path: string, source: string): Promise<NativeWrite>;
+  stat(path: string): Promise<NativeIdentity | null>;
+  writeFile(path: string, source: string): Promise<NativeWrite>;
   /** `modified` of -1 means the provider reported none. */
-  moveFile(kind: DestinationKind, folder: string, from: string, to: string, size: number, modified: number): Promise<NativeWrite>;
-  removeFile(kind: DestinationKind, folder: string, path: string, size: number, modified: number): Promise<boolean>;
-  removeEmptyDirectory(kind: DestinationKind, folder: string, path: string): Promise<boolean>;
+  moveFile(from: string, to: string, size: number, modified: number): Promise<NativeWrite>;
+  removeFile(path: string, size: number, modified: number): Promise<boolean>;
+  removeEmptyDirectory(path: string): Promise<boolean>;
   zipCreate(uri: string): Promise<string>;
   zipAddFile(id: string, name: string, source: string, compress: boolean): Promise<null>;
   zipAddText(id: string, name: string, text: string): Promise<null>;

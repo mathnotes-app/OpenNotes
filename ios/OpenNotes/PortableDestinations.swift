@@ -121,13 +121,6 @@ enum PortableDestinations {
     }
   }
 
-  static func root(kind: String, folder: String) throws -> DestinationRoot {
-    switch kind {
-    case "folder": return try pickedFolder()
-    default: throw DestinationError.invalid
-    }
-  }
-
   /// A path inside `root`, or `invalid` for anything that could escape it.
   static func resolve(_ root: URL, _ path: String) throws -> URL {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
