@@ -8,6 +8,7 @@ import * as paperSpacing from '../src/utils/paperSpacing.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
 import * as folderTree from '../src/services/folderTree.ts';
 import * as timestamps from '../src/utils/timestamps.ts';
+import { pruneTombstones } from '../src/services/catalogStore.ts';
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/notesRepo.ts', import.meta.url), 'utf8'),
@@ -19,8 +20,8 @@ const composite = 'data:image/png;base64,cGhvdG8=';
 const photo = { id: 'photo', type: 'image', sourceUri: 'file:///photo.jpg', x: 20, y: 30, width: 100, height: 80 };
 const body = () => ({ version: '1.0', pages: [{ id: 'page-1', data: '{"pages":{}}', previewUri: ink, insertedElements: [photo] }] });
 
-function harness({ writeOk = true, renderFails = false, render = async () => composite, readKind = 'ok' } = {}) {
-  let catalog = { notes: [{ id: 'note', createdAt: '2026-01-01', updatedAt: '2026-01-02', thumbnailUri: ink, backgroundType: 'plain' }] };
+function harness({ writeOk = true, renderFails = false, render = async () => composite, readKind = 'ok', deleted = [] } = {}) {
+  let catalog = { notes: [{ id: 'note', createdAt: '2026-01-01', updatedAt: '2026-01-02', thumbnailUri: ink, backgroundType: 'plain' }], deletedNoteIds: {} };
   let stored = body();
   let reads = 0;
   const exports = {};
@@ -33,6 +34,7 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
       } };
       if (name === './noteBodyStorage') return {
         writeBody: async (_id, data) => { if (writeOk) stored = structuredClone(data); return writeOk; },
+        deleteBody: async id => { deleted.push(`body:${id}`); },
         readBody: async () => { reads += 1; return { kind: readKind, data: structuredClone(stored) }; },
       };
       if (name === './portable/mirrorSignals') return { signalNoteSaved: () => {} };
@@ -50,10 +52,14 @@ function harness({ writeOk = true, renderFails = false, render = async () => com
       if (name === '../utils/pageSize') return pageSize;
       if (name === './pageTrashStore') return { deleteTrashedPagesForNotes: async () => {} };
       if (name === './zoomLockStore') return { forgetZoomLock: async () => {} };
-      if (name === './catalogStore') return {};
+      if (name === './catalogStore') return { pruneTombstones };
       if (name === './folderTree') return folderTree;
       if (name === '../utils/timestamps') return timestamps;
-      if (name === '../notebookTools/voiceStorage' || name === '../notebookTools/annotationVisibility' || name === './pdfStorage' || name === './imageInsertStorage') return {};
+      if (name === '../notebookTools/voiceStorage' || name === '../notebookTools/annotationVisibility' || name === './pdfStorage' || name === './imageInsertStorage' || name === '../search/indexStore') {
+        return { deleteIndex: async id => { deleted.push(`index:${id}`); },
+          deletePdfForNote: async () => {}, deleteImagesForNote: async () => {}, removeVoiceNotes: async () => {},
+          forgetAnnotationVisibility: async () => {} };
+      }
       throw new Error('Unexpected import: ' + name);
     },
   });
@@ -242,4 +248,12 @@ test('duplicate card requests share a single repair of the same legacy cover', a
   assert.equal(await first, composite);
   assert.equal(await second, composite);
   assert.equal(h.reads(), 1);
+});
+
+test('deleting a note also deletes its search index', async () => {
+  const deleted = [];
+  const h = harness({ deleted });
+  await h.deleteNote('note');
+  assert.deepEqual(deleted.sort(), ['body:note', 'index:note']);
+  assert.equal(h.note(), undefined);
 });

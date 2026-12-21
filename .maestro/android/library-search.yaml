@@ -1,0 +1,51 @@
+# From the library: finds the handwriting and the imported PDF's text, then
+# opens the PDF result on its page with the find bar showing the match, and
+# returns to the library.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: library-search-field
+- inputText: left
+- extendedWaitUntil:
+    visible:
+      id: search-result-.*-page-1
+    timeout: 180000
+- assertVisible: Android smoke
+- takeScreenshot: ${OUT}/library-search-handwriting
+- tapOn:
+    id: library-search-clear
+- tapOn:
+    id: library-search-field
+- inputText: smoke page 2
+- extendedWaitUntil:
+    visible:
+      id: search-result-.*-page-2
+    timeout: 180000
+- takeScreenshot: ${OUT}/library-search-pdf
+- tapOn:
+    id: search-result-.*-page-2
+- extendedWaitUntil:
+    visible:
+      id: note-find-status
+      text: "1 of 1"
+    timeout: 60000
+- assertVisible:
+    id: search-highlight-current
+- takeScreenshot: ${OUT}/find-from-library
+# Back to the library with the search cleared, as later steps expect.
+- tapOn:
+    id: note-find-close
+- tapOn:
+    id: editor-back
+- extendedWaitUntil:
+    visible:
+      id: library-search-field
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: library-search-clear
+    commands:
+      - tapOn:
+          id: library-search-clear
+- hideKeyboard

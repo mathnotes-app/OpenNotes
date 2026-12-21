@@ -226,9 +226,20 @@ dependencies {
         }
     }
 
+    // On-device search: ONNX Runtime runs the bundled PP-OCRv5 handwriting
+    // models (no telemetry on Android); PdfBox-Android reads PDF text layers
+    // with word positions on every supported API level. BouncyCastle is only
+    // needed for certificate-encrypted PDFs and would add megabytes.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude group: 'org.bouncycastle'
+    }
+
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
     }
 }
+
+apply from: file('ocr/ocr-models.gradle')

@@ -18,9 +18,19 @@ import { deleteImagesForNote } from './imageInsertStorage';
 import { deleteTrashedPagesForNotes } from './pageTrashStore';
 import { createPageThumbnail, THUMBNAIL_VERSION } from './thumbnailService';
 import { signalNoteSaved } from './portable/mirrorSignals';
+import { deleteIndex } from '../search/indexStore';
 
 /** Serialize cloud application with editor body saves and reads. */
 export const noteIO = createPromiseQueue();
+
+type BodySavedListener = (id: string, data: SerializedNotebookData) => void;
+const bodySavedListeners = new Set<BodySavedListener>();
+
+/** Called after every successful body save, with the data that reached disk. */
+export function subscribeToBodySaves(listener: BodySavedListener): () => void {
+  bodySavedListeners.add(listener);
+  return () => bodySavedListeners.delete(listener);
+}
 
 export function readSavedNote(id: string): Promise<[NoteMetadata | null, BodyReadResult]> {
   return noteIO.enqueue(() => Promise.all([getNote(id), readBody(id)]));
@@ -174,6 +184,7 @@ async function saveNoteBodyLocked(
     thumbnailVersion: undefined,
   });
   signalNoteSaved(id);
+  bodySavedListeners.forEach(listener => listener(id, data));
   return { ok: true, metadata: meta };
 }
 
@@ -210,7 +221,7 @@ export async function setNotePageSize(id: string, pageSize: NotePageSize): Promi
 /** Removes every file stored for a note, its deleted pages in Trash included. Callers serialize through noteIO. */
 export async function deleteNoteFiles(id: string): Promise<void> {
   await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id),
-    forgetZoomLock(id), deleteTrashedPagesForNotes([id])]);
+    forgetZoomLock(id), deleteTrashedPagesForNotes([id]), deleteIndex(id)]);
 }
 
 export async function deleteNote(id: string): Promise<void> {

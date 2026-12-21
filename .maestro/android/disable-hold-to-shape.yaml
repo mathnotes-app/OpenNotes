@@ -1,0 +1,51 @@
+# Turns off "Hold for shapes" in the editor's settings. Injected pen samples
+# arrive slower than a real pen, and each pause would read as a hold that
+# turns a letter's stroke into a shape.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: editor-preferences
+# Wait for the sheet, then find the switch. The sheet can open scrolled down
+# (it does on the tablet), so look above first and below second.
+- extendedWaitUntil:
+    visible:
+      id: settings-done
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible:
+        id: hold-to-shape
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: hold-to-shape
+          direction: UP
+          speed: 20
+          visibilityPercentage: 50
+          timeout: 15000
+          optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: hold-to-shape
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: hold-to-shape
+          direction: DOWN
+          speed: 20
+          visibilityPercentage: 50
+          timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: hold-to-shape
+        checked: true
+    commands:
+      - tapOn:
+          id: hold-to-shape
+- assertVisible:
+    id: hold-to-shape
+    checked: false
+- tapOn:
+    id: settings-done

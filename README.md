@@ -31,6 +31,7 @@ The iPad and iPhone app is available on the App Store. This repository also incl
 - PDF export for sharing notebooks outside the app.
 - Auto-save PDFs: an always up-to-date PDF of every note in a folder you choose (Files on iOS, any document provider on Android), organized like your library.
 - Export all notes as one `.zip` with every note as a PDF plus a lossless `.opennotes` copy, and import it again on any device. The formats are [documented openly](docs/opennotes-format.md).
+- Search across every note: handwriting, PDF text and text boxes, read on-device. Find in a note, and copy a lasso selection as an image or as text.
 - Optional iCloud Drive notebooks on iOS, accessible in Files.
 - Local-first storage with no account system and no analytics.
 
@@ -73,6 +74,8 @@ npx expo run:ios --device
 
 OpenNotes stores notes, imported PDFs, images, and thumbnails on your device. It does not require an app account or include analytics SDKs or tracking.
 
+Search reads handwriting, PDF text and text boxes entirely on your device: Apple's Vision and PDFKit on iOS, and bundled open-source models (PaddleOCR PP-OCRv5 on ONNX Runtime) plus PdfBox-Android on Android. Nothing is sent over the network. The search index is kept next to your notes, deleted with them, and left out of device and iCloud backups; the app rebuilds it after a restore.
+
 On iOS, iCloud backup is enabled by default when available and can be turned off in the app. It stores recovery data in your iCloud account.
 
 To sync a notebook between devices, use **Add to iCloud Drive** in its menu. Find it under **Files → iCloud Drive → OpenNotes**. Devices signed into the same Apple Account can open the file in Files or enable **iCloud Drive** in OpenNotes to see it in the library. Editing stays local while the notebook is open. Changes sync when you return to the library, and concurrent edits can appear as separate conflict copies. Library folders are local to each device. Deleting a local library copy keeps the iCloud file. Use Files to remove a file from iCloud Drive.
@@ -106,3 +109,9 @@ Please report security issues privately. See [SECURITY.md](SECURITY.md).
 ## License
 
 Apache-2.0. Copyright BuilderPro LLC.
+
+The Android app bundles third-party components for on-device search; see [NOTICE](NOTICE):
+
+- PaddleOCR PP-OCRv5 mobile detection and recognition models (Apache-2.0, PaddlePaddle Authors), fetched at build time from pinned, checksummed revisions by `android/app/ocr/ocr-models.gradle`.
+- ONNX Runtime for Android (MIT, Microsoft Corporation). Its usage telemetry is removed from the app: the manifest drops its startup provider and network-state permission, recognition turns telemetry off, and the release check fails if either returns.
+- PdfBox-Android (Apache-2.0), a port of Apache PDFBox.

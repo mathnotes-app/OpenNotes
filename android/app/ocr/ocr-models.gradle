@@ -1,0 +1,115 @@
+// On-device handwriting recognition models (PaddleOCR PP-OCRv5 mobile,
+// Apache-2.0, official ONNX exports by PaddlePaddle). The models are fetched
+// at build time from pinned revisions and verified by SHA-256, so the
+// repository stays small; the app itself never downloads anything.
+//
+// Recognition models go into language-qualified raw resources. Play's
+// language splits then deliver only the model for the device's languages;
+// the Latin model in raw/ is the fallback for every other language.
+
+import java.security.MessageDigest
+
+def ocrModels = [
+    [repo: 'PP-OCRv5_mobile_det_onnx', revision: 'e6f4fa85f00e168c862bc462aebca69eef9b3d3d',
+     sha256: 'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d', size: 4826518,
+     resource: 'ocr_det', folders: ['raw']],
+    [repo: 'latin_PP-OCRv5_mobile_rec_onnx', revision: '89d3a50e2c27e2e7cceeab0e944c25c807d5db4f',
+     sha256: '7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498', size: 8042023,
+     resource: 'ocr_rec', dictionary: 'latin_dict.txt', folders: ['raw']],
+    [repo: 'PP-OCRv5_mobile_rec_onnx', revision: 'ed152b8b495f84de93cda5709d768548a9127622',
+     sha256: 'da72dc72ca4dc220df0dfde68c1dedc31c58d3e76a25871122e5056227d50092', size: 16534782,
+     resource: 'ocr_rec', dictionary: 'multilingual_dict.txt', folders: ['raw-zh', 'raw-ja']],
+    [repo: 'korean_PP-OCRv5_mobile_rec_onnx', revision: '5c6f574b8e2230adf4287b33e736d71b9fabd28e',
+     sha256: '92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08', size: 13418787,
+     resource: 'ocr_rec', dictionary: 'korean_dict.txt', folders: ['raw-ko']],
+    [repo: 'eslav_PP-OCRv5_mobile_rec_onnx', revision: '9a32171fc5718746875e1a261818884517975013',
+     sha256: 'b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd', size: 7887627,
+     resource: 'ocr_rec', dictionary: 'eslav_dict.txt', folders: ['raw-ru', 'raw-uk']],
+]
+
+def ocrResDir = layout.buildDirectory.dir('generated/ocr-res')
+def ocrCacheDir = new File(gradle.gradleUserHomeDir, 'caches/opennotes-ocr-models')
+
+static String sha256Of(File file) {
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { stream ->
+        byte[] buffer = new byte[1 << 16]
+        int read
+        while ((read = stream.read(buffer)) > 0) digest.update(buffer, 0, read)
+    }
+    return digest.digest().collect { String.format('%02x', it) }.join()
+}
+
+/**
+ * Downloads `url` into `target`, retrying rate limits (429), server errors and
+ * network failures with backoff; honors Retry-After. Shared CI runners hit
+ * Hugging Face's rate limit from time to time.
+ */
+static void downloadWithRetry(String url, File target, org.gradle.api.logging.Logger logger) {
+    final int attempts = 6
+    for (int attempt = 1; ; attempt++) {
+        def connection = (HttpURLConnection) new URL(url).openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 120_000
+        connection.instanceFollowRedirects = true
+        String failure
+        long waitSeconds = Math.min(120L, 10L << (attempt - 1))
+        try {
+            int status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_OK) {
+                connection.inputStream.withCloseable { input -> target.withOutputStream { it << input } }
+                return
+            }
+            if (status != 429 && status < 500) throw new GradleException("OCR model download failed: HTTP ${status} for ${url}")
+            failure = "HTTP ${status}"
+            def retryAfter = connection.getHeaderField('Retry-After')
+            if (retryAfter?.isLong()) waitSeconds = Math.min(300L, Math.max(1L, retryAfter.toLong()))
+        } catch (IOException error) {
+            failure = error.toString()
+        } finally {
+            connection.disconnect()
+        }
+        target.delete()
+        if (attempt == attempts) throw new GradleException("OCR model download failed after ${attempts} attempts (${failure}): ${url}")
+        logger.lifecycle("OCR model download: ${failure}; retrying in ${waitSeconds} s")
+        Thread.sleep(waitSeconds * 1000L)
+    }
+}
+
+def prepareOcrModels = tasks.register('prepareOcrModels') {
+    description = 'Downloads, verifies and places the on-device OCR models.'
+    inputs.property('models', ocrModels.collect { "${it.repo}@${it.revision}:${it.sha256}:${it.folders}" }.join(';'))
+    inputs.files(ocrModels.findAll { it.dictionary }.collect { file("ocr/${it.dictionary}") })
+    outputs.dir(ocrResDir)
+    doLast {
+        def outputRoot = ocrResDir.get().asFile
+        project.delete(outputRoot)
+        ocrCacheDir.mkdirs()
+        ocrModels.each { model ->
+            def cached = new File(ocrCacheDir, "${model.sha256}.onnx")
+            if (!cached.isFile() || sha256Of(cached) != model.sha256) {
+                def url = "https://huggingface.co/PaddlePaddle/${model.repo}/resolve/${model.revision}/inference.onnx"
+                def partial = new File(ocrCacheDir, "${model.sha256}.part")
+                logger.lifecycle("Downloading OCR model ${model.repo}")
+                downloadWithRetry(url, partial, logger)
+                def actual = sha256Of(partial)
+                if (actual != model.sha256 || partial.length() != model.size) {
+                    partial.delete()
+                    throw new GradleException("OCR model ${model.repo} failed verification: sha256 ${actual}")
+                }
+                if (!partial.renameTo(cached)) throw new GradleException("Cannot store OCR model ${cached}")
+            }
+            model.folders.each { folder ->
+                def target = new File(outputRoot, folder)
+                target.mkdirs()
+                java.nio.file.Files.copy(cached.toPath(), new File(target, "${model.resource}.onnx").toPath())
+                if (model.dictionary) {
+                    java.nio.file.Files.copy(file("ocr/${model.dictionary}").toPath(), new File(target, 'ocr_rec_dict.txt').toPath())
+                }
+            }
+        }
+    }
+}
+
+android.sourceSets.main.res.srcDirs += ocrResDir.get().asFile
+tasks.named('preBuild').configure { dependsOn prepareOcrModels }

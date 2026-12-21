@@ -31,6 +31,7 @@ iPad 与 iPhone 版现已上架 App Store。本仓库同时包含可自行从源
 - 支持高清矢量 PDF 导出，方便分享到其他应用。
 - 自动保存 PDF：在你选择的文件夹中（iOS 的“文件”，或 Android 上任意文档提供方）始终保留每条笔记的最新 PDF，文件夹结构与资料库一致。
 - 将所有笔记导出为一个 `.zip`：每条笔记都包含 PDF 和无损 `.opennotes` 副本，可在任意设备上重新导入。相关格式已[公开说明](docs/opennotes-format.md)。
+- 全文搜索所有笔记：手写内容、PDF 文字与文本框均在设备端识别。支持笔记内查找，以及将套索选区复制为图片或文本。
 - 支持 iOS 上可选的 iCloud Drive 笔记本同步，可直接在系统“文件”应用中访问。
 - 本地优先存储，无需账户系统，无任何统计分析 SDK。
 
@@ -73,6 +74,8 @@ npx expo run:ios --device
 
 OpenNotes 将笔记、导入的 PDF、图片与缩略图直接存储在你的设备本地，不要求创建应用账户，也不包含任何统计分析 SDK 或追踪代码。
 
+搜索功能完全在设备端读取手写内容、PDF 文字与文本框：iOS 上使用 Apple 的 Vision 与 PDFKit，Android 上使用随应用内置的开源模型（基于 ONNX Runtime 的 PaddleOCR PP-OCRv5）以及 PdfBox-Android。任何内容都不会通过网络发送。搜索索引与笔记存放在一起，随笔记一同删除，并且不包含在设备备份与 iCloud 备份中；恢复后应用会重新建立索引。
+
 在 iOS 上，当设备可用时默认开启 iCloud 备份（可在应用内关闭），用于在你的个人 iCloud 账户中保存恢复数据。
 
 如需在多台设备间同步指定笔记本，请在笔记本菜单中使用 **添加到 iCloud 云盘**，同步文件位于 **文件 → iCloud 云盘 → OpenNotes**。登录同一 Apple 账户的设备可直接在“文件”中打开该文件，或在 OpenNotes 中开启 **iCloud 云盘** 以在笔记库中查看。打开笔记本编辑期间数据保持本地，返回笔记库时自动同步；如出现并发编辑，会保存为独立的冲突副本。文件夹结构仅保存在各设备本地；删除本地副本不会删除 iCloud 中的文件，如需彻底移除请在“文件”应用中删除。
@@ -106,3 +109,9 @@ OpenNotes 不提供 **我的 iPhone → OpenNotes** 文件夹。iOS 只能在此
 ## 开源协议
 
 Apache-2.0. Copyright BuilderPro LLC.
+
+Android 应用为设备端搜索内置了以下第三方组件，详见 [NOTICE](NOTICE)：
+
+- PaddleOCR PP-OCRv5 移动端检测与识别模型（Apache-2.0，PaddlePaddle Authors），构建时由 `android/app/ocr/ocr-models.gradle` 从固定且经过校验和验证的版本下载。
+- ONNX Runtime for Android（MIT，Microsoft Corporation）。其使用情况遥测已从应用中移除：清单删除了它的启动 provider 与网络状态权限，识别时关闭遥测，若二者重新出现，发布检查将失败。
+- PdfBox-Android（Apache-2.0），Apache PDFBox 的移植版本。

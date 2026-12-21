@@ -65,6 +65,8 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { usePreferences } from '../../src/hooks/Preferences';
 import { useToolState } from '../../src/hooks/useToolState';
 import { useAutosave, type AutosaveStatus } from '../../src/hooks/useAutosave';
+import { useNoteSearch } from '../../src/hooks/useNoteSearch';
+import type { NoteFindRequest } from '../../src/hooks/useNoteFind';
 import { useViewportTransformStore } from '../../src/hooks/useViewportTransform';
 import {
   cancelThumbnailRepairs,
@@ -168,7 +170,9 @@ function defaultFingerDrawingForViewport(width: number, height: number): boolean
 }
 
 export default function NoteScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, find, page } = useLocalSearchParams<{ id: string; find?: string; page?: string }>();
+  const initialFind = useMemo(() => find ? { query: find, pageIndex: page && Number.isInteger(Number(page)) ? Number(page) : null } : null,
+    [find, page]);
   const { width } = useWindowDimensions();
   const [workspaceWidth, setWorkspaceWidth] = useState(width);
   const [secondId, setSecondId] = useState<string | null>(null);
@@ -189,7 +193,7 @@ export default function NoteScreen() {
   if (!id) return null;
   return <View style={{flex: 1, flexDirection: 'row'}} onLayout={event => setWorkspaceWidth(event.nativeEvent.layout.width)}>
     <View style={{flex: 1, overflow: 'hidden'}}>
-      <NotePane key={id} id={id} paneWidth={paneWidth} isSplit={Boolean(secondId)} onSplit={!secondId && workspaceWidth >= 720 ? () => setPicking(true) : undefined}
+      <NotePane key={id} id={id} initialFind={initialFind} paneWidth={paneWidth} isSplit={Boolean(secondId)} onSplit={!secondId && workspaceWidth >= 720 ? () => setPicking(true) : undefined}
         beforeLeave={beforeLeave} flushRef={primaryFlush} tabs={tabs} />
     </View>
     {secondId && <>
@@ -204,8 +208,8 @@ export default function NoteScreen() {
   </View>;
 }
 
-function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, onClosed, beforeLeave, flushRef, tabs }: {
-  id: string; paneWidth: number; isSplit?: boolean; screenOffsetX?: number; onSplit?: () => void;
+function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, onClosed, beforeLeave, flushRef, tabs }: {
+  id: string; initialFind?: NoteFindRequest | null; paneWidth: number; isSplit?: boolean; screenOffsetX?: number; onSplit?: () => void;
   onClosed?: () => void; beforeLeave?: () => Promise<boolean>;
   flushRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
   tabs?: NoteTabActions;
@@ -232,6 +236,9 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   const [metadata, setMetadata] = useState<NoteMetadata | null>(null);
   const pageSize = useMemo(() => resolvePageSize(metadata?.pageSize), [metadata?.pageSize]);
   const PAGE_HEIGHT = pageLayout(pageSize).height;
+  /** The canvas geometry search maps page points through; matches the canvas props. */
+  const searchLayout = useMemo(() => ({ pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING }),
+    [PAGE_HEIGHT]);
   const [lineSpacingBusy, setLineSpacingBusy] = useState(false);
   const lineSpacingBusyRef = useRef(false);
   const [pdfRenderUri, setPdfRenderUri] = useState<string>();
@@ -685,6 +692,10 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   }, [selectTool]);
   // Called before the early returns below so the hook order never changes.
   const annotationsHidden = useAnnotationsHidden(id, !!metadata?.pdfUri);
+  const search = useNoteSearch({ noteId: id, canvasRef, pages: enginePages, annotationsHidden, initialFind,
+    readTextBoxes: () => enginePagesRef.current.map(page => overlayMapRef.current.get(page.id)?.textBoxes ?? page.textBoxes ?? []),
+    currentPage: currentPageIndex, ready: !loading && !bodyLoadFailed && nativeContentReady, store,
+    layout: searchLayout });
   const markPencilPane = usePencilActions({
     history: toolHistory,
     // Pencil double-tap and squeeze would edit hidden content.
@@ -1191,6 +1202,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       onExport={() => void handleExport()}
       onJumpToPage={handleJumpToPage}
       onScrubToPage={pageIndex => canvasRef.current?.scrollToPage(pageIndex, false)}
+      onFind={() => { if (noteOpen) search.find.show(); }}
+      findOpen={search.find.open}
       tabs={tabs}
       noteLineSpacing={metadata?.backgroundType === 'lined' ? {
         value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
@@ -1272,6 +1285,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   return (
     <View style={[styles.flex, { backgroundColor: theme.colors.background }]} onTouchStart={markPencilPane}>
       {header}
+      {search.findBar}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1336,7 +1350,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
             />
           }
           onTransformChange={handleTransform}
+          persistentOverlay={search.highlights}
+          nativeSelectionToolbarHidden
+          onSelectionChange={search.onSelectionChange}
         />
+        {search.selectionBar}
         {annotationsHidden && <AnnotationsHiddenBanner noteId={id} />}
       </KeyboardAvoidingView>
 

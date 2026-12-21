@@ -48,6 +48,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
+      # The OCR models are fetched once from pinned, checksummed revisions;
+      # the build verifies them again when restored from this cache.
+      - name: Cache on-device OCR models
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/opennotes-ocr-models
+          key: ocr-models-${{ hashFiles('android/app/ocr/ocr-models.gradle') }}
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null

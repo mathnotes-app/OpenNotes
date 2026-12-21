@@ -1,0 +1,44 @@
+# Copies the lassoed handwriting as text, pastes it into the note's find
+# field, and checks the find bar finds it on the page. Returns to the pen.
+appId: com.builderpro.opennotes
+---
+- extendedWaitUntil:
+    visible:
+      id: selection-action-bar
+    timeout: 20000
+- takeScreenshot: ${OUT}/selection-actions
+- tapOn:
+    id: selection-copy-text
+- takeScreenshot: ${OUT}/selection-copy-text-tapped
+# Android 13 and later (the smoke emulators run API 35) cover the app with the
+# system clipboard preview after a copy, and Maestro cannot see the app's own
+# "Copied as text" message until that preview closes, after the message has
+# gone. The preview shows what was copied, so it is the success signal; the
+# paste below then proves find matches the recognized handwriting.
+- extendedWaitUntil:
+    visible: "(?i)left"
+    timeout: 60000
+- takeScreenshot: ${OUT}/selection-copied-text
+- extendedWaitUntil:
+    visible:
+      id: editor-find
+    timeout: 60000
+- tapOn:
+    id: editor-find
+- longPressOn:
+    id: note-find-field
+- tapOn: Paste
+- assertVisible:
+    id: note-find-field
+    text: "(?i).*left.*"
+# The open note is indexed a few seconds after its last save.
+- extendedWaitUntil:
+    visible:
+      id: note-find-status
+      text: "1 of 1"
+    timeout: 120000
+- takeScreenshot: ${OUT}/find-pasted-handwriting
+- tapOn:
+    id: note-find-close
+- tapOn:
+    id: tool-pen

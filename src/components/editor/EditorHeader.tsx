@@ -49,6 +49,9 @@ export interface EditorHeaderProps {
   zoomLock?: { locked: boolean; ratio: number | null; onToggle: () => void };
   onSplit?: () => void;
   closePane?: boolean;
+  /** Opens find in this note. */
+  onFind: () => void;
+  findOpen: boolean;
 }
 
 export function EditorHeader(props: EditorHeaderProps) {
@@ -105,6 +108,11 @@ export function EditorHeader(props: EditorHeaderProps) {
           style={[styles.errorText, { color: theme.colors.destructive }]}>{t.editor.statusError}</Text> : null}
 
         <View style={styles.rightActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t.search.findA11y}
+            accessibilityState={{ selected: props.findOpen }} testID="editor-find" onPress={props.onFind} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, props.findOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
+            <Ionicons name="search" size={21} color={theme.colors.accent} />
+          </Pressable>
           <NotebookTools key={noteId} scope={noteId} isPdf={props.isPdf ?? false} dark={theme.isDark} color={theme.colors.accent} />
           {props.onSplit && <Pressable accessibilityRole="button" accessibilityLabel={t.editor.openSplit}
             testID="editor-open-split" onPress={props.onSplit} hitSlop={8}

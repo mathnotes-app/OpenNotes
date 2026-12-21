@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier. Everything else keeps the default auto backup;
+     the search index is rebuilt on the device after a restore. -->
+<full-backup-content>
+  <exclude domain="file" path="search-index/"/>
+</full-backup-content>

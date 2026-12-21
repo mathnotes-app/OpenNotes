@@ -24,6 +24,13 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** A local file for a file:// URI (percent-decoded) or a plain absolute path. */
+internal fun localFileFor(uri: String): File? = when {
+    uri.startsWith("file://") -> File(Uri.parse(uri).path ?: uri.removePrefix("file://"))
+    uri.startsWith("/") -> File(uri)
+    else -> null
+}
+
 @ReactModule(name = PDFUtilsModule.NAME)
 class PDFUtilsModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
@@ -280,13 +287,6 @@ class PDFUtilsModule(private val reactContext: ReactApplicationContext) :
         } finally {
             pfd.close()
         }
-    }
-
-    /** A local file for a file:// URI (percent-decoded) or a plain absolute path. */
-    private fun localFileFor(uri: String): File? = when {
-        uri.startsWith("file://") -> File(Uri.parse(uri).path ?: uri.removePrefix("file://"))
-        uri.startsWith("/") -> File(uri)
-        else -> null
     }
 
     private fun copySourceToTempFile(sourceUrl: String): File {
