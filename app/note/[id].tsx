@@ -1309,6 +1309,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         <InfiniteInkCanvas
           onPullPage={pull ? addSheet : undefined}
           fitPageToWidth
+          windowPageBreaks
           pageDirection={pageDirection}
           doubleTapZoomEnabled={!zoomLock.locked}
           smoothingLevel={smoothing}
