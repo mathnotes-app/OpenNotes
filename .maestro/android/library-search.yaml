@@ -41,16 +41,23 @@ appId: com.builderpro.opennotes
     visible:
       id: library-search-field
     timeout: 20000
-# The library keeps the query when a result is closed; clearing it brings
-# the folders and notes back for the steps that follow.
+# Leaving a note returns either to the same library, which keeps the query,
+# or to a fresh one, depending on how the note was closed. Once the library
+# has settled, any query left is cleared so the folders and notes are shown
+# for the steps that follow.
 - extendedWaitUntil:
     visible:
-      id: library-search-clear
+      id: library-create
     timeout: 20000
-- tapOn:
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      visible:
+        id: library-search-clear
+    commands:
+      - tapOn:
+          id: library-search-clear
+- assertNotVisible:
     id: library-search-clear
-- extendedWaitUntil:
-    notVisible:
-      id: library-search-clear
-    timeout: 10000
 - hideKeyboard
