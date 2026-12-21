@@ -109,7 +109,7 @@ export function EditorHeader(props: EditorHeaderProps) {
 
         <View style={styles.rightActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={t.search.findA11y}
-            accessibilityState={{ selected: props.findOpen }} testID="editor-find" onPress={props.onFind} hitSlop={8}
+            accessibilityState={{ selected: props.findOpen }} testID="editor-search" onPress={props.onFind} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, props.findOpen && { backgroundColor: theme.colors.accentMuted }, pressed && styles.pressed]}>
             <Ionicons name="search" size={21} color={theme.colors.accent} />
           </Pressable>

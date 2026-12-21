@@ -125,7 +125,7 @@ final class SearchUITests: NotebookUITestCase {
     // The result opened find with its phrase; closing clears it for a new query.
     tap(app, "note-find-close")
 
-    tap(app, "editor-find")
+    tap(app, "editor-search")
     let field = element(app, "note-find-field")
     XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
     typeReliably(field, findWord)
@@ -167,7 +167,7 @@ final class SearchUITests: NotebookUITestCase {
     XCTAssertTrue(copied.waitForExistence(timeout: 30), "Copy as Text reports success", file: file, line: line)
 
     // Paste into the find field: the clipboard holds the recognized words.
-    tap(app, "editor-find")
+    tap(app, "editor-search")
     XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
     field.press(forDuration: 1.2)
     let paste = app.menuItems["Paste"]

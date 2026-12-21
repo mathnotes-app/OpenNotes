@@ -27,7 +27,7 @@ appId: com.builderpro.opennotes
       id: selection-action-bar
     timeout: 10000
 - tapOn:
-    id: editor-find
+    id: editor-search
 # Recognition finishes in a few seconds; until then the clipboard is empty
 # and the field offers no Paste, so the paste is retried.
 - retry:
