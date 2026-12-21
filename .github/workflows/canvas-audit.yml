@@ -171,6 +171,8 @@ jobs:
         id: paper_tools
         if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
         run: |
+          # Exports written after this marker belong to this suite.
+          touch "$RUNNER_TEMP/paper-tools-started"
           xcodebuild test-without-building \
             -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
@@ -188,14 +190,14 @@ jobs:
           name: paper-tools-results
           path: ${{ runner.temp }}/paper-tools.xcresult
           retention-days: 7
-      # The A4 test is the only export in the step above, so the newest
-      # exported PDF is its three-page A4 note.
+      # The A4 test is the only export in the step above, so the single PDF
+      # written after its start marker is that three-page A4 note.
       - name: Verify the A4 export page size
         if: ${{ !cancelled() && (steps.paper_tools.outcome == 'success' || steps.paper_tools.outcome == 'failure') }}
         run: |
           simulator_id="${IOS_SIMULATOR_DESTINATION##*id=}"
           data=$(xcrun simctl get_app_container "$simulator_id" com.builderpro.opennotes data)
-          python3 scripts/ci/check-export-page-size.py "$data" 595.28 841.89 3
+          python3 scripts/ci/check-export-page-size.py "$data" "$RUNNER_TEMP/paper-tools-started" 595.28 841.89 3
       # Seeding marks the install as eligible for the GitHub star card and
       # dismisses other library prompts, so it runs after the functional suites
       # whose library state it would change. The test leaves the card snoozed.
