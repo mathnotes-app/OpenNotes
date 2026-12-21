@@ -1,6 +1,6 @@
 import XCTest
 
-/// Note tabs, go-to-page and the sectioned Settings sheet on iPad.
+/// Note tabs, go-to-page, the sectioned Settings sheet and split-view page fit on iPad.
 final class EditorNavigationUITests: NotebookUITestCase {
   private func launchLibrary() -> XCUIApplication {
     NativeCanvasAudit.useRunLoopQuiescence()
@@ -198,5 +198,50 @@ final class EditorNavigationUITests: NotebookUITestCase {
     XCTAssertEqual(element(app, "confirm-trash").value as? String, "1")
     tap(app, "Done")
     tap(app, "Library")
+  }
+
+  /// A page at fit must keep filling the pane when only the pane's width
+  /// changes. Split view opened in portrait and rotated to landscape keeps the
+  /// first pane narrower than the page (fit scale 1) without a rotation-sized
+  /// width change; closing the second note then widens that pane by width alone.
+  func testPageRefitsToThePaneWidthWhenSplitViewCloses() {
+    XCUIDevice.shared.orientation = .portrait
+    // Unlike defer, a teardown block also runs after a failed assertion.
+    addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+    let app = launchLibrary()
+    tap(app, "note-audit-split-primary")
+    tap(app, "editor-open-split")
+    tap(app, "split-note-audit-split-secondary")
+    let canvases = app.descendants(matching: .any).matching(identifier: "ink-viewport")
+    XCTAssertTrue(waitUntil(timeout: 30) { canvases.count == 2 }, "Split view must show two notes")
+
+    XCUIDevice.shared.orientation = .landscapeLeft
+    XCTAssertTrue(waitUntil(timeout: 10) { app.frame.width > app.frame.height }, "The iPad must rotate to landscape")
+    let pages = app.descendants(matching: .any).matching(identifier: "continuous-document-input")
+    /// Width of the left pane and of the page whose left edge lies inside it.
+    func leftPaneWidths() -> (pane: CGFloat, page: CGFloat)? {
+      guard let pane = canvases.allElementsBoundByIndex.map(\.frame).min(by: { $0.minX < $1.minX }),
+            let page = pages.allElementsBoundByIndex.map(\.frame)
+              .first(where: { $0.minX >= pane.minX - 2 && $0.minX < pane.maxX }) else { return nil }
+      return (pane.width, page.width)
+    }
+    XCTAssertTrue(waitUntil(timeout: 10) {
+      guard let widths = leftPaneWidths() else { return false }
+      return widths.pane < widths.page * 0.95
+    }, "Precondition: the split pane must be narrower than the page")
+    attach(app, "Split view in landscape before closing the second note")
+
+    tap(app, "Close second note")
+    XCTAssertTrue(waitUntil(timeout: 15) { canvases.count == 1 }, "Closing must leave one note")
+    let viewport = element(app, "ink-viewport")
+    let page = element(app, "continuous-document-input")
+    let fills = waitUntil(timeout: 10) {
+      guard page.exists else { return false }
+      let paneWidth = viewport.frame.width
+      return abs(page.frame.width - paneWidth) <= paneWidth * 0.03
+    }
+    attach(app, "Full-width note after closing split view")
+    XCTAssertTrue(fills, "The page must refit to the full pane width: page \(page.frame.width), pane \(viewport.frame.width)")
+    tap(app, "editor-back")
   }
 }

@@ -89,6 +89,7 @@ import { sanitizeComponent } from '../../src/services/portable/fileNames';
 import { resolvePdfRenderUri } from '../../src/services/pdfUtilsModule';
 import { recordSuccessfulNoteSave } from '../../src/services/lifecycleService';
 import { duplicateAssetPosition } from '../../src/utils/continuousAssets';
+import { assetArea, confinementForDirection } from '../../src/utils/assetConfinement';
 import { documentVisualLayers, imageAtContentPoint } from '../../src/utils/visualLayerOrder';
 import { insertImagePosition } from '../../src/utils/insertImagePosition';
 import { paperBackgroundType, resolveLineSpacing } from '../../src/utils/paperSpacing';
@@ -745,8 +746,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         h = maxDim;
         w = h * aspect;
       }
-      const { pageIndex: pageIdx, x, y } = insertImagePosition(viewport, PAGE_WIDTH, PAGE_HEIGHT,
-        pageCount, CONTENT_PADDING, w, h, currentPageIndex);
+      const { pageIndex: pageIdx, x, y, width, height } = insertImagePosition(viewport, PAGE_WIDTH, PAGE_HEIGHT,
+        pageCount, CONTENT_PADDING, w, h, currentPageIndex, confinementForDirection(pageDirection));
       const zIndex = Array.from(overlayMapRef.current.values()).reduce(
         (highest, overlay) => overlay.insertedElements.reduce((value, asset) => Math.max(value, asset.zIndex ?? 0), highest), 0,
       ) + 1;
@@ -758,8 +759,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         type: 'image',
         x,
         y,
-        width: w,
-        height: h,
+        width,
+        height,
         aspectRatio: aspect,
         rotation: 0,
         layerOrder,
@@ -779,7 +780,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       }));
       setSelection({ type: 'image', pageIndex: pageIdx, id: element.id });
     },
-    [PAGE_HEIGHT, currentPageIndex, mutateOverlay],
+    [PAGE_HEIGHT, currentPageIndex, mutateOverlay, pageDirection],
   );
 
   const pendingPicker = useRef<'library' | 'camera' | null>(null);
@@ -916,7 +917,9 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       const duplicated: InsertedElement = {
         ...element,
         id: nextId,
-        ...duplicateAssetPosition(element, pageIndex, PAGE_WIDTH, PAGE_HEIGHT, enginePages.length),
+        // Horizontal paging shows only the current page; the copy must land on it.
+        ...duplicateAssetPosition(element, pageIndex, PAGE_HEIGHT, assetArea(confinementForDirection(pageDirection),
+          currentPageIndex, PAGE_WIDTH, PAGE_HEIGHT, enginePages.length)),
         zIndex: maxZIndex + 1,
         layerOrder,
         createdAt: now,
@@ -929,7 +932,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       }));
       setSelection({ type: 'image', pageIndex, id: nextId });
     },
-    [PAGE_HEIGHT, enginePages, mutateOverlay],
+    [PAGE_HEIGHT, currentPageIndex, enginePages, mutateOverlay, pageDirection],
   );
 
   const handleRemoveInsertedElement = useCallback(

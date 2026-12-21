@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assetInNotebook, patchForOwner, assetsForPage, indexAssetsByPage, duplicateAssetPosition } from '../src/utils/continuousAssets.ts';
 import { documentVisualLayers, overlayLayerBoundaries } from '../src/utils/visualLayerOrder.ts';
+import { assetArea } from '../src/utils/assetConfinement.ts';
 
 test('moving an asset across its owner boundary preserves its identity and local storage', () => {
   const original = { id: 'image', y: 950, height: 200 };
@@ -56,9 +57,32 @@ test('invalid geometry fails explicitly instead of producing an incomplete PDF',
 
 
 test('duplication keeps cross-page and negative-owner positions, bounded by the notebook', () => {
-  assert.deepEqual(duplicateAssetPosition({ x: 20, y: 950, width: 100, height: 200 }, 0, 600, 1000, 3), { x: 40, y: 970 });
-  assert.deepEqual(duplicateAssetPosition({ x: 20, y: -150, width: 100, height: 200 }, 2, 600, 1000, 3), { x: 40, y: -130 });
-  assert.deepEqual(duplicateAssetPosition({ x: 550, y: 900, width: 100, height: 200 }, 2, 600, 1000, 3), { x: 500, y: 800 });
+  const documentArea = assetArea('document', 0, 600, 1000, 3);
+  assert.deepEqual(duplicateAssetPosition({ x: 20, y: 950, width: 100, height: 200 }, 0, 1000, documentArea), { x: 40, y: 970 });
+  assert.deepEqual(duplicateAssetPosition({ x: 20, y: -150, width: 100, height: 200 }, 2, 1000, documentArea), { x: 40, y: -130 });
+  assert.deepEqual(duplicateAssetPosition({ x: 550, y: 900, width: 100, height: 200 }, 2, 1000, documentArea), { x: 500, y: 800 });
+});
+
+test('in horizontal paging a duplicate stays on the shown page', () => {
+  const page0 = assetArea('page', 0, 600, 1000, 3);
+  assert.deepEqual(duplicateAssetPosition({ x: 20, y: 950, width: 100, height: 200 }, 0, 1000, page0), { x: 40, y: 800 });
+  // A rotated image is kept in by its rotated bounds.
+  assert.deepEqual(duplicateAssetPosition({ x: 20, y: 850, width: 200, height: 100, rotation: 90 }, 0, 1000, page0),
+    { x: 40, y: 850 });
+  // An image without a stored size is drawn at 240 x 240.
+  assert.deepEqual(duplicateAssetPosition({ x: 0, y: 900 }, 0, 1000, page0), { x: 20, y: 760 });
+  // An image owned by page 0 but duplicated while page 1 shows lands on page 1.
+  assert.deepEqual(duplicateAssetPosition({ x: 20, y: 300, width: 100, height: 200 }, 0, 1000, assetArea('page', 1, 600, 1000, 3)),
+    { x: 40, y: 1000 });
+  // An image taller than the page shrinks to fit it.
+  assert.deepEqual(duplicateAssetPosition({ x: 0, y: 0, width: 600, height: 1200 }, 0, 1000, page0),
+    { x: 70, y: 0, width: 500, height: 1000 });
+});
+
+test('placement rejects invalid geometry instead of storing it', () => {
+  assert.throws(() => duplicateAssetPosition({ x: NaN, y: 0, width: 100, height: 100 }, 0, 1000, assetArea('page', 0, 600, 1000, 3)),
+    /invalid geometry/);
+  assert.throws(() => assetArea('page', 0, 0, 1000, 3), /Invalid page geometry/);
 });
 
 test('editing selected text does not rebuild native image layers on every keystroke', () => {

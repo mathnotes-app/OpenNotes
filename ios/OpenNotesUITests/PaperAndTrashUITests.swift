@@ -2,8 +2,9 @@ import XCTest
 import UIKit
 
 /// Page sizes, deleted-page recovery, switching back after erasing, locked
-/// zoom and moving lasso-selected ink across a page boundary. Every test
-/// creates its own uniquely titled note, so no seeded fixtures are needed.
+/// zoom and moving lasso-selected ink across a page boundary, or stopping it
+/// at the page edge in Horizontal paging. Every test creates its own uniquely
+/// titled note, so no seeded fixtures are needed.
 /// The A4 test leaves its exported PDF in the app's temporary directory;
 /// CI checks that file's page size with scripts/ci/check-export-page-size.py.
 final class PaperAndTrashUITests: NotebookUITestCase {
@@ -291,5 +292,81 @@ final class PaperAndTrashUITests: NotebookUITestCase {
       rect: CGRect(x: x - 40, y: reopenedY + 30, width: 80, height: 100)), 20,
       "The moved ink must be saved on the second page")
     tap(relaunched, "editor-back")
+  }
+
+  /// Scrolls the shown page up (finger drawing must be off) until its bottom
+  /// edge, where the mask over the next page starts, is on screen with room
+  /// for a finger below it, and returns that edge's screen y. Paging stops
+  /// the page bottom just above the viewport bottom, so little room remains.
+  private func revealPageBottom(_ app: XCUIApplication, _ viewport: XCUIElement) -> CGFloat {
+    let mask = element(app, "ink-viewport-page-mask-bottom")
+    XCTAssertTrue(mask.waitForExistence(timeout: 10), "Horizontal paging must mask the next page")
+    let limit = viewport.frame.maxY - 12
+    for _ in 0..<6 where mask.frame.minY > limit {
+      // The right margin stays clear of the ink drawn mid-page.
+      let start = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.7))
+      start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -300)),
+        withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+    let edge = mask.frame.minY
+    XCTAssertLessThan(edge, limit, "The page bottom must be brought into view")
+    return edge
+  }
+
+  /// The upper half of where the 80 pt tall test stroke rests once stopped at
+  /// a page bottom edge. Ink that slid past the edge leaves this band empty.
+  private func edgeRect(x: CGFloat, bottom: CGFloat) -> CGRect {
+    CGRect(x: x - 40, y: bottom - 80, width: 80, height: 35)
+  }
+
+  /// In Horizontal (swipe) paging only one page shows. Dragging lasso-selected
+  /// ink past the page's bottom edge must stop it at the edge, never slide it
+  /// under the mask onto a page the user cannot see or off the document.
+  func testHorizontalLassoDragStopsAtThePageEdge() {
+    let app = launchApp()
+    usePageDirection(app, "horizontal")
+    let title = uniqueTitle("Lasso edge")
+    // One page: past the last page the ink used to leave the document. Adding
+    // a page in Horizontal paging would also turn to it.
+    let viewport = createNote(app, title: title)
+    setFingerDrawing(app, false)
+    let bottom = revealPageBottom(app, viewport)
+    let x = viewport.frame.midX
+    setFingerDrawing(app, true)
+    let pen = element(app, "tool-pen")
+    if !pen.isSelected { pen.tap() }
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), pen), "The pen must be selected")
+
+    let original = CGRect(x: x - 40, y: bottom - 210, width: 80, height: 100)
+    let atEdge = edgeRect(x: x, bottom: bottom)
+    let blank = app.screenshot().image
+    drag(app, from: CGPoint(x: x - 30, y: bottom - 200), to: CGPoint(x: x + 30, y: bottom - 120))
+    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: original), 20)
+
+    tap(app, "tool-select")
+    drag(app, from: CGPoint(x: x - 80, y: bottom - 160), to: CGPoint(x: x + 80, y: bottom - 160))
+    attach(app, "Lasso crossing the stroke near the page bottom")
+    // Grab the selection's center, 50 pt from its resize handles (28 pt hit
+    // radius), so this moves rather than resizes. Unclamped, the ink would
+    // travel about 46 pt past the edge while the finger stays on screen.
+    drag(app, from: CGPoint(x: x, y: bottom - 160), to: CGPoint(x: x, y: bottom + 6))
+    attach(app, "Selection dragged past the page bottom")
+    tap(app, "tool-pen")
+    let moved = app.screenshot().image
+    attach(app, "Ink stopped at the page edge")
+    XCTAssertLessThan(changedInkPixels(blank, moved, rect: original), 20, "The ink must leave its old place")
+    XCTAssertGreaterThan(changedInkPixels(blank, moved, rect: atEdge), 20,
+      "The ink must stop at the bottom edge of the shown page instead of sliding under the mask")
+    waitForPage(app, 1)
+
+    tap(app, "editor-back")
+    app.terminate()
+    let relaunched = launchApp()
+    let reopened = openNote(relaunched, title: title)
+    setFingerDrawing(relaunched, false)
+    let reopenedBottom = revealPageBottom(relaunched, reopened)
+    let saved = edgeRect(x: x, bottom: reopenedBottom)
+    XCTAssertGreaterThan(contrastingInkPixels(relaunched.screenshot().image, rect: saved), 20,
+      "The ink must be saved at the bottom of page 1")
   }
 }

@@ -45,6 +45,13 @@ Ink visibility checks contrast against the dominant paper brightness in a page
 interior, so dark paper cannot falsely satisfy an ink assertion. Cross-page
 change checks accept newly visible ink in either light or dark appearance.
 
+## Split view page fit
+
+`EditorNavigationUITests/testPageRefitsToThePaneWidthWhenSplitViewCloses`
+opens the seeded split notes in portrait, rotates to landscape and closes the
+second note. That widens the first pane by width alone, and the page must
+refit to fill it.
+
 ## GitHub star prompt
 
 `GithubStarPromptUITests` checks that the library star card appears for an
@@ -64,8 +71,10 @@ uniquely titled note. It checks that an A4 note draws A4-shaped pages, exports,
 and switches to US Letter; that a deleted page and its ink come back from
 Trash; that one eraser stroke returns to the highlighter with its chisel tip
 when "Switch back after erasing" is on; that a locked zoom ignores pinch and
-double tap but still scrolls, and survives a relaunch; and that ink selected
-with the lasso moves onto the next page and back with one undo.
+double tap but still scrolls, and survives a relaunch; that ink selected
+with the lasso moves onto the next page and back with one undo; and that in
+Horizontal paging, lasso-selected ink dragged past the shown page's bottom
+edge stops at that edge and is saved there instead of sliding under the mask.
 `ToolbarUITests/testChiselHighlighterPresetRestoresItsTip` covers the tip in
 pen presets.
 

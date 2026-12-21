@@ -95,6 +95,39 @@ class NotebookUITestCase: XCTestCase {
     closePopover(app)
   }
 
+  /// Switches the app-wide page layout from the library's Settings sheet.
+  func setPageDirection(_ app: XCUIApplication, _ direction: String) {
+    tap(app, "Settings")
+    tap(app, "page-direction-\(direction)")
+    tap(app, "Done")
+  }
+
+  /// Switches the page layout and restores Vertical when the test ends.
+  /// A teardown block runs even after a failed assertion stops the test,
+  /// which a Swift `defer` does not, so the layout never leaks into later
+  /// suites. It finds the app by bundle identifier, so a relaunch is fine.
+  func usePageDirection(_ app: XCUIApplication, _ direction: String) {
+    setPageDirection(app, direction)
+    addTeardownBlock { [unowned self] in
+      let current = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
+      if current.state != .runningForeground { self.launchPrepared(current) }
+      for label in ["Not now", "Not Now"] where current.buttons[label].exists { current.buttons[label].tap() }
+      let back = self.element(current, "editor-back")
+      if back.exists { back.tap() }
+      self.setPageDirection(current, "vertical")
+    }
+  }
+
+  /// Drawing on the last page appends a blank page, so only the page number is fixed.
+  func waitForPage(_ app: XCUIApplication, _ page: Int,
+    file: StaticString = #filePath, line: UInt = #line) {
+    // The title button merges the note title and page position into one label.
+    let position = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "Page \(page) of ")).firstMatch
+    XCTAssertTrue(position.waitForExistence(timeout: 10), "The header must report page \(page)",
+      file: file, line: line)
+  }
+
   func setFingerDrawing(_ app: XCUIApplication, _ enabled: Bool) {
     let toggle = element(app, enabled ? "Enable finger drawing" : "Disable finger drawing")
     let done = element(app, enabled ? "Disable finger drawing" : "Enable finger drawing")
