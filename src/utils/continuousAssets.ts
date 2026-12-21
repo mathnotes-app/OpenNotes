@@ -1,4 +1,5 @@
 import type { InkTextBox, InsertedElement, NotebookPage } from '@mathnotes/mobile-ink';
+import { confineAssetRect, type AssetArea } from './assetConfinement.ts';
 
 /** Assets retain one owner page; editing uses notebook coordinates. */
 export function assetInNotebook<T extends { y?: number }>(asset: T, owner: number, pageHeight: number): T {
@@ -8,6 +9,9 @@ export function assetInNotebook<T extends { y?: number }>(asset: T, owner: numbe
 export function patchForOwner<T extends { y?: number }>(patch: T, owner: number, pageHeight: number): T {
   return patch.y === undefined ? patch : { ...patch, y: patch.y - owner * pageHeight };
 }
+
+/** ImageInsertOverlay draws an image without a stored size at 240 x 240. */
+const DEFAULT_IMAGE_SIZE = 240;
 
 type AssetBounds = { y?: number; width?: number; height?: number; rotation?: number };
 type PageAssets = { insertedElements: InsertedElement[]; textBoxes: InkTextBox[] };
@@ -42,7 +46,7 @@ export function indexAssetsByPage(pages: NotebookPage[], pageHeight: number): Pa
   }
   pages.forEach((page, owner) => {
     for (const asset of page.insertedElements ?? []) {
-      project(asset, owner, 240, 240, (target, local) => indexed[target].insertedElements.push(local));
+      project(asset, owner, DEFAULT_IMAGE_SIZE, DEFAULT_IMAGE_SIZE, (target, local) => indexed[target].insertedElements.push(local));
     }
     for (const asset of page.textBoxes ?? []) {
       project(asset, owner, 200, 100, (target, local) => indexed[target].textBoxes.push(local));
@@ -56,18 +60,23 @@ export function assetsForPage(pages: NotebookPage[], target: number, pageHeight:
   return indexAssetsByPage(pages, pageHeight)[target] ?? { insertedElements: [], textBoxes: [] };
 }
 
+/**
+ * A duplicate sits 20 pt right and down from the original, inside `area`
+ * (notebook coordinates). It carries a size only when the original is larger
+ * than the area and had to shrink. The returned y stays local to the
+ * original's owner page.
+ */
 export function duplicateAssetPosition(
-  asset: { x: number; y: number; width?: number; height?: number },
+  asset: { x: number; y: number; width?: number; height?: number; rotation?: number },
   owner: number,
-  pageWidth: number,
   pageHeight: number,
-  pageCount: number,
+  area: AssetArea,
 ) {
-  const globalY = owner * pageHeight + asset.y;
-  return {
-    x: Math.max(0, Math.min(pageWidth - (asset.width ?? 80), asset.x + 20)),
-    y: Math.max(0, Math.min(
-      pageCount * pageHeight - (asset.height ?? 80), globalY + 20,
-    )) - owner * pageHeight,
-  };
+  const width = asset.width ?? DEFAULT_IMAGE_SIZE;
+  const height = asset.height ?? DEFAULT_IMAGE_SIZE;
+  const placed = confineAssetRect({
+    x: asset.x + 20, y: owner * pageHeight + asset.y + 20, width, height, rotation: asset.rotation,
+  }, area);
+  const position = { x: placed.x, y: placed.y - owner * pageHeight };
+  return placed.width === width ? position : { ...position, width: placed.width, height: placed.height };
 }
