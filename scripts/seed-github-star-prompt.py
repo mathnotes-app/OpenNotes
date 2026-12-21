@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Seed an installed OpenNotes simulator app so the GitHub star card is eligible
-and owns the library promo slot it shares with the MathNotes invitation.
+"""Seed an installed OpenNotes simulator app so a library promo card is eligible
+and owns the promo slot the GitHub star card shares with the MathNotes
+invitation. `--card githubStar` (the default) seeds the star card;
+`--card mathNotes` seeds the MathNotes invitation, not yet dismissed.
 
 Writes only the AsyncStorage keys below; every other stored value is kept.
 The app is stopped first. Simulator only; never targets a physical device.
@@ -14,6 +16,8 @@ import subprocess
 
 parser = argparse.ArgumentParser()
 parser.add_argument('simulator', help='Simulator UUID (not a physical device)')
+parser.add_argument('--card', choices=['githubStar', 'mathNotes'], default='githubStar',
+                    help='Which promo card owns the shared slot')
 args = parser.parse_args()
 bundle = 'com.builderpro.opennotes'
 subprocess.run(['xcrun', 'simctl', 'terminate', args.simulator, bundle],
@@ -35,9 +39,10 @@ def day_key(days):
 
 values = {
     '@opennotes:onboarding:v1': 'complete',
-    # The star card owns the shared promo slot, so the MathNotes invitation
-    # (first in line on an unclaimed slot) stays out of the way.
-    '@opennotes:libraryPromoSlot:v1': {'card': 'githubStar', 'claimedAt': ago(1)},
+    # The chosen card owns the shared promo slot, so the other one stays out
+    # of the way (on an unclaimed slot the MathNotes invitation is first).
+    '@opennotes:libraryPromoSlot:v1': {'card': args.card, 'claimedAt': ago(1)},
+    '@opennotes:mathnotes-invitation-dismissed:v1': 'false',
     '@opennotes:lifecycle:v1': {
         'firstSeenAt': ago(30), 'lastSuccessfulSaveAt': ago(1),
         'savedNoteIds': ['seed-1', 'seed-2', 'seed-3'],
@@ -62,4 +67,4 @@ for key, value in values.items():
 temporary = manifest_path.with_suffix('.seed-tmp')
 temporary.write_text(json.dumps(manifest))
 temporary.replace(manifest_path)
-print(f'Seeded star-prompt eligibility in {manifest_path}')
+print(f'Seeded {args.card} promo eligibility in {manifest_path}')

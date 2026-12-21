@@ -73,6 +73,10 @@ jobs:
           xcrun simctl privacy "$simulator_id" grant microphone com.builderpro.opennotes
       - name: Test library PDF import, nested folders, annotation visibility and MathNotes invitation
         run: |
+          # The invitation shares the star card's eligibility (days since first
+          # launch, open days, saved notes), which a fresh simulator lacks.
+          simulator_id="${IOS_SIMULATOR_DESTINATION##*id=}"
+          python3 scripts/seed-github-star-prompt.py "$simulator_id" --card mathNotes
           xcodebuild test-without-building \
             -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
