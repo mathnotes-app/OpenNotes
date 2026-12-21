@@ -59,6 +59,7 @@ import type { NoteTabActions } from '../../src/editorTabs/NoteTabStrip';
 import { useKeepScreenAwake } from '../../src/hooks/useKeepScreenAwake';
 import { ItemActionsMenu } from '../../src/components/library/ItemActionsMenu';
 import { RenameDialog } from '../../src/components/library/RenameDialog';
+import { AddPageSheet } from '../../src/components/editor/AddPageSheet';
 import { OverlayLayer, type OverlaySelection } from '../../src/components/editor/OverlayLayer';
 import { useTheme } from '../../src/hooks/useTheme';
 import { usePreferences } from '../../src/hooks/Preferences';
@@ -73,7 +74,6 @@ import {
   readSavedNote,
   renameNote,
   saveNoteBody,
-  setNoteLineSpacing,
 } from '../../src/services/notesRepo';
 import { createEmptyNotebookData } from '../../src/services/noteBodyStorage';
 import { androidHasStylus } from '../../src/services/inputDevicesModule';
@@ -91,7 +91,7 @@ import { duplicateAssetPosition } from '../../src/utils/continuousAssets';
 import { assetArea, confinementForDirection } from '../../src/utils/assetConfinement';
 import { documentVisualLayers, imageAtContentPoint } from '../../src/utils/visualLayerOrder';
 import { insertImagePosition } from '../../src/utils/insertImagePosition';
-import { paperBackgroundType, resolveLineSpacing } from '../../src/utils/paperSpacing';
+import { pagePaper, paperTypeForNewPage } from '../../src/utils/paperSpacing';
 import { textBoxId, insertedElementId } from '../../src/utils/id';
 import { trashedPageEntry } from '../../src/components/editor/trashedPageEntry';
 import { saveTrashedPage } from '../../src/services/pageTrashStore';
@@ -99,10 +99,11 @@ import { removeTrashedPage } from '../../src/services/trash';
 import { spacing } from '../../src/theme/spacing';
 import { t } from '../../src/i18n';
 import { typography } from '../../src/theme/typography';
-import type { LineSpacing, NoteMetadata } from '../../src/types/note';
+import type { NoteMetadata, PagePaperType } from '../../src/types/note';
 import { TOOL_BY_TYPE, type SupportedTool, type ToolDescriptor } from '../../src/utils/toolPalette';
 import { PAGE_LAYOUT_WIDTH, canChangePageSize, pageLayout, resolvePageSize } from '../../src/utils/pageSize';
 import { useNotePageSize } from '../../src/components/editor/useNotePageSize';
+import { useNotePaper } from '../../src/components/editor/useNotePaper';
 import { useZoomLock } from '../../src/components/editor/useZoomLock';
 
 const CONTENT_PADDING = 16;
@@ -111,6 +112,7 @@ const FINGER_DRAWING_PREF_KEY = 'opennotes.editor.fingerDrawingEnabled';
 
 type EditorAction =
   | { kind: 'insertImage' }
+  | { kind: 'addPage' }
   | { kind: 'exportPages' }
   | { kind: 'rename' };
 
@@ -239,8 +241,6 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
   /** The canvas geometry search maps page points through; matches the canvas props. */
   const searchLayout = useMemo(() => ({ pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING }),
     [PAGE_HEIGHT]);
-  const [lineSpacingBusy, setLineSpacingBusy] = useState(false);
-  const lineSpacingBusyRef = useRef(false);
   const [pdfRenderUri, setPdfRenderUri] = useState<string>();
   const [enginePages, setEnginePages] = useState<NotebookPage[]>([]);
   const enginePagesRef = useRef(enginePages);
@@ -248,6 +248,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     enginePagesRef.current = pages;
     setEnginePages(pages);
   }, []);
+  const isMounted = useCallback(() => isMountedRef.current, []);
+  const notePaper = useNotePaper({ id, metadata, pages: enginePages, onChanged: setMetadata, isMounted });
   const flushHistoryRef = useRef<() => Promise<void>>(async () => {});
   const [overlayMap, setOverlayMap] = useState<Map<string, PageOverlayState>>(
     () => new Map(),
@@ -547,18 +549,23 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     scheduleAutosave();
   }, [scheduleAutosave]);
 
-  const addSheet = useCallback(async () => {
+  /** Adds a page at the end: like the last one, or on the paper picked in the Add page sheet. */
+  const addSheet = useCallback(async (paperType?: PagePaperType) => {
     const canvas = canvasRef.current;
     if (!canvas || !nativeContentReady || pageLock.current || isExporting) return;
     pageLock.current = true;
     try {
-      await canvas.addPage({ force: true, scroll: false });
+      await canvas.addPage({
+        force: true, scroll: false,
+        ...(paperType ? { paperType: paperTypeForNewPage(notePaper.paper, paperType) } : {}),
+      });
       scheduleAutosave();
       setIsPageSidebarOpen(false);
       requestAnimationFrame(() => canvasRef.current?.scrollToPage(enginePagesRef.current.length - 1, true));
     } catch { Alert.alert(t.common.pleaseTryAgain); }
     finally { pageLock.current = false; }
-  }, [isExporting, nativeContentReady, scheduleAutosave]);
+  }, [isExporting, nativeContentReady, notePaper.paper, scheduleAutosave]);
+  const pullSheet = useCallback(() => { void addSheet(); }, [addSheet]);
 
   const removePage = async (pageId: string) => {
     const canvas = canvasRef.current;
@@ -643,13 +650,14 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
   );
 
   const handleChangeToolSettings = useCallback(
-    (patch: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip }) => {
+    (patch: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip; evenWidth?: boolean }) => {
       setToolState((prev) => ({
         ...prev,
         width: patch.width ?? prev.width,
         color: patch.color ?? prev.color,
         eraserMode: patch.eraserMode ?? prev.eraserMode,
         ...(patch.tip ? { tip: patch.tip } : {}),
+        ...(patch.evenWidth !== undefined ? { evenWidth: patch.evenWidth } : {}),
       }));
     },
     [setToolState],
@@ -665,6 +673,15 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     history.redoHistory();
     scheduleAutosave();
   }, [scheduleAutosave, history.redoHistory]);
+
+  /** Two fingers undo and three redo, as in GoodNotes. Nothing happens when there is no step to take. */
+  const handleMultiFingerDoubleTap = useCallback((fingers: 2 | 3) => {
+    void history.stepIfPossible(fingers === 3 ? 'redo' : 'undo').then(stepped => {
+      if (!stepped || !isMountedRef.current) return;
+      void Haptics.selectionAsync();
+      scheduleAutosave();
+    });
+  }, [scheduleAutosave, history.stepIfPossible]);
 
   const handleJumpToPage = useCallback(
     (pageIndex: number) => {
@@ -962,23 +979,6 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     [id],
   );
 
-  const handleLineSpacing = useCallback(async (value: LineSpacing) => {
-    if (!id || lineSpacingBusyRef.current) return;
-    lineSpacingBusyRef.current = true;
-    setLineSpacingBusy(true);
-    try {
-      const next = await setNoteLineSpacing(id, value);
-      if (!next) throw new Error('Note not found');
-      if (isMountedRef.current) setMetadata(next);
-    } catch (error) {
-      if (__DEV__) console.warn('[NoteScreen] line spacing update failed', error);
-      Alert.alert(t.editor.statusError, t.common.pleaseTryAgain);
-    } finally {
-      lineSpacingBusyRef.current = false;
-      if (isMountedRef.current) setLineSpacingBusy(false);
-    }
-  }, [id]);
-
   const zoomLock = useZoomLock({ noteId: id, canvasRef, store, paneWidth, ready: nativeContentReady });
 
   const notePageSize = useNotePageSize({
@@ -991,7 +991,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       setMetadata(next);
       applyNotebookData(data);
     }, [applyNotebookData]),
-    isMounted: useCallback(() => isMountedRef.current, []),
+    isMounted,
   });
 
   const pendingExport = useRef<number[] | null>(null);
@@ -1023,11 +1023,10 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       const result = await exportNotebookAsPdf({
         data: { ...canvasData, pages: mergedPages },
         pdfBackgroundUri: metadata?.pdfUri ?? null,
-        backgroundType: paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing),
+        ...notePaper.paper,
         filename,
         pageIndexes,
         progress,
-        pageSize,
       });
       if (!result.ok && !progress.cancelled) {
         Alert.alert(
@@ -1050,10 +1049,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     id,
     mergeStoredPreviews,
     metadata?.pdfUri,
-    metadata?.backgroundType,
-    metadata?.lineSpacing,
     metadata?.title,
-    pageSize,
+    notePaper.paper,
     rememberPagePreviews,
   ]);
 
@@ -1213,9 +1210,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       findOpen={search.find.open}
       tabs={tabs}
       noteMenu={{
-        lineSpacing: metadata?.backgroundType === 'lined' ? {
-          value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
-        } : undefined,
+        lineSpacing: notePaper.lineSpacingControl,
+        gridSpacing: notePaper.gridSpacingControl,
         pageSize: metadata && canChangePageSize(metadata.backgroundType) && pageSize.kind !== 'pdf' ? {
           value: pageSize.kind, busy: notePageSize.busy, onChange: value => void notePageSize.change(value),
         } : undefined,
@@ -1304,7 +1300,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         style={styles.canvasArea}
       >
         <InfiniteInkCanvas
-          onPullPage={pull ? addSheet : undefined}
+          onPullPage={pull ? pullSheet : undefined}
+          onMultiFingerDoubleTap={selection?.editing ? undefined : handleMultiFingerDoubleTap}
           fitPageToWidth
           pageDirection={pageDirection}
           doubleTapZoomEnabled={!zoomLock.locked}
@@ -1325,7 +1322,8 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
           pageHeight={PAGE_HEIGHT}
           toolState={toolState}
           holdToShapeEnabled={holdToShape}
-          backgroundType={paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing)}
+          backgroundType={notePaper.background}
+          pageBackgroundType={notePaper.pageBackground}
           pdfBackgroundBaseUri={pdfRenderUri}
           fingerDrawingEnabled={fingerDrawingEnabled}
           onContentTap={hasSelectableImages && !fingerDrawingEnabled && !['select', 'text', 'insert'].includes(toolState.toolType)
@@ -1402,7 +1400,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
       <PageSidebar
         visible={isPageSidebarOpen}
         pages={pagesForOverlay}
-        backgroundType={paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing)}
+        paper={notePaper.paper}
         pdfUri={metadata?.pdfUri}
         pageWidth={PAGE_WIDTH}
         pageHeight={PAGE_HEIGHT}
@@ -1412,6 +1410,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
         onClose={() => setIsPageSidebarOpen(false)}
         onJumpToPage={handleJumpToPage}
         onAdd={() => void addSheet()}
+        onChooseAdd={() => setAction({ kind: 'addPage' })}
         onDelete={() => {
           const page = enginePages[currentPageIndex];
           if (!page) return;
@@ -1429,6 +1428,14 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
 
       {exportJob && <ExportProgressPanel job={exportJob} cancel={cancelExport} />}
       {changingPages && <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: "#0003", zIndex: 9999 }]}><ActivityIndicator /></View>}
+
+      <AddPageSheet
+        visible={action?.kind === 'addPage'}
+        current={pagePaper(notePaper.paper, { paperType: enginePages[enginePages.length - 1]?.paperType })}
+        lineSpacing={notePaper.paper.lineSpacing}
+        onPick={type => void addSheet(type)}
+        onClose={() => setAction(null)}
+      />
 
       <ItemActionsMenu
         visible={action?.kind === 'insertImage'}

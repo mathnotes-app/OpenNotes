@@ -113,10 +113,11 @@ function PresetChip({
   );
 }
 
-/** "Highlighter, size 14, Chisel": the tool, width and, for a chisel highlighter, its tip. */
+/** "Highlighter, size 14, Chisel": the tool, width and, for a chisel highlighter or even pen, what sets it apart. */
 export function presetDescription(preset: PenPreset): string {
   const base = t.penPresets.describe(TOOL_BY_TYPE[preset.toolType].label, preset.width);
-  return preset.tip === 'chisel' ? `${base}, ${t.highlighterTip.chisel}` : base;
+  if (preset.tip === 'chisel') return `${base}, ${t.highlighterTip.chisel}`;
+  return preset.evenWidth ? `${base}, ${t.penPressure.even}` : base;
 }
 
 /** Color dot whose diameter reflects the stroke width within the tool's range. */

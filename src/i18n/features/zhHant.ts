@@ -14,6 +14,9 @@ export const featuresZhHant: FeatureStrings = {
       `第 ${pages} 頁底部附近的內容超出新的頁面邊緣。這些內容會延續到下一頁，並會在最後加入一個空白頁來容納。`,
     shrinkConfirm: "變更頁面尺寸",
     changeFailed: "無法變更頁面尺寸。你的筆記未被修改。",
+    choosePageType: "選擇頁面類型",
+    gridSpacingTitle: "方格大小",
+    gridSpacing: { '5mm': "5 公釐", 'quarter-inch': "1/4 英吋", '10mm': "1 公分", large: "大" },
   },
   pageTrash: {
     title: "垃圾桶",
@@ -44,6 +47,11 @@ export const featuresZhHant: FeatureStrings = {
     label: "筆頭",
     round: "圓頭",
     chisel: "斜頭",
+  },
+  penPressure: {
+    label: "壓感",
+    detail: "關閉後，無論壓力或傾斜如何，筆畫粗細都保持一致",
+    even: "粗細一致",
   },
   zoomLock: {
     lockHint: "保持目前的縮放比例。捲動和滑動翻頁仍可使用。",

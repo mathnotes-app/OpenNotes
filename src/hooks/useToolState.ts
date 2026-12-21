@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ContinuousEnginePoolToolState } from '@mathnotes/mobile-ink';
 import { DEFAULT_TOOL, TOOL_BY_TYPE, TOOL_DESCRIPTORS } from '../utils/toolPalette';
 import type { SupportedTool } from '../utils/toolPalette';
-import { isHighlighterTip, type HighlighterTip } from '../toolbar/penPresets';
+import { drawsEvenWidth, isHighlighterTip, type HighlighterTip } from '../toolbar/penPresets';
 
 const KEY = '@opennotes:toolStateV2';
 const LEGACY_KEY = '@simple' + 'notes:toolStateV2';
@@ -57,10 +57,11 @@ export function useToolState() {
               for (const key of Object.keys(parsed.perTool ?? {}) as SupportedTool[]) {
                 const value = parsed.perTool?.[key];
                 if (!value) continue;
-                const { tip, ...rest } = value;
+                const { tip, evenWidth: _evenWidth, ...rest } = value;
                 merged[key] = {
                   ...merged[key], ...rest, toolType: key,
                   ...(key === 'highlighter' && isHighlighterTip(tip) ? { tip } : {}),
+                  ...(drawsEvenWidth({ ...value, toolType: key }) ? { evenWidth: true } : {}),
                 };
               }
               return merged;
@@ -129,15 +130,16 @@ export function useToolState() {
     });
   }, [perTool, persist]);
 
-  /** Switches to `toolType` with exactly the given color, width and (for highlighters) tip, in one update. */
+  /** Switches to `toolType` with exactly the given color, width, highlighter tip and pen pressure, in one update. */
   const applyToolSettings = useCallback(
-    (toolType: SupportedTool, settings: { color: string; width: number; tip?: HighlighterTip }) => {
+    (toolType: SupportedTool, settings: { color: string; width: number; tip?: HighlighterTip; evenWidth?: boolean }) => {
       setPerTool((prev) => {
         const merged = {
           ...prev,
           [toolType]: {
             ...prev[toolType], color: settings.color, width: settings.width, toolType,
             ...(toolType === 'highlighter' ? { tip: settings.tip ?? 'round' } : {}),
+            ...(toolType === 'pen' ? { evenWidth: settings.evenWidth === true } : {}),
           },
         };
         persist(merged, toolType);

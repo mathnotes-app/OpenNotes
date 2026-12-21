@@ -10,13 +10,14 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Sheet } from '../ui/Sheet';
+import { PaperThumbnail } from '../ui/PaperThumbnail';
 import { LineSpacingSlider } from '../ui/LineSpacingSlider';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { t } from '../../i18n';
 import type { BackgroundType, LineSpacing } from '../../types/note';
-import { customLineSpacing, lineCount } from '../../utils/paperSpacing';
+import { customLineSpacing } from '../../utils/paperSpacing';
 import { usePreferences } from '../../hooks/Preferences';
 import { PAPER_CHOICES, paperChoiceKey, parsePaperChoice, type PaperPreset } from '../../utils/defaultPaper';
 import { paperName } from '../../utils/paperName';
@@ -133,7 +134,7 @@ export function CreateNoteBackgroundSheet({
               },
             ]}
           >
-            <BackgroundThumbnail type={type} lineSpacing={lineSpacing} />
+            <PaperThumbnail type={type} lineSpacing={lineSpacing} />
             {isDefault ? (
               <Text style={[typography.caption, styles.defaultBadge, { color: theme.colors.accent }]} numberOfLines={1}>
                 {t.settings.defaultBadge}
@@ -159,7 +160,7 @@ export function CreateNoteBackgroundSheet({
       </View>
       <View style={styles.custom}>
         <View style={styles.customRow}>
-          <BackgroundThumbnail type="lined" lineSpacing={customLineSpacing(customCount)} />
+          <PaperThumbnail type="lined" lineSpacing={customLineSpacing(customCount)} />
           <View style={styles.customSlider}>
             <LineSpacingSlider value={customCount} onPreview={setCustomCount} onCommit={setCustomCount}
               label={t.library.customSpacing} unit={t.library.linesPerPage}
@@ -203,54 +204,6 @@ function PageSizePicker({ value, onChange }: { value: PaperSizeKind; onChange: (
       <Text style={[typography.caption, styles.sizeNote, { color: theme.colors.textSecondary }]}>
         {t.paper.pdfKeepsSize}
       </Text>
-    </View>
-  );
-}
-
-function BackgroundThumbnail({ type, lineSpacing }: { type: BackgroundType; lineSpacing: LineSpacing }) {
-  if (type === 'pdf') {
-    return (
-      <View style={styles.pdfLogo}>
-        <View style={styles.pdfFold} />
-        <View style={styles.pdfBand}>
-          <Text style={styles.pdfText}>PDF</Text>
-        </View>
-      </View>
-    );
-  }
-
-  const custom = type === 'lined' && lineSpacing.startsWith('custom-');
-  const previewCount = custom ? Math.max(5, Math.round(lineCount(lineSpacing) * 0.42)) : 0;
-  return (
-    <View style={[styles.paperPreview, custom ? {paddingTop: 5, gap: 74 / previewCount - 0.5} : type === 'lined' && lineSpacing !== 'standard'
-      ? { gap: lineSpacing === 'narrow' ? 4.5 : 2.5 } : null]}>
-      {type === 'plain' ? null : Array.from({ length: custom ? previewCount : type === 'dotted' ? 6 : type === 'lined' && lineSpacing === 'compact' ? 15 : type === 'lined' && lineSpacing === 'narrow' ? 11 : 7 }, (_, index) => (
-        <View
-          key={index}
-          style={[
-            type === 'dotted' ? styles.dotRow : styles.paperLine,
-          ]}
-        />
-      ))}
-      {type === 'grid' || type === 'graph' ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {Array.from({ length: 5 }, (_, index) => (
-            <View
-              key={index}
-              style={[
-                styles.paperLineVertical,
-                { left: `${(index + 1) * 16}%` },
-              ]}
-            />
-          ))}
-          {type === 'graph' ? (
-            <>
-              <View style={styles.graphAxisX} />
-              <View style={styles.graphAxisY} />
-            </>
-          ) : null}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -300,85 +253,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
-  },
-  paperPreview: {
-    width: 66,
-    height: 86,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(60, 60, 67, 0.16)',
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-    paddingHorizontal: 9,
-    paddingTop: 14,
-    gap: 7,
-  },
-  paperLine: {
-    height: StyleSheet.hairlineWidth,
-    width: '100%',
-    backgroundColor: 'rgba(10, 132, 255, 0.42)',
-  },
-  paperLineVertical: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(10, 132, 255, 0.26)',
-  },
-  dotRow: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: 'rgba(10, 132, 255, 0.48)',
-    alignSelf: 'center',
-  },
-  graphAxisX: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: '50%',
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 59, 48, 0.45)',
-  },
-  graphAxisY: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: '50%',
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 59, 48, 0.45)',
-  },
-  pdfLogo: {
-    width: 66,
-    height: 86,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 59, 48, 0.28)',
-    backgroundColor: '#FFFFFF',
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-  },
-  pdfFold: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 15,
-    height: 15,
-    borderLeftWidth: 15,
-    borderBottomWidth: 15,
-    borderLeftColor: 'rgba(255, 59, 48, 0.14)',
-    borderBottomColor: 'transparent',
-  },
-  pdfBand: {
-    backgroundColor: '#FF3B30',
-    paddingVertical: 4,
-    alignItems: 'center',
-  },
-  pdfText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0,
   },
   label: {
     marginTop: spacing.xs,

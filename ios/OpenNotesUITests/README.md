@@ -78,6 +78,13 @@ edge stops at that edge and is saved there instead of sliding under the mask.
 `ToolbarUITests/testChiselHighlighterPresetRestoresItsTip` covers the tip in
 pen presets.
 
+`PagePaperAndPenUITests` also creates its own notes. It checks the square size
+of new A4 and US Letter grid notes and that a chosen size survives a relaunch;
+adding a page on another paper, and that a plain tap repeats it; two-finger
+double tap to undo and three-finger to redo, including with nothing to undo;
+and the pen's Pressure switch. Simulated touches have no pressure, so even
+width itself is checked by the engine's `even-pen-smoke` test.
+
 The exporter leaves its PDF in the app's `tmp` directory. Right after the
 suite, check that the newest export is a three-page A4 document:
 

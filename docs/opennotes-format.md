@@ -45,6 +45,7 @@ Readers ignore any other file. Writers create no other file.
     "updatedAt": "2026-12-19T21:14:03.120Z",
     "backgroundType": "lined",
     "lineSpacing": "standard",
+    "gridSpacing": "5mm",
     "pageSize": { "kind": "a4", "widthPt": 595.28, "heightPt": 841.89 },
     "pdfUri": null,
     "thumbnailUri": null,
@@ -64,6 +65,7 @@ Readers ignore any other file. Writers create no other file.
 | `revision` | Random id of this write, `[A-Za-z0-9_-]{1,120}`. It changes on every save, so sync can tell versions apart. |
 | `note` | The notebook's metadata, as defined by `NoteMetadata` in `src/types/note.ts`. `id` matches `[A-Za-z0-9_-]{1,120}`. Dates are ISO 8601. `backgroundType` is one of `plain lined grid dotted graph pdf`. `lineSpacing` is `standard`, `narrow`, `compact` or `custom-<number>`. Device-local fields (`folderId`, `pdfUri`, `thumbnailUri`, `customCoverUri`) are written as `null`; the package files replace them. Fields the reader does not define are ignored. |
 | `note.pageSize` | Optional. The paper every page of the notebook is laid out on and exported to. `kind` is `letter` (612 by 792 points), `a4` (595.28 by 841.89 points) or `pdf`. For `letter` and `a4`, readers use those exact sizes and ignore `widthPt` and `heightPt`. For `pdf`, `widthPt` and `heightPt` are the size of the notebook's first PDF page, each from 72 to 14,400 points. A missing or unreadable `pageSize` means `letter`, the size of every notebook written before page sizes existed. |
+| `note.gridSpacing` | Optional. Side of one square on grid, dotted and graph paper: `5mm`, `quarter-inch`, `10mm`, or `large`. The first three are physical sizes on the note's `pageSize`. `large` is 60 page units, about 14 squares across a page. Missing or unreadable: `large` when `backgroundType` is `grid`, `dotted` or `graph` (every such notebook written before this field existed), otherwise the usual size for the paper, `quarter-inch` on `letter` and `5mm` on anything else. |
 | `hasBody` | Whether `body.json` exists. If it is false, the notebook is a single blank page (or blank pages over `source.pdf`). |
 | `hasPdf` | Whether `source.pdf` exists. |
 | `cover` | Optional. The `asset-*` file used as the custom cover. |
@@ -92,6 +94,7 @@ instead of a path on a device.
       "rotation": 0,
       "data": "{\"pages\":{\"0\":\"BAAAAAIAAAAA...\"}}",
       "pdfPageNumber": 1,
+      "pageType": "pdf",
       "textBoxes": [
         { "id": "t1", "x": 64, "y": 120, "width": 300, "content": "Definition", "color": "#111113", "fontSize": 18 }
       ],
@@ -108,7 +111,17 @@ instead of a path on a device.
   `pageSize`: `round(820 * heightPt / widthPt)`, so 1061 for Letter and 1160
   for A4. The ratio is limited to between 1:4 and 4:1. Exports print each page
   on a sheet of exactly `widthPt` by `heightPt` points.
-- **`pdfPageNumber`** (1-based) links a page to a page of `source.pdf`.
+- **`pdfPageNumber`** (1-based) links a page to a page of `source.pdf`, and
+  such a page has **`pageType`** `pdf`.
+- **`paperType`** (optional) is the paper of a page that differs from the
+  notebook's: `plain`, `lined`, `grid`, `dotted` or `graph`, drawn with the
+  notebook's `lineSpacing` or `gridSpacing`. Missing or unknown means the
+  notebook's `backgroundType`, or blank paper in a PDF notebook. It has no
+  effect on a PDF page. Versions of OpenNotes without this field draw such a
+  page on the notebook's paper; its content is unaffected.
+- **Squares** are always square. When the page is not a whole number of them,
+  the remainder is shared by opposite edges, and graph paper centers its
+  heavier lines, five squares apart.
 - **`data`** holds the page's ink. It is a JSON string,
   `{"pages":{"0":"<base64>"}}`. The base64 decodes to the mobile-ink stroke
   format, version 4. All numbers are little-endian, and floats are IEEE 754
@@ -124,7 +137,10 @@ instead of a path on a device.
     - `uint32` eraser circle count. Per circle: `float` x, y and radius.
 
   The reference implementation is `cpp/DrawingSerialization.cpp` in
-  mobile-ink. An empty string means a blank page.
+  mobile-ink. An empty string means a blank page. A stroke drawn with the
+  pen's Pressure switch off is an ordinary `pen` stroke whose points all have
+  pressure 1, an upright altitude and the same calculated width, so any
+  version draws it evenly.
 - **`textBoxes`** are typed text, in page points.
 - **`insertedElements`** are images and rendered content. `sourceUri` and
   `renderedImageUri` name `asset-*` files.
@@ -144,7 +160,7 @@ Trash:
   "originalIndex": 2,
   "remainingPageIds": ["page-1", "page-2", "page-4"],
   "trashedAt": "2026-12-18T10:31:00.000Z",
-  "paper": { "backgroundType": "lined", "lineSpacing": "standard", "pageSize": { "kind": "a4", "widthPt": 595.28, "heightPt": 841.89 } },
+  "paper": { "backgroundType": "lined", "lineSpacing": "standard", "gridSpacing": "5mm", "pageSize": { "kind": "a4", "widthPt": 595.28, "heightPt": 841.89 } },
   "page": { "id": "page-3", "title": "Page 3", "rotation": 0, "data": "{\"pages\":{\"0\":\"BAAAAAEAAAAA...\"}}" }
 }
 ```

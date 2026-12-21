@@ -16,6 +16,7 @@ import * as format from '../src/services/iCloudNotebookFormat.ts';
 import * as pageTrash from '../src/utils/pageTrash.ts';
 import { DEFAULT_LIMITS, PACKAGE_FILE, planImport } from '../src/services/portable/libraryArchive.ts';
 import { contentKey } from '../src/services/portable/mirrorPlan.ts';
+import * as paperSpacing from '../src/utils/paperSpacing.ts';
 import { PAPER_SIZES, resolvePageSize } from '../src/utils/pageSize.ts';
 
 const A4 = PAPER_SIZES.a4;
@@ -145,6 +146,34 @@ test('an A4 notebook and its deleted pages survive a library export package and 
   assert.ok(pageTrash.parseTrashedPage(JSON.stringify(entry)), 'the installed entry is a valid Trash entry');
 });
 
+test('square size and per-page paper survive a package, including a deleted page', async t => {
+  const env = await packageFiles(t);
+  env.bodies.set('note-a4', { version: '1.0', pages: [{ id: 'p1', title: 'Page 1', data: '' }, { id: 'p3', title: 'Page 3', data: '', paperType: 'plain' }] });
+  env.trash.push(deletedPage('kept', { paperType: 'dotted' }));
+  const stage = env.files.newStage();
+  await env.files.stageLocalNotebook(stage.uri, note({ backgroundType: 'grid', gridSpacing: '5mm', pageSize: A4 }), 'note-a4',
+    { trashedPages: { skip: new Set() } });
+
+  const manifest = await env.files.readDriveManifest(stage.uri);
+  const installed = await env.files.installStagedNotebook(stage.uri, manifest, 'copy', { trashedPages: true });
+
+  const pages = env.bodies.get('copy').pages;
+  assert.deepEqual([...pages.map(page => paperSpacing.pageBackgroundType(installed, page))], ['grid-42', 'plain']);
+  assert.equal(env.trash.find(entry => entry.noteId === 'copy').page.paperType, 'dotted');
+});
+
+test('a grid notebook packaged by an older version keeps its original squares', async t => {
+  const env = await packageFiles(t);
+  env.bodies.set('note-a4', { version: '1.0', pages: [{ id: 'p1', title: 'Page 1', data: '' }] });
+  const stage = env.files.newStage();
+  await env.files.stageLocalNotebook(stage.uri, note({ backgroundType: 'grid' }));
+
+  const installed = await env.files.installStagedNotebook(stage.uri, await env.files.readDriveManifest(stage.uri), 'copy');
+
+  assert.equal('gridSpacing' in installed, false);
+  assert.equal(paperSpacing.paperBackgroundType(installed), 'grid');
+});
+
 test('a notebook without a page size stays Letter, and iCloud Drive packages carry no deleted pages', async t => {
   const env = await packageFiles(t);
   env.bodies.set('note-a4', { version: '1.0', pages: [{ id: 'p1', title: 'Page 1', data: '' }] });
@@ -233,12 +262,15 @@ test('the PDF mirror re-renders when the paper changes and renders on the note p
       renderNotebookPdf: async options => { renders.push(options); return 'file:///tmp/out.pdf'; },
     };
     if (name === '../notesRepo') return { readSavedNote: async () => [null, { kind: 'ok', data: { version: '1.0', pages: [{ id: 'p', data: '' }] } }] };
-    if (name === '../../utils/paperSpacing') return { paperBackgroundType: type => type };
+    if (name === '../../utils/paperSpacing') return paperSpacing;
     if (name === './mirrorEngine') return { DestinationError: class extends Error {} };
     if (['../catalogEnv', '../atomicFile', '../noteBodyStorage', '../pdfStorage', '../pdfUtilsModule', './portableFilesModule'].includes(name)) return {};
     throw Error('Unexpected import: ' + name);
   } });
   await exports.renderSavedNotePdf({ ...letter, pageSize: A4 }, () => false);
   await exports.renderSavedNotePdf(letter, () => false);
-  assert.deepEqual(renders.map(options => options.pageSize), [A4, undefined]);
+  await exports.renderSavedNotePdf(note({ backgroundType: 'grid', gridSpacing: '10mm' }), () => false);
+  assert.deepEqual(renders.map(options => options.pageSize), [A4, undefined, undefined]);
+  assert.equal(renders[2].gridSpacing, '10mm', 'the mirror draws the note squares');
+  assert.notEqual(contentKey(note({ gridSpacing: '5mm' }), 's'), contentKey(note({ gridSpacing: '10mm' }), 's'));
 });

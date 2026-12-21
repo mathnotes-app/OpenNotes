@@ -4,6 +4,7 @@ import {
   Modal,
   PanResponder,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -50,8 +51,10 @@ export interface ToolSettingsPopoverProps {
   eraserMode: string;
   /** Highlighter nib; shown only for the highlighter. */
   tip: HighlighterTip;
+  /** Pen drawing the same width at any pressure or tilt; shown only for the pen. */
+  evenWidth: boolean;
   anchor: ToolSettingsAnchor | null;
-  onChange: (next: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip }) => void;
+  onChange: (next: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip; evenWidth?: boolean }) => void;
   onClose: () => void;
   /** iOS: runs once the popover is fully gone, so another modal can open. */
   onDismiss?: () => void;
@@ -59,7 +62,7 @@ export interface ToolSettingsPopoverProps {
   presetRow?: PopoverPresetRowProps;
 }
 
-const ERASER_RETURN_HEIGHT = 64;
+const SWITCH_ROW_HEIGHT = 64;
 
 export function ToolSettingsPopover({
   visible,
@@ -68,6 +71,7 @@ export function ToolSettingsPopover({
   color,
   eraserMode,
   tip,
+  evenWidth,
   anchor,
   onChange,
   onClose,
@@ -109,7 +113,7 @@ export function ToolSettingsPopover({
     const [minWidth, maxWidth] = WIDTH_RANGE[toolType];
 
     const estimatedHeight = wheel ? 266 : 110 + (descriptor.supportsColor ? 76 : 0) + (toolType === 'eraser' || toolType === 'highlighter' ? 48 : 0)
-      + (descriptor.supportsWidth ? 88 : 0) + (toolType === 'eraser' ? ERASER_RETURN_HEIGHT : 0) + (presets ? POPOVER_PRESET_ROW_HEIGHT : 0);
+      + (descriptor.supportsWidth ? 88 : 0) + (toolType === 'eraser' || toolType === 'pen' ? SWITCH_ROW_HEIGHT : 0) + (presets ? POPOVER_PRESET_ROW_HEIGHT : 0);
     let left = anchor.screenX + anchor.width / 2 - CARD_WIDTH / 2;
     let top = anchor.screenY + anchor.height + GAP_FROM_ANCHOR;
 
@@ -122,6 +126,10 @@ export function ToolSettingsPopover({
       left = anchor.screenX - CARD_WIDTH - GAP_FROM_ANCHOR;
       top = anchor.screenY + anchor.height / 2 - estimatedHeight / 2;
     }
+
+    // A phone in landscape is shorter than the pen's settings; there the card scrolls.
+    const maxHeight = screenHeight - insets.top - insets.bottom - spacing.sm - spacing.md;
+    const Body = estimatedHeight > maxHeight ? ScrollView : View;
 
     // Clamp to screen
     left = Math.max(spacing.md, Math.min(screenWidth - CARD_WIDTH - spacing.md, left));
@@ -140,6 +148,7 @@ export function ToolSettingsPopover({
               left,
               top,
               width: CARD_WIDTH,
+              maxHeight,
               backgroundColor: theme.colors.surfaceElevated,
               borderColor: theme.colors.divider,
               shadowColor: theme.colors.cardShadow,
@@ -147,6 +156,7 @@ export function ToolSettingsPopover({
             cardStyle,
           ]}
         >
+          <Body>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={[typography.footnote, { color: theme.colors.textSecondary }]}>
               {descriptor.label}
@@ -256,21 +266,35 @@ export function ToolSettingsPopover({
           ) : null}
 
           {toolType === 'eraser' ? (
-            <View style={[styles.eraserReturn, { borderTopColor: theme.colors.divider }]}>
-              <View style={styles.eraserReturnCopy}>
-                <Text style={[typography.callout, { color: theme.colors.text, fontWeight: '600' }]}>{t.preferences.returnToPen}</Text>
-                <Text style={[typography.caption, { color: theme.colors.textSecondary }]}>{t.preferences.returnToPenDetail}</Text>
-              </View>
-              <Switch testID="eraser-return-to-pen" accessibilityLabel={t.preferences.returnToPen}
-                accessibilityHint={t.preferences.returnToPenDetail} value={returnToPen} onValueChange={setReturnToPen} />
-            </View>
+            <PopoverSwitch testID="eraser-return-to-pen" label={t.preferences.returnToPen} detail={t.preferences.returnToPenDetail}
+              value={returnToPen} onChange={setReturnToPen} />
+          ) : null}
+          {toolType === 'pen' && !wheel ? (
+            <PopoverSwitch testID="pen-pressure" label={t.penPressure.label} detail={t.penPressure.detail}
+              value={!evenWidth} onChange={pressure => onChange({ evenWidth: !pressure })} />
           ) : null}
 
           {presets ? <PopoverPresetRow {...presets} /> : null}
+          </Body>
         </Animated.View>
       </View>
     );
   }
+}
+
+function PopoverSwitch({ testID, label, detail, value, onChange }: {
+  testID: string; label: string; detail: string; value: boolean; onChange: (value: boolean) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.switchRow, { borderTopColor: theme.colors.divider }]}>
+      <View style={styles.switchCopy}>
+        <Text style={[typography.callout, { color: theme.colors.text, fontWeight: '600' }]}>{label}</Text>
+        <Text style={[typography.caption, { color: theme.colors.textSecondary }]}>{detail}</Text>
+      </View>
+      <Switch testID={testID} accessibilityLabel={label} accessibilityHint={detail} value={value} onValueChange={onChange} />
+    </View>
+  );
 }
 
 function WidthControl({
@@ -387,7 +411,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.md,
   },
-  eraserReturn: {
+  switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -395,7 +419,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  eraserReturnCopy: { flex: 1, gap: 2 },
+  switchCopy: { flex: 1, gap: 2 },
   tipItem: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs },
   tipRound: { width: 12, height: 12, borderRadius: 6 },
   tipChisel: { width: 5, height: 14, borderRadius: 1, transform: [{ rotate: '20deg' }] },

@@ -18,6 +18,8 @@ export interface PenPreset {
   width: number;
   /** Highlighter presets only; missing means round, so presets saved earlier keep their look. */
   tip?: HighlighterTip;
+  /** Pen only: ignore pressure and tilt. Missing means the usual pressure-sensitive pen. */
+  evenWidth?: boolean;
 }
 
 /** The parts of the live tool state a preset captures and restores. */
@@ -26,6 +28,8 @@ export interface PresetToolState {
   color: string;
   width: number;
   tip?: HighlighterTip;
+  /** Pen only: ignore pressure and tilt. Missing means the usual pressure-sensitive pen. */
+  evenWidth?: boolean;
 }
 
 export function isHighlighterTip(value: unknown): value is HighlighterTip {
@@ -40,6 +44,16 @@ export function effectiveTip(state: { toolType: string; tip?: unknown }): Highli
 
 function tipField(toolType: string, tip: unknown): Pick<PenPreset, 'tip'> {
   return toolType === 'highlighter' && tip === 'chisel' ? { tip: 'chisel' } : {};
+}
+
+/** Whether a tool state draws even lines: only the pen can. */
+export function drawsEvenWidth(state: { toolType: string; evenWidth?: unknown }): boolean {
+  return state.toolType === 'pen' && state.evenWidth === true;
+}
+
+/** The optional settings a tool really has; anything else is left out. */
+function ownSettings(state: { toolType: string; tip?: unknown; evenWidth?: unknown }): Pick<PenPreset, 'tip' | 'evenWidth'> {
+  return { ...tipField(state.toolType, state.tip), ...(drawsEvenWidth(state) ? { evenWidth: true } : {}) };
 }
 
 export type PresetChange =
@@ -81,7 +95,7 @@ export function addPreset(
   const normalized = normalizePresetName(name);
   if (!normalized) return { ok: false, reason: 'invalidName' };
   const preset: PenPreset = {
-    id, name: normalized, toolType: state.toolType, color: state.color, width: state.width, ...tipField(state.toolType, state.tip),
+    id, name: normalized, toolType: state.toolType, color: state.color, width: state.width, ...ownSettings(state),
   };
   return { ok: true, presets: [...presets, preset] };
 }
@@ -115,7 +129,8 @@ export function presetMatches(preset: PenPreset, state: PresetToolState): boolea
     preset.toolType === state.toolType &&
     preset.width === state.width &&
     preset.color.toLowerCase() === state.color.toLowerCase() &&
-    effectiveTip(preset) === effectiveTip(state)
+    effectiveTip(preset) === effectiveTip(state) &&
+    drawsEvenWidth(preset) === drawsEvenWidth(state)
   );
 }
 
@@ -169,7 +184,7 @@ export function parsePresets(raw: string | null): PenPreset[] {
     seen.add(candidate.id);
     out.push({
       id: candidate.id, name, toolType: candidate.toolType, color: candidate.color, width: candidate.width,
-      ...tipField(candidate.toolType, candidate.tip),
+      ...ownSettings({ toolType: candidate.toolType, tip: candidate.tip, evenWidth: candidate.evenWidth }),
     });
   }
   return out;

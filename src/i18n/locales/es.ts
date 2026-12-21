@@ -289,7 +289,6 @@ export const es: Strings = {
     insertImageTitle: 'Insertar imagen',
     chooseFromPhotos: 'Elegir de Fotos',
     takePhoto: 'Hacer foto',
-    backgroundTitle: 'Fondo',
     pagesTitle: 'Páginas',
     addPage: "Añadir página",
     closePagesA11y: 'Cerrar páginas',

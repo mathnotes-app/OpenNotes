@@ -4,8 +4,8 @@ import { PixelRatio, Platform } from 'react-native';
 import { createPromiseQueue } from '../utils/promiseQueue';
 import { PDFUtilsModule, resolvePdfRenderUri } from './pdfUtilsModule';
 import { imageLayerOrder, overlayLayerBoundaries, textLayerOrder } from '../utils/visualLayerOrder';
-import { pageBackgroundType } from '../utils/paperSpacing';
-import { PAGE_LAYOUT_WIDTH, pageLayout, LEGACY_PAGE_SIZE } from '../utils/pageSize';
+import { pageBackgroundType, type NotePaper } from '../utils/paperSpacing';
+import { PAGE_LAYOUT_WIDTH, pageLayoutHeight } from '../utils/pageSize';
 
 export const THUMBNAIL_VERSION = 5;
 const PAGE_WIDTH = PAGE_LAYOUT_WIDTH;
@@ -42,30 +42,29 @@ async function readSkiaImage(uri: string): Promise<SkImage> {
 /** Composes a separate cover; engine previews must stay free of host overlays. */
 export function createPageThumbnail(
   page: NotebookPage | undefined,
-  backgroundType = 'plain',
+  paper: NotePaper = {},
   pdfUri?: string | null,
   pageIndex = 0,
   shouldCancel?: () => boolean,
-  pageHeight = pageLayout(LEGACY_PAGE_SIZE).height,
 ): Promise<string | null> {
   return renderQueue.enqueue(async () => shouldCancel?.()
-    ? null : composePageThumbnail(page, backgroundType, pdfUri, pageIndex, pageHeight));
+    ? null : composePageThumbnail(page, paper, pdfUri, pageIndex));
 }
 
 async function composePageThumbnail(
   page: NotebookPage | undefined,
-  backgroundType: string,
+  paper: NotePaper,
   pdfUri: string | null | undefined,
   pageIndex: number,
-  pageHeight: number,
 ): Promise<string | null> {
   if (!page) return null;
+  const pageHeight = pageLayoutHeight(paper.pageSize);
   const elements = [...(page.insertedElements ?? [])]
     .filter(element => element.type === 'image' || element.sourceUri || element.renderedImageUri)
     .sort((a, b) => finite(a.zIndex, 1) - finite(b.zIndex, 1)
       || finite(a.zIndex, 0) - finite(b.zIndex, 0));
   const textBoxes = (page.textBoxes ?? []).filter(box => Boolean(box.content));
-  const pageType = pageBackgroundType(backgroundType, page.pageType, page.pdfPageNumber);
+  const pageType = pageBackgroundType(paper, page);
   const isPdf = pageType === 'pdf';
   const renderPdfUri = isPdf ? await resolvePdfRenderUri(pdfUri) : undefined;
   if (isPdf && !renderPdfUri) throw new Error('Thumbnail PDF background is missing');

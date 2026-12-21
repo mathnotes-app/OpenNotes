@@ -11,7 +11,7 @@ import { bodyFileUri, createEmptyNotebookData } from '../noteBodyStorage';
 import { readSavedNote } from '../notesRepo';
 import { createPdfNotebookData } from '../pdfStorage';
 import { PDFUtilsModule } from '../pdfUtilsModule';
-import { paperBackgroundType } from '../../utils/paperSpacing';
+import { notePaper } from '../../utils/paperSpacing';
 import { DestinationError, type DestinationErrorCode, type MirrorDestination, type MirrorEnv } from './mirrorEngine';
 import { nativeCode, requirePortableFiles, type DestinationKind, type NativeWrite } from './portableFilesModule';
 
@@ -67,9 +67,8 @@ export async function renderSavedNotePdf(note: NoteMetadata, isCancelled: () => 
   return renderNotebookPdf({
     data,
     pdfBackgroundUri: note.pdfUri,
-    backgroundType: paperBackgroundType(note.backgroundType, note.lineSpacing),
-    // Letter or A4 sheets as in the editor; imported PDF pages keep their own size.
-    pageSize: note.pageSize,
+    // The same paper as in the editor; imported PDF pages keep their own size.
+    ...notePaper(note),
     progress: new MirrorProgress(data.pages.length, isCancelled),
   });
 }

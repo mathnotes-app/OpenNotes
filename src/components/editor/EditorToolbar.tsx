@@ -49,6 +49,7 @@ export function EditorToolbar({
         color={current.color}
         eraserMode={current.eraserMode}
         tip={current.tip ?? 'round'}
+        evenWidth={current.evenWidth === true}
         anchor={toolPopover?.anchor ?? null}
         onChange={onChangeToolSettings}
         onClose={onCloseToolPopover}

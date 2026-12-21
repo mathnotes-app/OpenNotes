@@ -19,11 +19,24 @@ test('line spacing survives catalog and older notes retain their original paper'
     {id: 'invalid', backgroundType: 'lined', lineSpacing: 'invalid'},
   ]};
   const notes = parseCatalog(JSON.stringify(parseCatalog(JSON.stringify(input)))).notes;
-  assert.equal(paperBackgroundType(notes[0].backgroundType, notes[0].lineSpacing), 'lined');
-  assert.equal(paperBackgroundType(notes[1].backgroundType, notes[1].lineSpacing), 'lined-narrow');
-  assert.equal(paperBackgroundType(notes[2].backgroundType, notes[2].lineSpacing), 'lined-custom-47');
-  assert.equal(paperBackgroundType(notes[3].backgroundType, notes[3].lineSpacing), 'lined');
-  assert.equal(paperBackgroundType('pdf', 'compact'), 'pdf');
+  assert.equal(paperBackgroundType(notes[0]), 'lined');
+  assert.equal(paperBackgroundType(notes[1]), 'lined-narrow');
+  assert.equal(paperBackgroundType(notes[2]), 'lined-custom-47');
+  assert.equal(paperBackgroundType(notes[3]), 'lined');
+  assert.equal(paperBackgroundType({ backgroundType: 'pdf', lineSpacing: 'compact' }), 'pdf');
+});
+
+test('square size survives the catalog; a missing or unknown one keeps the original squares', () => {
+  const input = { version: 1, folders: [], notes: [
+    { id: 'old', backgroundType: 'grid' },
+    { id: 'new', backgroundType: 'grid', gridSpacing: 'quarter-inch' },
+    { id: 'unknown', backgroundType: 'dotted', gridSpacing: '3mm' },
+  ] };
+
+  const notes = parseCatalog(JSON.stringify(parseCatalog(JSON.stringify(input)))).notes;
+
+  assert.equal('gridSpacing' in notes[0], false);
+  assert.deepEqual(notes.map(paperBackgroundType), ['grid', 'grid-34', 'dotted']);
 });
 
 test('catalog reload preserves composed thumbnail versions and still accepts old notes', () => {

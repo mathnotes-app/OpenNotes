@@ -10,7 +10,7 @@ import { preparePrintablePages, type RenderedPage } from './printablePages';
 import { PDFUtilsModule, resolvePdfRenderUri } from './pdfUtilsModule';
 import { indexAssetsByPage } from '../utils/continuousAssets';
 import { overlayLayerBoundaries } from '../utils/visualLayerOrder';
-import { pageBackgroundType } from '../utils/paperSpacing';
+import { notePaper, pageBackgroundType, pagePaper, type NotePaper } from '../utils/paperSpacing';
 import { exportVectorNotebook } from './vectorNotebookExport';
 import {
   LEGACY_PAGE_SIZE, groupPrintPasses, pageLayout, pdfSourceSheet,
@@ -26,15 +26,13 @@ const NATIVE_BATCH_PAUSE_MS = 16;
 // fixed-size passes and merging the PDFs natively keeps memory bounded.
 const PRINT_PASS_PAGES = 8;
 
-export interface ExportOptions {
+/** The paper fields are the note's own; pages can still be on a paper of their own. */
+export interface ExportOptions extends NotePaper {
   data: SerializedNotebookData;
   pdfBackgroundUri?: string | null;
-  backgroundType?: string;
   filename: string;
   pageIndexes?: number[];
   progress?: ExportProgress;
-  /** The note's paper; missing means US Letter, the size of notes saved before page sizes. */
-  pageSize?: NotePageSize;
 }
 
 function delay(ms: number): Promise<void> {
@@ -57,7 +55,7 @@ async function renderNativePagesInChunks(options: {
   exportWidth: number;
   exportHeight: number;
   pdfBackgroundUri?: string | null;
-  backgroundType?: string;
+  paper: NotePaper;
   batchSize: number;
   layerBoundaries: Map<number, number[]>;
 }): Promise<Map<number, RenderedPage>> {
@@ -67,7 +65,7 @@ async function renderNativePagesInChunks(options: {
     exportWidth,
     exportHeight,
     pdfBackgroundUri,
-    backgroundType,
+    paper,
     batchSize,
     layerBoundaries,
   } = options;
@@ -84,7 +82,7 @@ async function renderNativePagesInChunks(options: {
     );
     const pngUris = await batchExportPages(
       inkPayloads.map((payload, offset) => layerBoundaries.has(chunkPageIndexes[offset]) ? '{"pages":{}}' : payload),
-      chunkPages.map((p) => pageBackgroundType(backgroundType, p?.pageType, p?.pdfPageNumber)),
+      chunkPages.map((p) => pageBackgroundType(paper, p)),
       exportWidth,
       exportHeight,
       EXPORT_SCALE,
@@ -152,14 +150,14 @@ async function collectExportImages(options: {
   exportWidth: number;
   exportHeight: number;
   pdfBackgroundUri?: string | null;
-  backgroundType?: string;
+  paper: NotePaper;
   layerBoundaries: Map<number, number[]>;
 }): Promise<RenderedPage[]> {
-  const { data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri, backgroundType, layerBoundaries } = options;
+  const { data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri, paper, layerBoundaries } = options;
   // Saved thumbnails may omit ink owned by a neighboring page. Always render
   // the canonical document, in bounded batches, for the exported PDF.
   const rendered = await renderNativePagesInChunks({
-    data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri, backgroundType, layerBoundaries,
+    data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri, paper, layerBoundaries,
     batchSize: DEFAULT_NATIVE_BATCH_SIZE,
   });
   return pageIndexes.map(index => {
@@ -176,22 +174,21 @@ async function collectExportImages(options: {
 async function printSheets(
   data: SerializedNotebookData,
   selected: number[],
-  backgroundType: string | undefined,
+  paper: NotePaper,
   pdfUri: string | null | undefined,
   pageSize: NotePageSize,
   layout: PageLayout,
 ): Promise<SheetSize[]> {
-  const paper = { width: pageSize.widthPt, height: pageSize.heightPt };
+  const paperSheet = { width: pageSize.widthPt, height: pageSize.heightPt };
   const isPdf = selected.map(index => {
-    const page = data.pages[index];
-    return pageBackgroundType(backgroundType, page.pageType, page.pdfPageNumber) === 'pdf';
+    return pagePaper(paper, data.pages[index]) === 'pdf';
   });
-  if (!pdfUri || !isPdf.some(Boolean)) return selected.map(() => paper);
+  if (!pdfUri || !isPdf.some(Boolean)) return selected.map(() => paperSheet);
   const readSizes = PDFUtilsModule?.getPageSizes;
   if (!readSizes) throw new Error('PDF page sizes are unavailable on this device');
   const sources = await readSizes(pdfUri);
   return selected.map((index, position) => {
-    if (!isPdf[position]) return paper;
+    if (!isPdf[position]) return paperSheet;
     const source = sources[getPdfPageIndex(data.pages[index], index)];
     if (!source || !isPositiveFinite(source.width) || !isPositiveFinite(source.height)) {
       throw new Error(`PDF page ${index + 1} has no readable size`);
@@ -272,7 +269,7 @@ async function exportBook(
   if (!excerpt || !edited.length) return excerpt;
   const temporary = [excerpt];
   try {
-    const changes = await exportVectorNotebook(data, excerpt, 'pdf', density, edited, drawings, progress, pageSize);
+    const changes = await exportVectorNotebook(data, excerpt, { backgroundType: 'pdf', pageSize }, density, edited, drawings, progress);
     temporary.push(changes);
     const writing = progress?.writing('writingFull', count);
     return await book(source, count, edited, changes, writing ?? '');
@@ -285,7 +282,8 @@ type RenderTemps = { passUris: string[]; mergedUri: string | null };
 
 /** Writes the PDF and returns its temporary file. Shared by export and the PDF mirror. */
 async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<string> {
-  const { data, pdfBackgroundUri, backgroundType, progress } = options;
+  const { data, pdfBackgroundUri, progress } = options;
+  const paper = notePaper(options);
   const pageSize = options.pageSize ?? LEGACY_PAGE_SIZE;
   const layout = pageLayout(pageSize);
   if (!data.pages || data.pages.length === 0) throw new Error('Empty notebook');
@@ -301,13 +299,13 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
     const book = PDFUtilsModule?.exportBookPages;
     if (book && pdfBackgroundUri && selected.length === data.pages.length &&
         selected.every((index, i) => index === i && data.pages[i].pdfPageNumber === i + 1 &&
-          pageBackgroundType(backgroundType, data.pages[i].pageType, i + 1) === 'pdf')) {
+          pagePaper(paper, data.pages[i]) === 'pdf')) {
       temps.mergedUri = await exportBook(data, pdfBackgroundUri, nativeScale, book, pageSize, progress);
     }
     if (!temps.mergedUri) {
       if (pdfBackgroundUri) progress?.update({ stage: 'preparingAnnotations' });
       const renderPdfUri = await resolvePdfRenderUri(pdfBackgroundUri);
-      temps.mergedUri = await exportVectorNotebook(data, renderPdfUri, backgroundType, nativeScale, selected, undefined, progress, pageSize);
+      temps.mergedUri = await exportVectorNotebook(data, renderPdfUri, paper, nativeScale, selected, undefined, progress);
     }
     return temps.mergedUri;
   }
@@ -320,14 +318,14 @@ async function renderPdf(options: ExportOptions, temps: RenderTemps): Promise<st
   const layerBoundaries = new Map(indexedAssets.flatMap((page, index) =>
     (page.insertedElements?.length || page.textBoxes?.length)
       ? [[index, overlayLayerBoundaries(page.insertedElements, page.textBoxes)] as const] : []));
-  const sheets = await printSheets(data, selected, backgroundType, pdfBackgroundUri, pageSize, layout);
+  const sheets = await printSheets(data, selected, paper, pdfBackgroundUri, pageSize, layout);
   const passes = groupPrintPasses(sheets, PRINT_PASS_PAGES);
 
   /** Renders one pass of pages and prepares them for either printer. */
   const preparePass = async (pass: number[], printedPages: number) => {
     const pageIndexes = pass.map(position => selected[position]);
     const rasterUris = await collectExportImages({
-      data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri: renderPdfUri, backgroundType, layerBoundaries,
+      data, pageIndexes, exportWidth, exportHeight, pdfBackgroundUri: renderPdfUri, paper, layerBoundaries,
     });
     if (rasterUris.length !== pageIndexes.length) {
       throw new Error(`Export rendered ${printedPages + rasterUris.length} of ${pageCount} pages`);

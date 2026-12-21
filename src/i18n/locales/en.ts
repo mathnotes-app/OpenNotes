@@ -290,7 +290,6 @@ export const en = {
     insertImageTitle: 'Insert image',
     chooseFromPhotos: 'Choose from Photos',
     takePhoto: 'Take Photo',
-    backgroundTitle: 'Background',
     pagesTitle: 'Pages',
     addPage: "Add page",
     closePagesA11y: 'Close pages',

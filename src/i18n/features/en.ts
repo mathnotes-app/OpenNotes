@@ -15,6 +15,9 @@ export const featuresEn = {
       `Content near the bottom of page ${pages} is below the new page edge. It will continue onto the next page, and a blank page will be added at the end to hold it.`,
     shrinkConfirm: "Change page size",
     changeFailed: "The page size could not be changed. Your note was not modified.",
+    choosePageType: "Choose page type",
+    gridSpacingTitle: "Square size",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Large" },
   },
   pageTrash: {
     title: "Trash",
@@ -45,6 +48,11 @@ export const featuresEn = {
     label: "Tip",
     round: "Round",
     chisel: "Chisel",
+  },
+  penPressure: {
+    label: "Pressure",
+    detail: "Off draws the same width at any pressure or tilt",
+    even: "Even width",
   },
   zoomLock: {
     lockHint: "Keeps the current zoom. Scrolling and page swiping still work.",

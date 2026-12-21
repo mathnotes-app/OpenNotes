@@ -172,9 +172,19 @@ test('a new note without a saved body gets a blank page thumbnail', async () => 
 });
 
 test('changing a page background regenerates its thumbnail', async () => {
-  const h = harness({ render: async (_page, background) => background === 'grid' ? composite : ink });
+  const h = harness({ render: async (_page, paper) => paper.backgroundType === 'grid' ? composite : ink });
   await h.updateMetadata('note', { thumbnailVersion: 1, thumbnailUri: ink });
   await h.setNoteBackground('note', 'grid', null);
+  assert.equal(h.note().thumbnailVersion, undefined);
+  assert.equal(await h.getNoteThumbnail(h.note()), composite);
+});
+
+test('changing the square size regenerates the thumbnail on the new squares', async () => {
+  const h = harness({ render: async (_page, paper) => paper.gridSpacing === '10mm' ? composite : ink });
+  await h.updateMetadata('note', { backgroundType: 'grid', thumbnailVersion: 1, thumbnailUri: ink });
+
+  await h.setNoteGridSpacing('note', '10mm');
+
   assert.equal(h.note().thumbnailVersion, undefined);
   assert.equal(await h.getNoteThumbnail(h.note()), composite);
 });

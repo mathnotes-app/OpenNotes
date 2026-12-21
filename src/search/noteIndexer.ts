@@ -1,7 +1,8 @@
 import { PixelRatio } from 'react-native';
 import { batchExportPages, projectDocumentPages, type NotebookPage, type SerializedNotebookData } from '@mathnotes/mobile-ink';
 import { resolvePdfRenderUri } from '../services/pdfUtilsModule';
-import { pageBackgroundType } from '../utils/paperSpacing';
+import { pagePaper } from '../utils/paperSpacing';
+import type { BackgroundType } from '../types/note';
 import {
   assembleIndex,
   inkHash,
@@ -18,7 +19,7 @@ import { layoutTextBoxes, pdfPageWords, recognizeImage, recognizerId } from './s
 export interface IndexableNote {
   id: string;
   updatedAt: string;
-  backgroundType: string;
+  backgroundType: BackgroundType;
   pdfUri: string | null;
   data: SerializedNotebookData;
   pageSize: PageSize;
@@ -63,7 +64,7 @@ function hasStrokes(payload: string | undefined): boolean {
 }
 
 function pdfPageNumber(note: IndexableNote, page: NotebookPage, index: number): number | null {
-  if (!note.pdfUri || pageBackgroundType(note.backgroundType, page.pageType, page.pdfPageNumber) !== 'pdf') return null;
+  if (!note.pdfUri || pagePaper(note, page) !== 'pdf') return null;
   return page.pdfPageNumber ?? index + 1;
 }
 

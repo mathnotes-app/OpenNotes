@@ -15,6 +15,9 @@ export const featuresIt: FeatureStrings = {
       `I contenuti in fondo alla pagina ${pages} finiscono oltre il nuovo bordo della pagina. Continueranno nella pagina successiva e alla fine verrà aggiunta una pagina vuota per contenerli.`,
     shrinkConfirm: "Cambia formato pagina",
     changeFailed: "Impossibile cambiare il formato pagina. La tua nota non è stata modificata.",
+    choosePageType: "Scegli il tipo di pagina",
+    gridSpacingTitle: "Dimensione dei quadretti",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Grande" },
   },
   pageTrash: {
     title: "Cestino",
@@ -45,6 +48,11 @@ export const featuresIt: FeatureStrings = {
     label: "Punta",
     round: "Tonda",
     chisel: "A scalpello",
+  },
+  penPressure: {
+    label: "Pressione",
+    detail: "Se disattivata, il tratto ha sempre lo stesso spessore con qualsiasi pressione o inclinazione",
+    even: "Spessore uniforme",
   },
   zoomLock: {
     lockHint: "Mantiene lo zoom attuale. Scorrimento e cambio pagina con lo swipe funzionano ancora.",

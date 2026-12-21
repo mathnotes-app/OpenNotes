@@ -286,7 +286,6 @@ export const zhHans: Strings = {
     insertImageTitle: '插入图片',
     chooseFromPhotos: '从照片中选择',
     takePhoto: '拍照',
-    backgroundTitle: '背景',
     pagesTitle: '页面',
     addPage: "添加页面",
     closePagesA11y: '关闭页面',

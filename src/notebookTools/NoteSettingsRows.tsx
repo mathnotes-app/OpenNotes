@@ -3,9 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { useTheme } from '../hooks/useTheme';
 import { t } from '../i18n';
 import { spacing } from '../theme/spacing';
-import type { LineSpacing } from '../types/note';
+import type { GridSpacing, LineSpacing } from '../types/note';
 import { PAPER_SIZE_KINDS, type PaperSizeKind } from '../utils/pageSize';
-import { customLineSpacing, lineCount } from '../utils/paperSpacing';
+import { GRID_SPACINGS, customLineSpacing, lineCount } from '../utils/paperSpacing';
 import { zoomPercent } from '../utils/zoomLock';
 import { LineSpacingSlider } from '../components/ui/LineSpacingSlider';
 import { SegmentRow, SwitchRow } from '../components/settings/SettingsRows';
@@ -24,6 +24,13 @@ export interface NoteLineSpacingControl {
   busy: boolean;
 }
 
+/** Square size of the open note's grid, dotted and graph paper. */
+export interface NoteGridSpacingControl {
+  value: GridSpacing;
+  onChange: (value: GridSpacing) => void;
+  busy: boolean;
+}
+
 /** Per-note zoom lock. Ratios are relative to fit-to-width. */
 export interface NoteZoomLockControl {
   /** The locked ratio, or null while zoom is free. */
@@ -37,6 +44,11 @@ export function NotePageSizeRow({ control }: { control: NotePageSizeControl }) {
   return <SegmentRow<PaperSizeKind> label={t.paper.pageSize} detail={t.paper.notePageSizeDetail}
     value={control.value} disabled={control.busy} onChange={control.onChange}
     choices={PAPER_SIZE_KINDS.map(kind => ({ value: kind, label: t.paper.sizeName[kind], testID: `note-page-size-${kind}` }))} />;
+}
+
+export function NoteGridSpacingRow({ control }: { control: NoteGridSpacingControl }) {
+  return <SegmentRow<GridSpacing> label={t.paper.gridSpacingTitle} value={control.value} disabled={control.busy} onChange={control.onChange}
+    choices={GRID_SPACINGS.map(value => ({ value, label: t.paper.gridSpacing[value], testID: `note-grid-spacing-${value}` }))} />;
 }
 
 export function NoteLineSpacingRows({ control }: { control: NoteLineSpacingControl }) {

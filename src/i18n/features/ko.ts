@@ -14,6 +14,9 @@ export const featuresKo: FeatureStrings = {
       `${pages}페이지 하단 근처의 내용이 새 페이지 경계 밖에 있습니다. 다음 페이지로 이어지며, 이를 담기 위해 끝에 빈 페이지가 추가됩니다.`,
     shrinkConfirm: "페이지 크기 변경",
     changeFailed: "페이지 크기를 변경하지 못했습니다. 노트는 수정되지 않았습니다.",
+    choosePageType: "페이지 종류 선택",
+    gridSpacingTitle: "칸 크기",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "크게" },
   },
   pageTrash: {
     title: "휴지통",
@@ -44,6 +47,11 @@ export const featuresKo: FeatureStrings = {
     label: "펜촉",
     round: "둥근형",
     chisel: "치즐형",
+  },
+  penPressure: {
+    label: "필압",
+    detail: "끄면 압력이나 기울기와 관계없이 같은 굵기로 그립니다",
+    even: "균일한 굵기",
   },
   zoomLock: {
     lockHint: "현재 배율을 유지합니다. 스크롤과 페이지 스와이프는 계속 사용할 수 있습니다.",

@@ -15,6 +15,19 @@ The history directory serializes user overlay changes with native ink undo/redo.
 The note screen maintains synchronous overlay refs for saves and waits for history
 before persistence/export. Image picker storage owns durable resource files.
 
+`useNotePaper` is the only place the editor decides what a page is drawn on. It
+builds the note's `NotePaper` and resolves each page with `pageBackgroundType`
+from `src/utils/paperSpacing.ts`; exports, thumbnails, the PDF mirror and search
+use the same functions, so they always agree. A page's own `paperType` wins over
+the note's paper, a missing `gridSpacing` on a grid, dotted or graph note means
+the original large squares, and PDF pages ignore both.
+
+Double tapping with two fingers undoes and with three redoes. The engine
+recognizes the gesture without holding back drawing, scrolling or the one-finger
+double-tap zoom; the screen calls `stepIfPossible`, which checks the native
+history first so the gesture does nothing on an empty one. It is off while a text
+box is being edited, and `OverlayLayer` ignores taps made with several fingers.
+
 `overlayGeometry.ts` keeps asset resize coordinates relative to the owning page.
 Negative top positions and heights spanning neighboring pages are valid; resize
 must not clamp them into one page. Horizontal bounds and minimum sizes remain.

@@ -14,6 +14,9 @@ export const featuresZhHans: FeatureStrings = {
       `第 ${pages} 页底部附近的内容超出了新的页面边缘。这些内容将延续到下一页，并会在末尾添加一个空白页来容纳它们。`,
     shrinkConfirm: "更改页面尺寸",
     changeFailed: "无法更改页面尺寸。你的笔记未被修改。",
+    choosePageType: "选择页面类型",
+    gridSpacingTitle: "方格大小",
+    gridSpacing: { '5mm': "5 毫米", 'quarter-inch': "1/4 英寸", '10mm': "1 厘米", large: "大" },
   },
   pageTrash: {
     title: "废纸篓",
@@ -44,6 +47,11 @@ export const featuresZhHans: FeatureStrings = {
     label: "笔头",
     round: "圆头",
     chisel: "斜头",
+  },
+  penPressure: {
+    label: "压感",
+    detail: "关闭后，无论压力或倾斜如何，笔画粗细都保持一致",
+    even: "粗细一致",
   },
   zoomLock: {
     lockHint: "保持当前缩放比例。滚动和滑动翻页仍可使用。",

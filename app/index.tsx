@@ -56,6 +56,7 @@ import { directContentCounts } from '../src/services/folderTree';
 import { useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
+import { defaultGridSpacing } from '../src/utils/paperSpacing';
 import { PAPER_SIZES, type PaperSizeKind } from '../src/utils/pageSize';
 import { LibrarySearchField } from '../src/components/search/LibrarySearchField';
 import { LibrarySearchResults } from '../src/components/search/LibrarySearchResults';
@@ -212,6 +213,7 @@ export default function LibraryScreen() {
           backgroundType,
           lineSpacing,
           ...(pageSize ? { pageSize: PAPER_SIZES[pageSize] } : {}),
+          gridSpacing: defaultGridSpacing(pageSize ? PAPER_SIZES[pageSize] : undefined),
           title: title.trim() || undefined,
         });
         openNote(meta.id);

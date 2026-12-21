@@ -7,7 +7,8 @@
 # sharesheet, imports a PDF through the system document picker, finds the
 # handwriting and the PDF text from the library search, turns on Auto-save
 # PDFs with a folder picked in the SAF tree picker, imports a library .zip,
-# and exports all notes as a .zip.
+# exports all notes as a .zip, and checks square sizes, per-page paper and the
+# pen with Pressure off.
 set -euo pipefail
 
 APK=$1
@@ -170,5 +171,21 @@ check_pdf "Smoke folder/Imported from zip.pdf"
 
 # 10. Export all notes (.zip) to the sharesheet.
 flow export-library
+
+# 11. Page paper and the even pen: a grid note, a page on other paper, and a
+# stroke with Pressure off that is still there after a relaunch. `adb input`
+# has one pointer, so the two-finger undo is covered by the iOS UI tests and
+# the engine's gesture rules instead.
+flow page-paper
+sleep 2
+shot blank
+draw_strokes "$INPUT"
+EVEN=$(wait_for_ink even-pen "$MIN_INK_PIXELS")
+echo "Ink pixels from the even pen: $EVEN"
+[ "$EVEN" -ge "$MIN_INK_PIXELS" ] || fail "the pen did not draw with Pressure off ($EVEN ink pixels)"
+flow page-paper-relaunch
+EVEN_REOPENED=$(wait_for_ink even-pen-reopened $((EVEN * 6 / 10)))
+echo "Even pen ink after relaunch: $EVEN_REOPENED"
+[ $((EVEN_REOPENED * 10)) -ge $((EVEN * 6)) ] || fail "even pen ink did not persist ($EVEN_REOPENED of $EVEN pixels)"
 
 echo "Android smoke test passed ($INPUT input)."

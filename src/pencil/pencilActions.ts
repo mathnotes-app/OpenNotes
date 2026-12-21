@@ -1,6 +1,6 @@
 // Pure mapping from an Apple Pencil gesture to an editor command. No React
 // Native imports, so the dispatch table is unit tested under plain Node.
-import { nextPreset, type HighlighterTip, type PenPreset } from '../toolbar/penPresets.ts';
+import { nextPreset, type PenPreset, type PresetToolState } from '../toolbar/penPresets.ts';
 import type { SupportedTool } from '../utils/toolPalette';
 
 export const PENCIL_ACTIONS = [
@@ -117,8 +117,8 @@ export interface PencilGestureEvent {
 }
 
 export interface PencilToolContext {
-  /** Current tool, color, width and highlighter tip. */
-  current: { toolType: SupportedTool; color: string; width: number; tip?: HighlighterTip };
+  /** Current tool, color, width, highlighter tip and pen pressure. */
+  current: PresetToolState & { toolType: SupportedTool };
   /** Tool that was active before the current one, if any. */
   previousTool: SupportedTool | null;
   /** Most recent drawing tool (pen, highlighter, crayon or calligraphy). */
@@ -142,7 +142,7 @@ function returnTarget(ctx: PencilToolContext, leaving: SupportedTool): Supported
 /**
  * The tool to return to after an eraser stroke when "Switch back after
  * erasing" is on: the drawing tool used last, which brings back its color,
- * width and tip because those are kept per tool.
+ * width, tip and pressure because those are kept per tool.
  */
 export function eraserReturnTool(lastDrawingTool: SupportedTool): SupportedTool {
   return lastDrawingTool === 'eraser' ? 'pen' : lastDrawingTool;

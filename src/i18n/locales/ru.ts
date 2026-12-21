@@ -300,7 +300,6 @@ export const ru: Strings = {
     insertImageTitle: 'Вставить изображение',
     chooseFromPhotos: 'Выбрать из Фото',
     takePhoto: 'Снять фото',
-    backgroundTitle: 'Фон',
     pagesTitle: 'Страницы',
     addPage: "Добавить страницу",
     closePagesA11y: 'Закрыть страницы',
