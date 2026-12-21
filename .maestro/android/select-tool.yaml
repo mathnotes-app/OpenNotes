@@ -1,0 +1,5 @@
+# Switches the editor to the lasso; the driver script then circles the ink.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: tool-select

@@ -17,6 +17,7 @@ import { ItemActionsMenu } from '../../src/components/library/ItemActionsMenu';
 import { iCloudDriveActions } from '../../src/components/library/iCloudDriveActions';
 import { useDriveLibraryRefresh } from '../../src/hooks/useICloudDrive';
 import { useLibraryChangeRefresh } from '../../src/hooks/useLibraryChangeRefresh';
+import { useSearchBackfill } from '../../src/hooks/useSearchBackfill';
 import { RenameDialog } from '../../src/components/library/RenameDialog';
 import { CreateNoteBackgroundSheet } from '../../src/components/library/CreateNoteBackgroundSheet';
 import { useFolderActions } from '../../src/components/library/useFolderActions';
@@ -58,6 +59,7 @@ export default function FolderScreen() {
   const { preset, chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
   useLibraryChangeRefresh(refresh);
+  useSearchBackfill(!loading);
 
   useEffect(() => {
     void refresh();

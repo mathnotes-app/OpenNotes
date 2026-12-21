@@ -7,11 +7,13 @@ import com.facebook.react.module.annotations.ReactModuleList
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
+import com.builderpro.opennotes.search.NoteSearchModule
 
-@ReactModuleList(nativeModules = [PDFUtilsModule::class, InputDevicesModule::class, PortableFilesModule::class, StylusButtonModule::class])
+@ReactModuleList(nativeModules = [PDFUtilsModule::class, InputDevicesModule::class, PortableFilesModule::class, StylusButtonModule::class, NoteSearchModule::class])
 class PDFUtilsPackage : TurboReactPackage() {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return listOf(PDFUtilsModule(reactContext), InputDevicesModule(reactContext), PortableFilesModule(reactContext), StylusButtonModule(reactContext))
+        return listOf(PDFUtilsModule(reactContext), InputDevicesModule(reactContext), PortableFilesModule(reactContext),
+            StylusButtonModule(reactContext), NoteSearchModule(reactContext))
     }
 
     override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
@@ -20,6 +22,7 @@ class PDFUtilsPackage : TurboReactPackage() {
             InputDevicesModule.NAME -> InputDevicesModule(reactContext)
             PortableFilesModule.NAME -> PortableFilesModule(reactContext)
             StylusButtonModule.NAME -> StylusButtonModule(reactContext)
+            NoteSearchModule.NAME -> NoteSearchModule(reactContext)
             else -> null
         }
     }
@@ -60,6 +63,15 @@ class PDFUtilsPackage : TurboReactPackage() {
                     false,
                     // needsEagerInit: the module must be registered before the first pen event.
                     true,
+                    false,
+                    false,
+                    false
+                ),
+                NoteSearchModule.NAME to ReactModuleInfo(
+                    NoteSearchModule.NAME,
+                    NoteSearchModule::class.java.name,
+                    false,
+                    false,
                     false,
                     false,
                     false

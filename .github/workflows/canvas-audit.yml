@@ -212,6 +212,19 @@ jobs:
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/GithubStarPromptUITests \
             -collect-test-diagnostics never
+      # Adds the newest notes in the library, so it runs after the suites that
+      # find their fixtures by position. Indexing starts on launch, on-device.
+      - name: Test library search, find in note and copy as text
+        if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
+        run: |
+          simulator_id="${IOS_SIMULATOR_DESTINATION##*id=}"
+          python3 scripts/seed-search-audit.py "$simulator_id"
+          xcodebuild test-without-building \
+            -workspace ios/OpenNotes.xcworkspace -scheme OpenNotesIntegrity \
+            -derivedDataPath /tmp/opennotes-ui-deriveddata \
+            -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
+            -only-testing:OpenNotesUITests/SearchUITests \
+            -collect-test-diagnostics never
       # XCTest orders classes by name. In a single invocation the functional
       # suite runs first, long after the initial host-load check.
       - name: Measure native gestures on a settled simulator

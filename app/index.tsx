@@ -57,6 +57,11 @@ import { useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
 import { PAPER_SIZES, type PaperSizeKind } from '../src/utils/pageSize';
+import { LibrarySearchField } from '../src/components/search/LibrarySearchField';
+import { LibrarySearchResults } from '../src/components/search/LibrarySearchResults';
+import { useLibraryQuery } from '../src/hooks/useLibraryQuery';
+import { useLibrarySearch } from '../src/hooks/useLibrarySearch';
+import { useSearchBackfill } from '../src/hooks/useSearchBackfill';
 
 type Action =
   | { kind: 'newItem' }
@@ -81,6 +86,7 @@ export default function LibraryScreen() {
   const [selection, setSelection] = useState<LibrarySelection>({ kind: 'all' });
   const creatingNoteRef = useRef(false);
   const onboarding = useOnboarding();
+  const [searchQuery, setSearchQuery] = useLibraryQuery();
 
   const refresh = useCallback(async () => {
     const [allNotes, allFolders] = await Promise.all([
@@ -168,6 +174,25 @@ export default function LibraryScreen() {
     [router],
   );
 
+  const search = useLibrarySearch(notes, searchQuery);
+  const trimmedQuery = searchQuery.trim();
+  const libraryShown = !loading && onboarding.ready;
+  useSearchBackfill(libraryReady);
+  const noteFolderNames = useMemo(() => {
+    const names = new Map(folders.map(folder => [folder.id, folder.name]));
+    return new Map(notes.flatMap(note => {
+      const name = note.folderId ? names.get(note.folderId) : undefined;
+      return name ? [[note.id, name] as const] : [];
+    }));
+  }, [folders, notes]);
+  const folderLabel = useCallback((noteId: string) => noteFolderNames.get(noteId) ?? null, [noteFolderNames]);
+  const openSearchResult = useCallback((id: string, pageIndex: number | null) => {
+    void Haptics.selectionAsync();
+    router.push({ pathname: '/note/[id]', params: {
+      id, find: trimmedQuery, ...(pageIndex === null ? {} : { page: String(pageIndex) }),
+    } });
+  }, [router, trimmedQuery]);
+
   const openFolder = useCallback(
     (id: string) => {
       void Haptics.selectionAsync();
@@ -234,13 +259,17 @@ export default function LibraryScreen() {
           },
         ]}
       />
-      {mathNotes.eligible ? (
+      {libraryShown ? <LibrarySearchField value={searchQuery} onChange={setSearchQuery} /> : null}
+      {trimmedQuery ? null : mathNotes.eligible ? (
         <MathNotesInvitation onOpen={() => void mathNotes.open()} onDismiss={() => void mathNotes.dismiss()} />
       ) : libraryReady && mathNotes.ready && githubStar.visible ? (
         <GithubStarCard onStar={() => void githubStar.starOnGithub()}
           onAlreadyStarred={() => void githubStar.alreadyStarred()} onNotNow={() => void githubStar.notNow()} />
       ) : null}
-      {loading || !onboarding.ready ? (
+      {trimmedQuery && libraryShown ? (
+        <LibrarySearchResults results={search.results} searching={search.searching} indexing={search.indexing}
+          folderLabel={folderLabel} onOpen={openSearchResult} />
+      ) : loading || !onboarding.ready ? (
         <View style={styles.loader}>
           <ActivityIndicator color={theme.colors.accent} />
         </View>

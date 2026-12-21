@@ -406,4 +406,39 @@ export const ru: Strings = {
       none: "Ничего не делать",
     },
   },
+  search: {
+    libraryPlaceholder: "Поиск по заметкам, PDF и рукописному тексту",
+    libraryA11y: "Искать во всех заметках",
+    clearA11y: "Очистить поиск",
+    searching: "Поиск…",
+    noResults: "Ничего не найдено",
+    titleMatch: "Совпадение в названии",
+    pageResult: (page: number) => `Страница ${page}`,
+    moreOnPage: (count: number) => {
+      const mod10 = count % 10;
+      const mod100 = count % 100;
+      const word = mod10 === 1 && mod100 !== 11 ? 'совпадение' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'совпадения' : 'совпадений';
+      return `Ещё ${count} ${word} на этой странице`;
+    },
+    resultA11y: (title: string, page: number, snippet: string) => `${title}, страница ${page}: ${snippet}`,
+    titleResultA11y: (title: string) => `${title}, совпадение в названии`,
+    indexing: "Индексация…",
+    findA11y: "Найти в заметке",
+    findPlaceholder: "Найти в заметке",
+    findCount: (current: number, total: number) => `${current} из ${total}`,
+    findNone: "Ничего не найдено",
+    previousMatch: "Предыдущее совпадение",
+    nextMatch: "Следующее совпадение",
+    closeFind: "Закрыть поиск",
+    annotationsHiddenFind: "Пометки скрыты, поэтому поиск идёт только по тексту PDF.",
+    copy: "Копировать",
+    copyText: "Копировать как текст",
+    paste: "Вставить",
+    delete: "Удалить",
+    copiedImage: "Скопировано как изображение",
+    copiedText: "Скопировано как текст",
+    noTextFound: "В выделении не найден текст",
+    copyFailed: "Не удалось скопировать выделение",
+    selectionActionsA11y: "Действия с выделением",
+  },
 };

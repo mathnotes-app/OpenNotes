@@ -5,6 +5,7 @@ Checks the built APK/AAB for the Play requirements that a successful Gradle
 build does not prove on its own:
   * target SDK level,
   * no legacy storage permissions, and the permissions the features need,
+  * no third-party telemetry components (on-device search must stay offline),
   * 16 KB page-size compatible native libraries (ELF LOAD alignment),
   * an AAB that contains every ABI the app ships.
 """
@@ -20,7 +21,11 @@ FORBIDDEN_PERMISSIONS = {
     "android.permission.READ_EXTERNAL_STORAGE",
     "android.permission.WRITE_EXTERNAL_STORAGE",
     "android.permission.SYSTEM_ALERT_WINDOW",
+    # Only ONNX Runtime's telemetry asks for it; see FORBIDDEN_COMPONENTS.
+    "android.permission.ACCESS_NETWORK_STATE",
 }
+# Components libraries merge in that would report usage off the device.
+FORBIDDEN_COMPONENTS = {"ai.onnxruntime.TelemetryInitializer"}
 REQUIRED_PERMISSIONS = {"android.permission.RECORD_AUDIO", "android.permission.CAMERA"}
 PAGE_SIZE = 16 * 1024
 ELF_HEADER_BYTES = 64 * 1024
@@ -80,6 +85,10 @@ def check_manifest(apk: str, aapt2: str, target_sdk: int) -> list[str]:
         errors.append(f"required permission missing: {permission}")
     if "application-debuggable" in badging:
         errors.append("release APK is debuggable")
+    manifest = subprocess.run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk],
+                              check=True, capture_output=True, text=True).stdout
+    for component in sorted(name for name in FORBIDDEN_COMPONENTS if name in manifest):
+        errors.append(f"forbidden component declared: {component}")
     return errors
 
 

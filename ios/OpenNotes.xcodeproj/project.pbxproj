@@ -10,6 +10,7 @@
 		1264B56C11B3670107FF502E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 575BE98DD16F76BFF21A39E6 /* PrivacyInfo.xcprivacy */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		5A7E1C2D3B4F4A6E8D9C0B11 /* GithubStarPromptUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E1C2D3B4F4A6E8D9C0B12 /* GithubStarPromptUITests.swift */; };
+		7D3A815A2E1A4CC89B1B09C1 /* SearchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A815B2E1A4CC89B1B09C1 /* SearchUITests.swift */; };
 		3DEFFA721C634A50BB097201 /* ICloudDriveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */; };
 		9E1A60A12F3B4C5D6E7F8A90 /* PortabilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A60A22F3B4C5D6E7F8A90 /* PortabilityUITests.swift */; };
 		5C1D2E3F4A5B6C7D8E9F0A13 /* AnnotationVisibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1D2E3F4A5B6C7D8E9F0A14 /* AnnotationVisibilityUITests.swift */; };
@@ -24,6 +25,11 @@
 		6F4F07E6B68040CA9CCD835A /* NotebookStallUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */; };
 		7D3A80162E1A4CC89B1B09C1 /* PDFUtilsModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80142E1A4CC89B1B09C1 /* PDFUtilsModule.swift */; };
 		7D3A80172E1A4CC89B1B09C1 /* PDFUtilsModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80152E1A4CC89B1B09C1 /* PDFUtilsModule.m */; };
+		7D3A81512E1A4CC89B1B09C1 /* HandwritingRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A81502E1A4CC89B1B09C1 /* HandwritingRecognizer.swift */; };
+		7D3A81532E1A4CC89B1B09C1 /* PDFTextExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A81522E1A4CC89B1B09C1 /* PDFTextExtractor.swift */; };
+		7D3A81552E1A4CC89B1B09C1 /* TextBoxWordLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A81542E1A4CC89B1B09C1 /* TextBoxWordLayout.swift */; };
+		7D3A81572E1A4CC89B1B09C1 /* NoteSearchModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A81562E1A4CC89B1B09C1 /* NoteSearchModule.swift */; };
+		7D3A81592E1A4CC89B1B09C1 /* NoteSearchModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A81582E1A4CC89B1B09C1 /* NoteSearchModule.m */; };
 		7D3A801A2E1A4CC89B1B09C1 /* ICloudBackupModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */; };
 		7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */; };
 		7D3A801D2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */; };
@@ -62,6 +68,7 @@
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = OpenNotes/Info.plist; sourceTree = "<group>"; };
 		33A61D4CAFBD88E11AEFF939 /* NotebookInteractionUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookInteractionUITests.swift; sourceTree = "<group>"; };
 		5A7E1C2D3B4F4A6E8D9C0B12 /* GithubStarPromptUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GithubStarPromptUITests.swift; sourceTree = "<group>"; };
+		7D3A815B2E1A4CC89B1B09C1 /* SearchUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SearchUITests.swift; sourceTree = "<group>"; };
 		3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ICloudDriveUITests.swift; sourceTree = "<group>"; };
 		9E1A60A22F3B4C5D6E7F8A90 /* PortabilityUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PortabilityUITests.swift; sourceTree = "<group>"; };
 		5C1D2E3F4A5B6C7D8E9F0A14 /* AnnotationVisibilityUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AnnotationVisibilityUITests.swift; sourceTree = "<group>"; };
@@ -72,6 +79,11 @@
 		5A6E3F1C2D4B4E0A9F1C7D22 /* PageSwipeUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PageSwipeUITests.swift; sourceTree = "<group>"; };
 		7D3A80142E1A4CC89B1B09C1 /* PDFUtilsModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PDFUtilsModule.swift; path = OpenNotes/PDFUtilsModule.swift; sourceTree = "<group>"; };
 		7D3A80152E1A4CC89B1B09C1 /* PDFUtilsModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = PDFUtilsModule.m; path = OpenNotes/PDFUtilsModule.m; sourceTree = "<group>"; };
+		7D3A81502E1A4CC89B1B09C1 /* HandwritingRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HandwritingRecognizer.swift; path = OpenNotes/HandwritingRecognizer.swift; sourceTree = "<group>"; };
+		7D3A81522E1A4CC89B1B09C1 /* PDFTextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PDFTextExtractor.swift; path = OpenNotes/PDFTextExtractor.swift; sourceTree = "<group>"; };
+		7D3A81542E1A4CC89B1B09C1 /* TextBoxWordLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TextBoxWordLayout.swift; path = OpenNotes/TextBoxWordLayout.swift; sourceTree = "<group>"; };
+		7D3A81562E1A4CC89B1B09C1 /* NoteSearchModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NoteSearchModule.swift; path = OpenNotes/NoteSearchModule.swift; sourceTree = "<group>"; };
+		7D3A81582E1A4CC89B1B09C1 /* NoteSearchModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = NoteSearchModule.m; path = OpenNotes/NoteSearchModule.m; sourceTree = "<group>"; };
 		7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ICloudBackupModule.swift; path = OpenNotes/ICloudBackupModule.swift; sourceTree = "<group>"; };
 		7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = ICloudBackupModule.m; path = OpenNotes/ICloudBackupModule.m; sourceTree = "<group>"; };
 		7D3A801C2E1A4CC89B1B09C1 /* ImageThumbnailEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImageThumbnailEncoder.swift; path = OpenNotes/ImageThumbnailEncoder.swift; sourceTree = "<group>"; };
@@ -135,6 +147,11 @@
 				F11748412D0307B40044C1D9 /* AppDelegate.swift */,
 				7D3A80142E1A4CC89B1B09C1 /* PDFUtilsModule.swift */,
 				7D3A80152E1A4CC89B1B09C1 /* PDFUtilsModule.m */,
+				7D3A81502E1A4CC89B1B09C1 /* HandwritingRecognizer.swift */,
+				7D3A81522E1A4CC89B1B09C1 /* PDFTextExtractor.swift */,
+				7D3A81542E1A4CC89B1B09C1 /* TextBoxWordLayout.swift */,
+				7D3A81562E1A4CC89B1B09C1 /* NoteSearchModule.swift */,
+				7D3A81582E1A4CC89B1B09C1 /* NoteSearchModule.m */,
 				7D3A80182E1A4CC89B1B09C1 /* ICloudBackupModule.swift */,
 				3DEFFA781C634A50BB097201 /* ICloudDriveNotebooks.swift */,
 				7D3A80192E1A4CC89B1B09C1 /* ICloudBackupModule.m */,
@@ -218,6 +235,7 @@
 				3DEFFA731C634A50BB097201 /* ICloudDriveUITests.swift */,
 				9E1A60A22F3B4C5D6E7F8A90 /* PortabilityUITests.swift */,
 				5A7E1C2D3B4F4A6E8D9C0B12 /* GithubStarPromptUITests.swift */,
+				7D3A815B2E1A4CC89B1B09C1 /* SearchUITests.swift */,
 				5C1D2E3F4A5B6C7D8E9F0A14 /* AnnotationVisibilityUITests.swift */,
 				5C1D2E3F4A5B6C7D8E9F0A12 /* LibraryFolderUITests.swift */,
 				7A1C2E9B4D5F60718293A4B6 /* EditorNavigationUITests.swift */,
@@ -484,6 +502,11 @@
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
 				7D3A80162E1A4CC89B1B09C1 /* PDFUtilsModule.swift in Sources */,
 				7D3A80172E1A4CC89B1B09C1 /* PDFUtilsModule.m in Sources */,
+				7D3A81512E1A4CC89B1B09C1 /* HandwritingRecognizer.swift in Sources */,
+				7D3A81532E1A4CC89B1B09C1 /* PDFTextExtractor.swift in Sources */,
+				7D3A81552E1A4CC89B1B09C1 /* TextBoxWordLayout.swift in Sources */,
+				7D3A81572E1A4CC89B1B09C1 /* NoteSearchModule.swift in Sources */,
+				7D3A81592E1A4CC89B1B09C1 /* NoteSearchModule.m in Sources */,
 				7D3A801A2E1A4CC89B1B09C1 /* ICloudBackupModule.swift in Sources */,
 				3DEFFA791C634A50BB097201 /* ICloudDriveNotebooks.swift in Sources */,
 				7D3A801B2E1A4CC89B1B09C1 /* ICloudBackupModule.m in Sources */,
@@ -512,6 +535,7 @@
 				3DEFFA721C634A50BB097201 /* ICloudDriveUITests.swift in Sources */,
 				9E1A60A12F3B4C5D6E7F8A90 /* PortabilityUITests.swift in Sources */,
 				5A7E1C2D3B4F4A6E8D9C0B11 /* GithubStarPromptUITests.swift in Sources */,
+				7D3A815A2E1A4CC89B1B09C1 /* SearchUITests.swift in Sources */,
 				5C1D2E3F4A5B6C7D8E9F0A13 /* AnnotationVisibilityUITests.swift in Sources */,
 				5C1D2E3F4A5B6C7D8E9F0A11 /* LibraryFolderUITests.swift in Sources */,
 				7A1C2E9B4D5F60718293A4B5 /* EditorNavigationUITests.swift in Sources */,

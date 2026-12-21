@@ -210,7 +210,7 @@ class PDFUtilsModule: NSObject {
   }
 
   /// A file URL for a file:// URI or a plain absolute path.
-  private static func localFileURL(_ path: String) -> URL? {
+  static func localFileURL(_ path: String) -> URL? {
     if path.hasPrefix("file://") {
       guard let url = URL(string: path), url.isFileURL else { return nil }
       return url

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Everything else keeps the default backup and
+     transfer; the search index is rebuilt on the device after a restore. -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="file" path="search-index/"/>
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="file" path="search-index/"/>
+  </device-transfer>
+</data-extraction-rules>

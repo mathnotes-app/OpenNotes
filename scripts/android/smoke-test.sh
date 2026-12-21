@@ -2,10 +2,12 @@
 # Android emulator smoke test for a release APK.
 #   usage: smoke-test.sh <apk> <touchscreen|stylus> <output-dir>
 # Launches the app, creates a notebook, draws (finger, or stylus in
-# stylus-only mode), relaunches and proves the ink persisted, exports a PDF
-# to the sharesheet, imports a PDF through the system document picker, turns
-# on Auto-save PDFs with a folder picked in the SAF tree picker, imports a
-# library .zip, and exports all notes as a .zip.
+# stylus-only mode), relaunches and proves the ink persisted, writes a word
+# and copies it as text through on-device recognition, exports a PDF to the
+# sharesheet, imports a PDF through the system document picker, finds the
+# handwriting and the PDF text from the library search, turns on Auto-save
+# PDFs with a folder picked in the SAF tree picker, imports a library .zip,
+# and exports all notes as a .zip.
 set -euo pipefail
 
 APK=$1
@@ -55,6 +57,11 @@ draw_strokes() {
   adb shell "$(python3 "$ROOT/scripts/android/gesture.py" "$1" "$OUT/blank.png")"
 }
 
+# Writes LEFT in block letters above the strokes, or lassos it.
+handwriting() {
+  adb shell "$(python3 "$ROOT/scripts/android/handwriting.py" "$1" "$OUT/blank.png" "$2")"
+}
+
 # A freshly booted emulator can show "System UI/Launcher isn't responding";
 # let the launcher settle and clear any such dialog before testing.
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null
@@ -93,6 +100,19 @@ REOPENED=$(wait_for_ink reopened $((DRAWN * 6 / 10)))
 echo "Ink pixels after relaunch: $REOPENED"
 [ $((REOPENED * 10)) -ge $((DRAWN * 6)) ] || fail "ink did not persist ($REOPENED of $DRAWN pixels)"
 
+# 3b. Write a word, lasso it and copy it as text: recognition runs on the
+# device. The flow pastes the text into find, which finds the word once the
+# note's index catches up. Injected samples are slower than a pen, so hold
+# for shapes is turned off first.
+flow disable-hold-to-shape
+handwriting "$INPUT" letters
+WRITTEN=$(wait_for_ink written $((REOPENED + 500)))
+echo "Ink pixels after writing LEFT: $WRITTEN"
+[ "$WRITTEN" -gt "$REOPENED" ] || fail "the handwritten word did not render"
+flow select-tool
+handwriting "$INPUT" lasso
+flow copy-selection-text
+
 # 4. Export the notebook as a PDF to the sharesheet.
 flow export-pdf
 
@@ -111,6 +131,9 @@ sleep 2
 shot store-1-library
 cp "$OUT/drawn.png" "$OUT/store-3-notebook.png"
 
+# 7. Library search: the handwriting, and the imported PDF's text layer.
+flow library-search
+
 # Waits until <path> exists on the device, up to <seconds>.
 wait_for_file() {
   local path=$1 seconds=$2
@@ -122,12 +145,12 @@ wait_for_file() {
   return 1
 }
 
-# 7. Auto-save PDFs to a folder chosen in the SAF picker: every note lands there.
+# 8. Auto-save PDFs to a folder chosen in the SAF picker: every note lands there.
 flow autosave-pdfs
 wait_for_file "/sdcard/Documents/OpenNotesPDFs/Android smoke.pdf" 120 || fail "auto-save did not write Android smoke.pdf"
 wait_for_file "/sdcard/Documents/OpenNotesPDFs/opennotes-smoke.pdf" 120 || fail "auto-save did not write opennotes-smoke.pdf"
 
-# 8. Import a library export (.zip); its folder appears in the library, and
+# 9. Import a library export (.zip); its folder appears in the library, and
 # auto-save mirrors the imported note into the same folder on disk.
 flow import-library
 wait_for_file "/sdcard/Documents/OpenNotesPDFs/Smoke folder/Imported from zip.pdf" 180 \
@@ -145,7 +168,7 @@ check_pdf "Android smoke.pdf" 2 612 792
 check_pdf "opennotes-smoke.pdf" 2 612 792
 check_pdf "Smoke folder/Imported from zip.pdf"
 
-# 9. Export all notes (.zip) to the sharesheet.
+# 10. Export all notes (.zip) to the sharesheet.
 flow export-library
 
 echo "Android smoke test passed ($INPUT input)."
