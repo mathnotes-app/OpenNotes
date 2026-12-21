@@ -59,6 +59,8 @@ export function LibraryHeader({
           <Pressable
             onPress={onBack}
             hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={t.library.backLabel}
             style={({ pressed }) => [styles.backButton, pressed && { opacity: 0.6 }]}
           >
             <Ionicons name="chevron-back" size={28} color={theme.colors.accent} />
