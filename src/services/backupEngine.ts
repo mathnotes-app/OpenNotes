@@ -8,13 +8,18 @@
 // Sync pushes local changes to the mirror. Restore pulls the mirror into an
 // EMPTY library (never over existing notes) - after which the catalog's own
 // reconciliation pass rebuilds anything the mirrored catalog missed.
+//
+// Trash is backed up exactly: trashed notes are ordinary catalog entries and
+// files, and deleted pages are mirrored from trashed-pages/<note id>/. A
+// trashed page's images and PDF page stay in its note's images/ and pdfs/
+// files, which are mirrored with the note.
 import { RECOVERED_NOTE_TITLE, parseCatalog, type Catalog } from './catalogStore.ts';
 
 export const BACKUP_SUBDIR = 'OpenNotesBackup';
 export const BACKUP_MANIFEST_NAME = 'manifest.json';
 export const BACKUP_CATALOG_NAME = 'notes-catalog.json';
 /** Documents-relative directories mirrored to the backup. */
-export const DATA_DIRS = ['notebook-bodies', 'pdfs', 'images'] as const;
+export const DATA_DIRS = ['notebook-bodies', 'pdfs', 'images', 'trashed-pages'] as const;
 const BODIES_PREFIX = `${DATA_DIRS[0]}/`;
 const ENSURE_DOWNLOAD_TIMEOUT_MS = 30000;
 
@@ -84,10 +89,30 @@ export function noteIdForRel(rel: string): string | null {
     if (dir === DATA_DIRS[2]) {
       return decodeURIComponent(rest[0]) || null;
     }
+    if (dir === DATA_DIRS[3] && rest.length === 2 && rest[1].endsWith('.json')) {
+      return decodeURIComponent(rest[0]) || null;
+    }
   } catch {
     return null;
   }
   return null;
+}
+
+/** The trashed page id of a mirrored trashed-pages/<note id>/<page id>.json path, else null. */
+export function trashedPageIdForRel(rel: string): string | null {
+  const [dir, ...rest] = rel.split('/');
+  if (dir !== DATA_DIRS[3] || rest.length !== 2 || !rest[1].endsWith('.json')) return null;
+  try {
+    return decodeURIComponent(rest[1].slice(0, -'.json'.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a mirrored file belongs to a trashed page that has left Trash. */
+function isTombstonedTrashedPage(rel: string, catalog: Catalog | null): boolean {
+  const id = trashedPageIdForRel(rel);
+  return id !== null && Boolean(catalog?.deletedTrashedPageIds?.[id]);
 }
 
 export interface RestoreAvailability {
@@ -250,11 +275,13 @@ export async function syncBackup(env: BackupEnv): Promise<BackupSyncResult> {
 
     for (const rel of Object.keys(previousFiles)) {
       if (localByRel.has(rel)) continue;
-      // Deletions propagate ONLY for explicitly tombstoned notes. A file that
-      // is merely missing locally (fresh install, partial restore, older
-      // device) stays in the backup untouched.
+      // Deletions propagate ONLY for explicitly tombstoned notes and trashed
+      // pages. A file that is merely missing locally (fresh install, partial
+      // restore, older device) stays in the backup untouched.
       const noteId = noteIdForRel(rel);
-      if (!noteId || !tombstones[noteId]) {
+      const tombstoned = (noteId !== null && Boolean(tombstones[noteId])) ||
+        isTombstonedTrashedPage(rel, localCatalog);
+      if (!tombstoned) {
         nextFiles[rel] = previousFiles[rel];
         continue;
       }
@@ -395,7 +422,10 @@ export function mergeBackupCatalog(
   }
 
   if (!changed) return null;
-  return { version: 1, notes, folders, deletedNoteIds: local.deletedNoteIds };
+  return {
+    version: 1, notes, folders, deletedNoteIds: local.deletedNoteIds,
+    ...(local.deletedTrashedPageIds ? { deletedTrashedPageIds: local.deletedTrashedPageIds } : {}),
+  };
 }
 
 /**
@@ -415,6 +445,7 @@ export async function restoreFromBackup(env: BackupEnv): Promise<RestoreResult> 
       env.warn,
     );
     const { rels } = await backupDataRels(env, backupDir, manifest);
+    const localCatalog = parseCatalog((await env.readLocalCatalog()) ?? '');
 
     let restored = 0;
     let failed = 0;
@@ -426,6 +457,8 @@ export async function restoreFromBackup(env: BackupEnv): Promise<RestoreResult> 
         continue;
       }
       if (await env.localFileExists(rel)) continue;
+      // A page restored or deleted here since the backup last synced stays out of Trash.
+      if (isTombstonedTrashedPage(rel, localCatalog)) continue;
       const abs = `${backupDir}/${rel}`;
       const downloaded = await env.ensureDownloaded(abs, ENSURE_DOWNLOAD_TIMEOUT_MS);
       if (!downloaded) {
@@ -490,7 +523,7 @@ export async function resumeRestoreIfIncomplete(env: BackupEnv): Promise<Restore
     for (const rel of listed) {
       if (!isSafeRelPath(rel)) continue;
       const noteId = noteIdForRel(rel);
-      if (!noteId || !localIds.has(noteId)) continue;
+      if (!noteId || !localIds.has(noteId) || isTombstonedTrashedPage(rel, localCatalog)) continue;
       if (!(await env.localFileExists(rel))) {
         resumable = true;
         break;

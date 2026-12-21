@@ -36,6 +36,7 @@
 		7D3A80422E1A4CC89B1B09C1 /* PencilInteractionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */; };
 		7D3A80442E1A4CC89B1B09C1 /* PencilInteractionModule.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */; };
 		7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */; };
+		7D3A80482E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */; };
 		9C2FD7C620026BB779139CCD /* libPods-OpenNotes.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A7A85B485F4321855B927960 /* libPods-OpenNotes.a */; };
 		AA1519DCA43664DFE64E36E9 /* InkVisibilityAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
@@ -83,6 +84,7 @@
 		7D3A80412E1A4CC89B1B09C1 /* PencilInteractionModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PencilInteractionModule.swift; path = OpenNotes/PencilInteractionModule.swift; sourceTree = "<group>"; };
 		7D3A80432E1A4CC89B1B09C1 /* PencilInteractionModule.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = PencilInteractionModule.m; path = OpenNotes/PencilInteractionModule.m; sourceTree = "<group>"; };
 		7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarUITests.swift; sourceTree = "<group>"; };
+		7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperAndTrashUITests.swift; sourceTree = "<group>"; };
 		7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InkVisibilityAssertions.swift; sourceTree = "<group>"; };
 		9B82DFB67047998EABD93C92 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-OpenNotes/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookStallUITests.swift; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				7A1C2E9B4D5F60718293A4B6 /* EditorNavigationUITests.swift */,
 				33A61D4CAFBD88E11AEFF939 /* NotebookInteractionUITests.swift */,
 				7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */,
+				7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */,
 			);
 			name = OpenNotesUITests;
 			path = OpenNotesUITests;
@@ -514,6 +517,7 @@
 				7A1C2E9B4D5F60718293A4B5 /* EditorNavigationUITests.swift in Sources */,
 				511FEA48B7554353BD76B271 /* NotebookInteractionUITests.swift in Sources */,
 				7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */,
+				7D3A80482E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

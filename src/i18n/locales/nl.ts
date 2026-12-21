@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresNl } from '../features/nl';
 
 export const nl: Strings = {
+  ...featuresNl,
   common: {
     cancel: 'Annuleer',
     delete: 'Verwijder',
@@ -152,8 +154,8 @@ export const nl: Strings = {
     system: "Systeem",
     light: "Licht",
     dark: "Donker",
-    returnToPen: "Na wissen terug naar pen",
-    returnToPenDetail: "Ga na elke wisbeweging terug naar de pen.",
+    returnToPen: "Na wissen terugschakelen",
+    returnToPenDetail: "Ga na elke gumbeweging terug naar de pen, markeerstift, waskrijt of kalligrafiepen die je gebruikte, met dezelfde kleur, grootte en punt.",
     size: "Grootte",
   },
   writing: {

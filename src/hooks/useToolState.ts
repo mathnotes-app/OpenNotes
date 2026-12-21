@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ContinuousEnginePoolToolState } from '@mathnotes/mobile-ink';
 import { DEFAULT_TOOL, TOOL_BY_TYPE, TOOL_DESCRIPTORS } from '../utils/toolPalette';
 import type { SupportedTool } from '../utils/toolPalette';
+import { isHighlighterTip, type HighlighterTip } from '../toolbar/penPresets';
 
 const KEY = '@opennotes:toolStateV2';
 const LEGACY_KEY = '@simple' + 'notes:toolStateV2';
@@ -16,7 +17,8 @@ function defaultPerTool(): Record<SupportedTool, ToolState> {
       toolType: descriptor.type,
       width: descriptor.defaultWidth,
       color: descriptor.defaultColor,
-      eraserMode: descriptor.type === 'eraser' ? 'pixel' : 'pixel',
+      eraserMode: 'pixel',
+      ...(descriptor.type === 'highlighter' ? { tip: 'round' as const } : {}),
     };
   }
   return out;
@@ -54,7 +56,12 @@ export function useToolState() {
               const merged = { ...prev };
               for (const key of Object.keys(parsed.perTool ?? {}) as SupportedTool[]) {
                 const value = parsed.perTool?.[key];
-                if (value) merged[key] = { ...merged[key], ...value, toolType: key };
+                if (!value) continue;
+                const { tip, ...rest } = value;
+                merged[key] = {
+                  ...merged[key], ...rest, toolType: key,
+                  ...(key === 'highlighter' && isHighlighterTip(tip) ? { tip } : {}),
+                };
               }
               return merged;
             });
@@ -122,13 +129,16 @@ export function useToolState() {
     });
   }, [perTool, persist]);
 
-  /** Switches to `toolType` with exactly the given color and width, in one update. */
+  /** Switches to `toolType` with exactly the given color, width and (for highlighters) tip, in one update. */
   const applyToolSettings = useCallback(
-    (toolType: SupportedTool, settings: { color: string; width: number }) => {
+    (toolType: SupportedTool, settings: { color: string; width: number; tip?: HighlighterTip }) => {
       setPerTool((prev) => {
         const merged = {
           ...prev,
-          [toolType]: { ...prev[toolType], color: settings.color, width: settings.width, toolType },
+          [toolType]: {
+            ...prev[toolType], color: settings.color, width: settings.width, toolType,
+            ...(toolType === 'highlighter' ? { tip: settings.tip ?? 'round' } : {}),
+          },
         };
         persist(merged, toolType);
         return merged;

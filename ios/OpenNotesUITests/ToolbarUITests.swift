@@ -43,15 +43,6 @@ final class ToolbarUITests: NotebookUITestCase {
     app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'preset-menu-' AND identifier != 'preset-menu-done'"))
   }
 
-  private func waitFor(_ predicate: NSPredicate, _ object: Any?, timeout: TimeInterval = 10) -> Bool {
-    XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: object)], timeout: timeout) == .completed
-  }
-
-  private func closePopover(_ app: XCUIApplication) {
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.8)).tap()
-    XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element(app, "tool-width-slider")))
-  }
-
   /// The size readout printed beside the "Size" caption in the tool settings card.
   private func sizeReadout(_ app: XCUIApplication) -> String {
     let caption = app.staticTexts.matching(NSPredicate(format: "label == %@", "Size")).firstMatch
@@ -197,6 +188,35 @@ final class ToolbarUITests: NotebookUITestCase {
     XCTAssertEqual(element(app, "preset-save-note").label, "You already have 8 presets. Delete one to save another.")
     attach(app, "Full preset list")
     tap(app, "preset-menu-done")
+    removeAllPresets(app)
+  }
+
+  func testChiselHighlighterPresetRestoresItsTip() {
+    let app = launchApp()
+    let viewport = createNote(app)
+    removeAllPresets(app)
+
+    setHighlighterTip(app, "chisel")
+    saveCurrentPen(app)
+    let chip = chips(app).firstMatch
+    XCTAssertTrue(chip.isSelected, "The chisel preset must match the current highlighter")
+    setFingerDrawing(app, true)
+    let y = viewport.frame.minY + viewport.frame.height * 0.4
+    drag(app, from: CGPoint(x: viewport.frame.midX - 120, y: y), to: CGPoint(x: viewport.frame.midX + 120, y: y - 60))
+    attach(app, "Chisel highlighter stroke")
+
+    // The same color and size with a round tip is a different pen.
+    setHighlighterTip(app, "round")
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == false"), chip), "A round tip must not match the chisel preset")
+    tap(app, "tool-pen")
+    chip.tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "tool-highlighter")))
+    XCTAssertTrue(chip.isSelected)
+    element(app, "tool-highlighter").tap()
+    XCTAssertTrue(waitFor(NSPredicate(format: "selected == true"), element(app, "highlighter-tip-chisel")),
+      "Applying the preset must bring back the chisel tip")
+    closePopover(app)
+    setHighlighterTip(app, "round")
     removeAllPresets(app)
   }
 

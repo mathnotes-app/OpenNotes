@@ -1,8 +1,10 @@
 import { removeVoiceNotes } from '../notebookTools/voiceStorage';
 import { forgetAnnotationVisibility } from '../notebookTools/annotationVisibility';
+import { forgetZoomLock } from './zoomLockStore';
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
 import type { BackgroundType, LineSpacing, NoteMetadata } from '../types/note';
 import { paperBackgroundType } from '../utils/paperSpacing';
+import { LEGACY_PAGE_SIZE, pageLayoutHeight, type NotePageSize } from '../utils/pageSize';
 import { noteId as makeNoteId } from '../utils/id';
 import { t } from '../i18n';
 import { createPromiseQueue } from '../utils/promiseQueue';
@@ -13,6 +15,7 @@ import { laterTimestamp } from '../utils/timestamps';
 import { deleteBody, readBody, writeBody, type BodyReadResult } from './noteBodyStorage';
 import { deletePdfForNote } from './pdfStorage';
 import { deleteImagesForNote } from './imageInsertStorage';
+import { deleteTrashedPagesForNotes } from './pageTrashStore';
 import { createPageThumbnail, THUMBNAIL_VERSION } from './thumbnailService';
 import { signalNoteSaved } from './portable/mirrorSignals';
 
@@ -43,6 +46,7 @@ export async function createNote(opts: {
   title?: string;
   backgroundType?: BackgroundType;
   lineSpacing?: LineSpacing;
+  pageSize?: NotePageSize;
 } = {}): Promise<NoteMetadata> {
   const now = new Date().toISOString();
   const meta: NoteMetadata = {
@@ -53,6 +57,7 @@ export async function createNote(opts: {
     updatedAt: now,
     backgroundType: opts.backgroundType ?? 'plain',
     lineSpacing: opts.lineSpacing ?? 'standard',
+    pageSize: opts.pageSize ?? LEGACY_PAGE_SIZE,
     pdfUri: null,
     thumbnailUri: null,
   };
@@ -118,7 +123,7 @@ export function getNoteThumbnail(note: NoteMetadata, force = false): Promise<str
         pageType: note.pdfUri ? 'pdf' as const : undefined, pdfPageNumber: note.pdfUri ? 1 : undefined,
       };
       const uri = await createPageThumbnail(page, paperBackgroundType(note.backgroundType, note.lineSpacing), note.pdfUri, 0,
-        () => epoch !== thumbnailEpoch);
+        () => epoch !== thumbnailEpoch, pageLayoutHeight(note.pageSize));
       if (!uri) return note.thumbnailUri;
       let currentUri = note.thumbnailUri;
       await catalogStore.mutate(catalog => {
@@ -186,9 +191,10 @@ export async function setNoteBackground(
   id: string,
   backgroundType: BackgroundType,
   pdfUri: string | null,
+  pageSize?: NotePageSize,
 ): Promise<NoteMetadata | null> {
   thumbnailRevisions.set(id, (thumbnailRevisions.get(id) ?? 0) + 1);
-  return updateMetadata(id, { backgroundType, pdfUri, thumbnailVersion: undefined });
+  return updateMetadata(id, { backgroundType, pdfUri, thumbnailVersion: undefined, ...(pageSize ? { pageSize } : {}) });
 }
 
 export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): Promise<NoteMetadata | null> {
@@ -196,9 +202,15 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
   return updateMetadata(id, { lineSpacing, thumbnailVersion: undefined });
 }
 
-/** Removes every file stored for a note. Callers serialize through noteIO. */
+export async function setNotePageSize(id: string, pageSize: NotePageSize): Promise<NoteMetadata | null> {
+  thumbnailRevisions.set(id, (thumbnailRevisions.get(id) ?? 0) + 1);
+  return updateMetadata(id, { pageSize, thumbnailVersion: undefined });
+}
+
+/** Removes every file stored for a note, its deleted pages in Trash included. Callers serialize through noteIO. */
 export async function deleteNoteFiles(id: string): Promise<void> {
-  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id)]);
+  await Promise.all([deleteBody(id), deletePdfForNote(id), deleteImagesForNote(id), removeVoiceNotes(id), forgetAnnotationVisibility(id),
+    forgetZoomLock(id), deleteTrashedPagesForNotes([id])]);
 }
 
 export async function deleteNote(id: string): Promise<void> {

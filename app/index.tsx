@@ -56,6 +56,7 @@ import { directContentCounts } from '../src/services/folderTree';
 import { useFolderActions } from '../src/components/library/useFolderActions';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../src/types/note';
 import { t } from '../src/i18n';
+import { PAPER_SIZES, type PaperSizeKind } from '../src/utils/pageSize';
 
 type Action =
   | { kind: 'newItem' }
@@ -92,7 +93,17 @@ export default function LibraryScreen() {
   }, []);
   const { preset, chooseCover, removeCover, presentPendingCover } = useNoteCover(refresh);
   useDriveLibraryRefresh(refresh);
-  useLibraryChangeRefresh(refresh);
+  // An open Trash list follows library changes too (an import with deleted
+  // pages, iCloud sync, a backup restore); it keeps showing until the new list is read.
+  const trashOpen = useRef(false);
+  trashOpen.current = trash !== null;
+  const refreshLibraryAndTrash = useCallback(async () => {
+    await refresh();
+    if (!trashOpen.current) return;
+    const next = await listTrash();
+    setTrash(old => old ? next : null);
+  }, [refresh]);
+  useLibraryChangeRefresh(refreshLibraryAndTrash);
 
   useEffect(() => {
     void refresh();
@@ -165,7 +176,7 @@ export default function LibraryScreen() {
     [router],
   );
 
-  const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing) => {
+  const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing, pageSize?: PaperSizeKind) => {
     if (creatingNoteRef.current) return;
     creatingNoteRef.current = true;
     setAction(null);
@@ -175,6 +186,7 @@ export default function LibraryScreen() {
           folderId: selectedFolderId,
           backgroundType,
           lineSpacing,
+          ...(pageSize ? { pageSize: PAPER_SIZES[pageSize] } : {}),
           title: title.trim() || undefined,
         });
         openNote(meta.id);
@@ -207,7 +219,7 @@ export default function LibraryScreen() {
       <LibraryHeader
         title="OpenNotes"
         rightActions={[
-          { key: 'trash', icon: 'trash-outline', accessibilityLabel: 'Trash',
+          { key: 'trash', icon: 'trash-outline', accessibilityLabel: t.pageTrash.title,
             onPress: () => void listTrash().then(setTrash).catch(() => Alert.alert(t.common.pleaseTryAgain)) },
           {
             key: 'preferences', icon: 'settings-outline',
@@ -344,7 +356,7 @@ export default function LibraryScreen() {
 
       <CreateNoteBackgroundSheet
         visible={action?.kind === 'createNoteBackground'}
-        onPick={(type, title, lineSpacing) => void handleCreateNote(type, title, lineSpacing)}
+        onPick={(type, title, lineSpacing, pageSize) => void handleCreateNote(type, title, lineSpacing, pageSize)}
         onClose={() => setAction(null)}
       />
 

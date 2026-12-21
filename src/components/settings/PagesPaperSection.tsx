@@ -11,6 +11,7 @@ import { paperName } from '../../utils/paperName';
 import { customLineSpacing, lineCount } from '../../utils/paperSpacing';
 import { LineSpacingSlider } from '../ui/LineSpacingSlider';
 import { SegmentRow, SettingsSection, SwitchRow } from './SettingsRows';
+import { PAPER_SIZE_KINDS, type NotePageSizeKind, type PaperSizeKind } from '../../utils/pageSize';
 
 export interface NoteLineSpacingControl {
   value: LineSpacing;
@@ -18,9 +19,25 @@ export interface NoteLineSpacingControl {
   busy: boolean;
 }
 
-export function PagesPaperSection({ noteLineSpacing }: { noteLineSpacing?: NoteLineSpacingControl }) {
+/** The open note's paper size. PDF notes show their size as fixed. */
+export interface NotePageSizeControl {
+  value: NotePageSizeKind;
+  onChange: (value: PaperSizeKind) => void;
+  busy: boolean;
+  /** PDF notes take their size from the document. */
+  locked: boolean;
+}
+
+const pageSizeChoices = (prefix: string) => PAPER_SIZE_KINDS.map(kind => ({
+  value: kind, label: `${t.paper.sizeName[kind]} (${t.paper.sizeDetail[kind]})`, testID: `${prefix}-${kind}`,
+}));
+
+export function PagesPaperSection({ noteLineSpacing, notePageSize }: {
+  noteLineSpacing?: NoteLineSpacingControl;
+  notePageSize?: NotePageSizeControl;
+}) {
   const theme = useTheme();
-  const { defaultPaper, setDefaultPaper } = usePreferences();
+  const { defaultPaper, setDefaultPaper, defaultPageSize, setDefaultPageSize } = usePreferences();
   const { paper, pull } = useNotebookOptions(theme.isDark);
   const defaultChoices = [
     { value: 'ask' as DefaultPaper, label: t.settings.askEveryTime, testID: 'default-paper-ask' },
@@ -42,6 +59,16 @@ export function PagesPaperSection({ noteLineSpacing }: { noteLineSpacing?: NoteL
       value={pull} onChange={value => changeOptions({ pull: value })} />
     <SegmentRow wrap label={t.settings.defaultPaper} detail={t.settings.defaultPaperDetail}
       value={defaultPaper} onChange={setDefaultPaper} choices={defaultChoices} />
+    <SegmentRow label={t.paper.defaultPageSize} detail={t.paper.defaultPageSizeDetail}
+      value={defaultPageSize} onChange={setDefaultPageSize} choices={pageSizeChoices('default-page-size')} />
+    {notePageSize ? notePageSize.locked
+      ? <SegmentRow label={t.paper.notePageSize} detail={t.paper.pdfPageSizeLocked} value="pdf" disabled
+        onChange={() => undefined} choices={[{ value: 'pdf', label: t.library.backgrounds.pdf, testID: 'note-page-size-pdf' }]} />
+      : <SegmentRow<NotePageSizeKind> label={t.paper.notePageSize} detail={t.paper.notePageSizeDetail}
+        value={notePageSize.value} disabled={notePageSize.busy}
+        onChange={value => { if (value !== 'pdf') notePageSize.onChange(value); }}
+        choices={pageSizeChoices('note-page-size')} />
+      : null}
     {noteLineSpacing ? <View>
       <SegmentRow label={t.library.lineSpacingTitle} detail={t.settings.noteLineSpacingDetail}
         value={noteLineSpacing.value} disabled={noteLineSpacing.busy} onChange={noteLineSpacing.onChange}

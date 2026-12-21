@@ -68,6 +68,8 @@ export async function renderSavedNotePdf(note: NoteMetadata, isCancelled: () => 
     data,
     pdfBackgroundUri: note.pdfUri,
     backgroundType: paperBackgroundType(note.backgroundType, note.lineSpacing),
+    // Letter or A4 sheets as in the editor; imported PDF pages keep their own size.
+    pageSize: note.pageSize,
     progress: new MirrorProgress(data.pages.length, isCancelled),
   });
 }

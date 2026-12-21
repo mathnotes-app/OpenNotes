@@ -6,19 +6,27 @@ import { RowCopy, SettingsSection } from './SettingsRows';
 import { spacing } from '../../theme/spacing';
 import { t } from '../../i18n';
 import {
-  PENCIL_ACTIONS,
   actionForSystemPreference,
+  actionsForGesture,
   type PencilAction,
   type PencilGesture,
 } from '../../pencil/pencilActions';
 import {
   getPreferredPencilActions,
   pencilInteractionAvailable,
+  stylusButtonAvailable,
   type PencilPreferredActions,
 } from '../../pencil/pencilInteraction';
+import { androidHasStylus } from '../../services/inputDevicesModule';
 import { setPencilAction, usePencilSettings } from '../../pencil/pencilPreferences';
 
-/** Apple Pencil double-tap and squeeze choices. Rendered only on iPad. */
+const showApplePencil = () => Platform.OS === 'ios' && Platform.isPad && pencilInteractionAvailable;
+const showStylusButton = () => Platform.OS === 'android' && stylusButtonAvailable && androidHasStylus;
+
+/**
+ * Apple Pencil double-tap, squeeze and long-squeeze choices on iPad, and the
+ * stylus side button on Android devices with a stylus.
+ */
 export function PencilSection() {
   const theme = useTheme();
   const settings = usePencilSettings();
@@ -33,22 +41,26 @@ export function PencilSection() {
     return () => { active = false; };
   }, []);
 
-  if (Platform.OS !== 'ios' || !Platform.isPad || !pencilInteractionAvailable) return null;
+  const apple = showApplePencil();
+  if (!apple && !showStylusButton()) return null;
 
   const label = (gesture: PencilGesture, action: PencilAction) => {
     if (action !== 'system') return t.pencil.actions[action];
-    const preferred = system?.[gesture];
+    const preferred = gesture === 'tap' ? system?.tap : system?.squeeze;
     return preferred ? t.pencil.systemChoice(t.pencil.actions[actionForSystemPreference(preferred)]) : t.pencil.actions.system;
   };
 
-  const gestures: Array<{ gesture: PencilGesture; title: string; detail?: string }> = [
+  const gestures: Array<{ gesture: PencilGesture; title: string; detail?: string }> = apple ? [
     { gesture: 'tap', title: t.pencil.doubleTap },
     { gesture: 'squeeze', title: t.pencil.squeeze, detail: t.pencil.squeezeDetail },
+    { gesture: 'longSqueeze', title: t.pencilGestures.longSqueeze, detail: t.pencilGestures.longSqueezeDetail },
+  ] : [
+    { gesture: 'stylusButton', title: t.pencilGestures.stylusButton, detail: t.pencilGestures.stylusButtonDetail },
   ];
 
   return (
-    <SettingsSection title={t.pencil.title} testID="settings-section-pencil">
-      <Text style={[styles.intro, { color: theme.colors.textSecondary }]}>{t.pencil.detail}</Text>
+    <SettingsSection title={apple ? t.pencil.title : t.pencilGestures.stylusTitle} testID="settings-section-pencil">
+      <Text style={[styles.intro, { color: theme.colors.textSecondary }]}>{apple ? t.pencil.detail : t.pencilGestures.stylusIntro}</Text>
       {gestures.map(({ gesture, title, detail }) => {
         const expanded = open === gesture;
         return (
@@ -68,7 +80,7 @@ export function PencilSection() {
               </Text>
               <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={theme.colors.textSecondary} />
             </Pressable>
-            {expanded ? PENCIL_ACTIONS.map((action) => {
+            {expanded ? actionsForGesture(gesture).map((action) => {
               const checked = settings[gesture] === action;
               return (
                 <Pressable
@@ -76,6 +88,7 @@ export function PencilSection() {
                   testID={`pencil-${gesture}-${action}`}
                   accessibilityRole="radio"
                   accessibilityState={{ checked }}
+                  accessibilityLabel={label(gesture, action)}
                   onPress={() => {
                     setPencilAction(gesture, action);
                     setOpen(null);

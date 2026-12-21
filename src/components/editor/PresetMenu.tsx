@@ -3,11 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { inkDisplayColor, resolveInkDisplayAppearance } from '@mathnotes/mobile-ink';
 import { Sheet } from '../ui/Sheet';
-import { PresetSwatch } from './PresetStrip';
+import { PresetSwatch, presetDescription } from './PresetStrip';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
-import { TOOL_BY_TYPE } from '../../utils/toolPalette';
 import { PEN_PRESET_LIMIT, type PenPreset } from '../../toolbar/penPresets';
 import { t } from '../../i18n';
 
@@ -93,7 +92,7 @@ export function PresetMenu({
                 testID={`preset-menu-${preset.id}`}
                 accessibilityRole="button"
                 accessibilityLabel={t.penPresets.use(preset.name)}
-                accessibilityHint={t.penPresets.describe(TOOL_BY_TYPE[preset.toolType].label, preset.width)}
+                accessibilityHint={presetDescription(preset)}
                 accessibilityState={{ selected: preset.id === activeId }}
                 onPress={() => onSelect(preset)}
                 style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.7 }]}
@@ -104,7 +103,7 @@ export function PresetMenu({
                     {preset.name}
                   </Text>
                   <Text numberOfLines={1} style={[typography.footnote, { color: theme.colors.textSecondary }]}>
-                    {t.penPresets.describe(TOOL_BY_TYPE[preset.toolType].label, preset.width)}
+                    {presetDescription(preset)}
                   </Text>
                 </View>
               </Pressable>

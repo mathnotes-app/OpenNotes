@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresIt } from '../features/it';
 
 export const it: Strings = {
+  ...featuresIt,
   common: {
     cancel: 'Annulla',
     delete: 'Elimina',
@@ -152,8 +154,8 @@ export const it: Strings = {
     system: "Sistema",
     light: "Chiaro",
     dark: "Scuro",
-    returnToPen: "Torna alla penna dopo la gomma",
-    returnToPenDetail: "Torna alla penna dopo ogni tratto di gomma.",
+    returnToPen: "Torna indietro dopo la gomma",
+    returnToPenDetail: "Dopo ogni tratto di gomma, torna alla penna, all'evidenziatore, al pastello o alla penna calligrafica che stavi usando, con lo stesso colore, spessore e punta.",
     size: "Dimensione",
   },
   writing: {

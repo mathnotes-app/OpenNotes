@@ -10,8 +10,9 @@ import type { AutosaveStatus } from '../../hooks/useAutosave';
 import { t } from '../../i18n';
 import { NoteTabStrip as TabStrip, type NoteTabActions } from '../../editorTabs/NoteTabStrip';
 import { PreferencesSheet } from '../ui/PreferencesSheet';
-import type { NoteLineSpacingControl } from '../settings/PagesPaperSection';
+import type { NoteLineSpacingControl, NotePageSizeControl } from '../settings/PagesPaperSection';
 import { GoToPagePopover, type PopoverAnchor } from './GoToPagePopover';
+import { zoomPercent } from '../../utils/zoomLock';
 
 export const EDITOR_HEADER_BAR_HEIGHT = 44;
 // The header re-renders with every page change; the strip only when its own inputs change.
@@ -43,6 +44,9 @@ export interface EditorHeaderProps {
   /** Present for the primary pane: shows note tabs instead of the title. */
   tabs?: NoteTabActions;
   noteLineSpacing?: NoteLineSpacingControl;
+  notePageSize?: NotePageSizeControl;
+  /** Locked zoom for this note; ratio is the locked scale relative to fit-to-width. */
+  zoomLock?: { locked: boolean; ratio: number | null; onToggle: () => void };
   onSplit?: () => void;
   closePane?: boolean;
 }
@@ -107,6 +111,19 @@ export function EditorHeader(props: EditorHeaderProps) {
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
             <Ionicons name="copy-outline" size={21} color={theme.colors.accent} />
           </Pressable>}
+          {props.zoomLock ? <Pressable testID="editor-zoom-lock" accessibilityRole="switch"
+            // A switch reports only on/off as its value, so the locked zoom goes in the label.
+            accessibilityLabel={props.zoomLock.locked && props.zoomLock.ratio !== null
+              ? `${t.zoomLock.label}, ${t.zoomLock.lockedAt(zoomPercent(props.zoomLock.ratio))}` : t.zoomLock.label}
+            accessibilityState={{ checked: props.zoomLock.locked }}
+            accessibilityHint={props.zoomLock.locked ? t.zoomLock.unlockHint : t.zoomLock.lockHint}
+            onPress={props.zoomLock.onToggle} hitSlop={8}
+            style={({ pressed }) => [styles.iconButton, props.zoomLock?.locked && [styles.lockedZoom, { backgroundColor: theme.colors.accentMuted }],
+              pressed && styles.pressed]}>
+            <Ionicons name={props.zoomLock.locked ? 'lock-closed' : 'lock-open-outline'} size={18} color={theme.colors.accent} />
+            {props.zoomLock.locked && props.zoomLock.ratio !== null && !compact
+              ? <Text style={[styles.lockText, { color: theme.colors.accent }]}>{zoomPercent(props.zoomLock.ratio)}</Text> : null}
+          </Pressable> : null}
           <Pressable accessibilityRole="button" accessibilityLabel={t.preferences.title}
             testID="editor-preferences" onPress={() => setSettingsOpen(true)} hitSlop={8}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
@@ -128,7 +145,7 @@ export function EditorHeader(props: EditorHeaderProps) {
       {/* Mounted only while open: closed menus cost nothing on header re-renders. */}
       {pageAnchor ? <GoToPagePopover anchor={pageAnchor} currentPage={currentPage} pageCount={pageCount}
         onJump={props.onJumpToPage} onScrub={props.onScrubToPage} onClose={() => setPageAnchor(null)} /> : null}
-      {settingsOpen ? <PreferencesSheet visible onClose={() => setSettingsOpen(false)} noteLineSpacing={props.noteLineSpacing} /> : null}
+      {settingsOpen ? <PreferencesSheet visible onClose={() => setSettingsOpen(false)} noteLineSpacing={props.noteLineSpacing} notePageSize={props.notePageSize} /> : null}
     </View>
   );
 }
@@ -143,5 +160,7 @@ const styles = StyleSheet.create({
   pagePill: { height: 28, minWidth: 52, paddingHorizontal: spacing.sm, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   pageText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   errorText: { fontSize: 12, fontWeight: '600', maxWidth: 110 },
+  lockedZoom: { flexDirection: 'row', gap: 3, width: undefined, minWidth: 36, paddingHorizontal: spacing.xs },
+  lockText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.5 },
 });

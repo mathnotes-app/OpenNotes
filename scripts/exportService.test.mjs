@@ -7,11 +7,56 @@ import { indexAssetsByPage } from '../src/utils/continuousAssets.ts';
 import { buildPdfHtml } from '../src/services/pdfExportHtml.ts';
 import { overlayLayerBoundaries } from '../src/utils/visualLayerOrder.ts';
 import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
+import * as pageSizeModule from '../src/utils/pageSize.ts';
+import * as nativeRasterPdf from '../src/services/nativeRasterPdf.ts';
+
+const LETTER_GEOMETRY = {
+  layout: pageSizeModule.pageLayout(pageSizeModule.LEGACY_PAGE_SIZE),
+  sheet: { width: pageSizeModule.LEGACY_PAGE_SIZE.widthPt, height: pageSizeModule.LEGACY_PAGE_SIZE.heightPt },
+};
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/exportService.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
+const printablePagesSource = ts.transpileModule(
+  readFileSync(new URL('../src/services/printablePages.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+
+/** printablePages.ts reading files through the harness's file system. */
+function printablePages(fileSystem) {
+  const exports = {};
+  vm.runInNewContext(printablePagesSource, { exports, Error, require(name) {
+    if (name === 'expo-file-system/legacy') return fileSystem;
+    throw new Error('Unexpected import: ' + name);
+  } });
+  return exports;
+}
+
+/** The Android native PDF writer, recording the pages it is given. */
+function rasterWriter({ failOnPage } = {}) {
+  const sessions = [];
+  return {
+    sessions,
+    async beginRasterPdf() {
+      sessions.push({ pages: [], finished: false, cancelled: false });
+      return 'pdf-' + sessions.length;
+    },
+    async addRasterPdfPage(id, page) {
+      const session = sessions[Number(id.slice(4)) - 1];
+      if (failOnPage === session.pages.length) throw new Error('Not enough memory to draw a PDF page');
+      session.pages.push(structuredClone(page));
+    },
+    async finishRasterPdf(id) {
+      sessions[Number(id.slice(4)) - 1].finished = true;
+      return 'file:///cache/pdf-raster/' + id + '.pdf';
+    },
+    async cancelRasterPdf(id) {
+      sessions[Number(id.slice(4)) - 1].cancelled = true;
+    },
+  };
+}
 
 function notebook(pages) {
   return {
@@ -27,7 +72,8 @@ function notebook(pages) {
   };
 }
 
-function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project } = {}) {
+function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExport, shareNotebookPdf, exportBookPages, project, pdfPageSizes, platform = 'ios', rasterPdf } = {}) {
+  const pageSizeReads = [];
   const printCalls = [];
   const batchCalls = [];
   const projectionCalls = [];
@@ -77,14 +123,18 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === 'expo-sharing') {
         return { isAvailableAsync: async () => false };
       }
-      if (name === 'react-native') return { PixelRatio: { get: () => 2 }, Platform: { OS: 'ios' } };
+      if (name === 'react-native') return { PixelRatio: { get: () => 2 }, Platform: { OS: platform } };
       if (name === './pdfUtilsModule') {
         return {
           resolvePdfRenderUri: async uri => uri ? preparePdfForRendering?.(uri) ?? uri : undefined,
           PDFUtilsModule: mergePdfFiles === null
             ? {}
             : {
-                shareNotebookPdf, exportBookPages,
+                shareNotebookPdf, exportBookPages, ...rasterPdf,
+                getPageSizes: async (uri) => {
+                  pageSizeReads.push(uri);
+                  return pdfPageSizes ?? Array.from({ length: 20 }, () => ({ width: 612, height: 792 }));
+                },
                 mergePdfFiles: async (uris) => {
                   mergeCalls.push(uris);
                   return mergePdfFiles ? mergePdfFiles(uris) : 'file:///merged.pdf';
@@ -97,13 +147,12 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === '../utils/visualLayerOrder') return { overlayLayerBoundaries };
       if (name === '../utils/paperSpacing') return { pageBackgroundType };
       if (name === './vectorNotebookExport') return { exportVectorNotebook: vectorExport };
+      if (name === '../utils/pageSize') return pageSizeModule;
+      if (name === './nativeRasterPdf') return nativeRasterPdf;
+      if (name === './printablePages') return printablePages(fileSystem);
       if (name === './pdfExportHtml') {
         return {
           buildPdfHtml,
-          NOTE_PAGE_WIDTH: 820,
-          NOTE_PAGE_HEIGHT: 1061,
-          PDF_PAGE_WIDTH: 612,
-          PDF_PAGE_HEIGHT: 792,
         };
       }
       throw new Error('Unexpected import: ' + name);
@@ -111,12 +160,14 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
   });
   return {
     exportNotebookAsPdf: exports.exportNotebookAsPdf,
+    renderNotebookPdf: exports.renderNotebookPdf,
     printCalls,
     batchCalls,
     projectionCalls,
     fileReads,
     deletedFiles,
     mergeCalls,
+    pageSizeReads,
   };
 }
 
@@ -252,9 +303,9 @@ test('page HTML preserves a uniform scale and escapes typed text', () => {
       content: '<script>alert("x")</script>',
       color: '#000000',
     }],
-  }]);
+  }], LETTER_GEOMETRY);
   assert.match(html, /transform:scale\(0\.995\d+/);
-  assert.match(html, /@page\{size:letter;margin:0\}/);
+  assert.match(html, /@page\{size:8\.5in 11in;margin:0\}/);
   assert.match(html, /width:8\.5in;height:11in/);
   assert.match(html, /object-fit:contain/);
   assert.doesNotMatch(html, /object-fit:fill/);
@@ -322,10 +373,10 @@ test('a long export fails clearly when the native merge is missing', async () =>
 
 test('base64 page rasters are embedded verbatim instead of escaped copies', () => {
   const raster = 'data:image/png;base64,' + 'A'.repeat(64) + '+/=';
-  const html = buildPdfHtml([{ rasterUri: raster, images: [], textBoxes: [] }]);
+  const html = buildPdfHtml([{ rasterUri: raster, images: [], textBoxes: [] }], LETTER_GEOMETRY);
 
   assert.ok(html.includes('src="' + raster + '"'));
-  const unsafe = buildPdfHtml([{ rasterUri: 'file:///a"b.png', images: [], textBoxes: [] }]);
+  const unsafe = buildPdfHtml([{ rasterUri: 'file:///a"b.png', images: [], textBoxes: [] }], LETTER_GEOMETRY);
   assert.ok(unsafe.includes('file:///a&quot;b.png'));
 });
 
@@ -387,7 +438,8 @@ test('exports through the vector writer with the prepared original PDF', async (
   });
   assert.equal(result.uri, 'file:///vector.pdf');
   assert.deepEqual(shares, [['file:///vector.pdf', 'Plans']]);
-  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined]]);
+  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined,
+    { kind: 'letter', widthPt: 612, heightPt: 792 }]]);
   assert.equal(h.printCalls.length, 0);
   assert.equal(h.batchCalls.length, 0);
 });
@@ -433,7 +485,7 @@ function vectorHarness() {
       if (name === '../utils/continuousAssets') return { indexAssetsByPage };
       if (name === '../utils/visualLayerOrder') return { textLayerOrder: () => 3 };
       if (name === '../utils/paperSpacing') return { pageBackgroundType };
-      if (name === './pdfExportHtml') return { NOTE_PAGE_WIDTH: 820, NOTE_PAGE_HEIGHT: 1061 };
+      if (name === '../utils/pageSize') return pageSizeModule;
       throw new Error(name);
     },
   });
@@ -599,4 +651,167 @@ test('vector page progress counts completed appends and stops on cancellation', 
   progress.cancelled = true;
   await assert.rejects(exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress), /cancelled/);
   assert.equal(output.length, 3);
+});
+
+test('an A4 note prints on exact A4 sheets with its taller page layout', async () => {
+  const h = harness();
+  const data = notebook([{}, {}]);
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const result = await h.exportNotebookAsPdf({ data, filename: 'a4', backgroundType: 'plain', pageSize: a4 });
+  assert.equal(result.ok, true);
+  assert.equal(h.printCalls.length, 1);
+  assert.equal(h.printCalls[0].width, 595.28);
+  assert.equal(h.printCalls[0].height, 841.89);
+  assert.equal(h.batchCalls[0][2], 1640);
+  assert.equal(h.batchCalls[0][3], 2320);
+  assert.equal(h.projectionCalls[0].height, 2320);
+  assert.match(h.printCalls[0].html, /@page\{size:8\.2678in 11\.6929in;margin:0\}/);
+  assert.match(h.printCalls[0].html, /\.content\{position:absolute;width:820px;height:1160px/);
+  assert.deepEqual(h.pageSizeReads, []);
+});
+
+test('the PDF mirror and library export render an A4 note on A4 sheets without sharing', async () => {
+  const h = harness();
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const uri = await h.renderNotebookPdf({ data: notebook([{}, {}, {}]), backgroundType: 'lined', pageSize: a4 });
+  assert.equal(typeof uri, 'string');
+  assert.deepEqual(h.printCalls.map(call => [call.width, call.height]), [[595.28, 841.89]]);
+  assert.equal(h.projectionCalls[0].height, 2320);
+  const letter = harness();
+  await letter.renderNotebookPdf({ data: notebook([{}]), backgroundType: 'plain' });
+  assert.deepEqual(letter.printCalls.map(call => [call.width, call.height]), [[612, 792]], 'a note without a size stays Letter');
+});
+
+test('imported PDF pages keep their own sheet and blank pages use the note paper', async () => {
+  const pdfPageSizes = [{ width: 595.28, height: 841.89 }, { width: 842, height: 595 }];
+  const h = harness({}, { pdfPageSizes });
+  const data = notebook([
+    { pageType: 'pdf', pdfPageNumber: 1 }, { pageType: 'pdf', pdfPageNumber: 2 }, { pageType: undefined },
+  ]);
+  const a4Pdf = { kind: 'pdf', widthPt: 595.28, heightPt: 841.89 };
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'mixed', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf', pageSize: a4Pdf,
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(h.pageSizeReads, ['file:///source.pdf']);
+  assert.equal(h.printCalls.length, 3);
+  assert.deepEqual([h.printCalls[0].width, h.printCalls[0].height], [595.28, 841.89]);
+  // A landscape page on a portrait canvas keeps its native width; the sheet grows to hold the canvas.
+  assert.equal(h.printCalls[1].width, 842);
+  assert.ok(Math.abs(h.printCalls[1].height - 842 * 1160 / 820) < 1e-9);
+  assert.deepEqual([h.printCalls[2].width, h.printCalls[2].height], [595.28, 841.89]);
+  assert.deepEqual([...h.mergeCalls[0]], ['file:///export-1.pdf', 'file:///export-2.pdf', 'file:///export-3.pdf']);
+});
+
+test('a PDF export fails explicitly when the source page sizes cannot be read', async () => {
+  const h = harness({}, { pdfPageSizes: [] });
+  const data = notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]);
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'broken', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /no readable size/);
+  assert.equal(h.printCalls.length, 0);
+});
+
+test('vector pages print on the note paper, or the source sheet for PDF pages', async () => {
+  const { exports, output, projections } = vectorHarness();
+  const data = notebook([{}, { pageType: 'pdf', pdfPageNumber: 3 }]);
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  await exports.exportVectorNotebook(data, 'file:///a.pdf', 'pdf', 2, [0, 1], undefined, undefined, a4);
+  assert.deepEqual(output.map(page => page.sheet), [{ width: 595.28, height: 841.89 }, 'source']);
+  assert.deepEqual(output.map(page => [page.width, page.height]), [[1640, 2320], [1640, 2320]]);
+  assert.equal(projections.length, 1);
+});
+
+test('a PDF export rejects non-finite source page sizes instead of printing them', async () => {
+  const h = harness({}, { pdfPageSizes: [{ width: Infinity, height: 792 }] });
+  const data = notebook([{ pageType: 'pdf', pdfPageNumber: 1 }]);
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'huge', backgroundType: 'pdf', pdfBackgroundUri: 'file:///source.pdf',
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /no readable size/);
+  assert.equal(h.printCalls.length, 0);
+});
+
+test('Android writes an A4 note natively on exact A4 sheets, with no WebView print and no merge', async () => {
+  const writer = rasterWriter();
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}, {}, {}]), filename: 'a4', pageSize: a4 });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.uri, 'file:///cache/pdf-raster/pdf-1.pdf');
+  assert.equal(h.printCalls.length, 0);
+  assert.equal(h.mergeCalls.length, 0);
+  const [session] = writer.sessions;
+  assert.equal(session.finished, true);
+  assert.deepEqual(session.pages.map(page => [page.sheet.width, page.sheet.height]), Array(3).fill([595.28, 841.89]));
+  assert.deepEqual(session.pages[0].layout, { width: 820, height: 1160 });
+  assert.deepEqual(session.pages.map(page => page.layers.map(layer => layer.kind)), Array(3).fill(['raster']));
+  const letter = rasterWriter();
+  await harness({}, { platform: 'android', rasterPdf: letter }).renderNotebookPdf({ data: notebook([{}]), backgroundType: 'plain' });
+  assert.deepEqual([letter.sessions[0].pages[0].sheet], [{ width: 612, height: 792 }], 'a note without a size stays Letter');
+});
+
+test('Android writes a long notebook into one file in page order while rendering in bounded batches', async () => {
+  const writer = rasterWriter();
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook(Array.from({ length: 20 }, () => ({}))), filename: 'long' });
+
+  assert.equal(result.ok, true);
+  assert.equal(writer.sessions.length, 1);
+  assert.equal(writer.sessions[0].pages.length, 20);
+  assert.ok(h.batchCalls.every(call => call[0].length <= 8));
+  assert.deepEqual(writer.sessions[0].pages.map(page => page.layers[0].uri),
+    [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4].map(n => 'data:image/png;base64,' + n));
+  assert.equal(h.mergeCalls.length, 0);
+});
+
+test('Android pages carry their photo, text and ink as positioned layers', async () => {
+  const writer = rasterWriter();
+  const h = harness({ 'file:///photo.png': 'cGhvdG8=' }, { platform: 'android', rasterPdf: writer });
+  const data = notebook([{
+    insertedElements: [{ id: 'p', type: 'image', sourceUri: 'file:///photo.png', x: 40, y: 50, width: 200, height: 100,
+      rotation: 90, cropRect: { x: 0.25, y: 0, width: 0.5, height: 1 } }],
+    textBoxes: [{ id: 't', x: 10, y: 20, width: 300, height: 80, content: 'Lab <notes>', color: '#1a2b3c', fontSize: 22 }],
+  }]);
+
+  assert.equal((await h.exportNotebookAsPdf({ data, filename: 'layers' })).ok, true);
+
+  const [page] = writer.sessions[0].pages;
+  // Same order as the HTML printer: visualLayerOrder puts an unordered text box under the photo.
+  assert.deepEqual(page.layers.map(layer => layer.kind), ['raster', 'text', 'image', 'raster']);
+  assert.equal(page.layers[3].ink, true, 'ink is drawn above the overlays it was split from');
+  assert.deepEqual(page.layers[2], {
+    kind: 'image', uri: 'data:image/png;base64,cGhvdG8=', x: 40, y: 50, width: 200, height: 100, rotation: 90,
+    image: { left: -100, top: -0, width: 400, height: 100 },
+  });
+  assert.deepEqual(page.layers[1], { kind: 'text', content: 'Lab <notes>', x: 10, y: 20, width: 300, height: 80, fontSize: 22, color: '#1a2b3c' });
+});
+
+test('an Android page that cannot be drawn fails the export and discards the partial PDF', async () => {
+  const writer = rasterWriter({ failOnPage: 1 });
+  const h = harness({}, { platform: 'android', rasterPdf: writer });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}, {}, {}]), filename: 'oom' });
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Not enough memory/);
+  assert.equal(writer.sessions[0].cancelled, true);
+  assert.equal(writer.sessions[0].finished, false);
+  assert.deepEqual(h.deletedFiles, []);
+});
+
+test('Android never falls back to the WebView printer when the native writer is missing', async () => {
+  const h = harness({}, { platform: 'android' });
+
+  const result = await h.exportNotebookAsPdf({ data: notebook([{}]), filename: 'missing-writer' });
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /PDF export is unavailable on this device/);
+  assert.equal(h.printCalls.length, 0);
 });

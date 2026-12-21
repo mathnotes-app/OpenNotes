@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresKo } from '../features/ko';
 
 export const ko: Strings = {
+  ...featuresKo,
   common: {
     cancel: '취소',
     delete: '삭제',
@@ -152,8 +154,8 @@ export const ko: Strings = {
     system: "시스템",
     light: "라이트",
     dark: "다크",
-    returnToPen: "지운 후 펜으로 돌아가기",
-    returnToPenDetail: "지우개를 사용할 때마다 펜으로 돌아갑니다.",
+    returnToPen: "지운 후 원래 도구로 돌아가기",
+    returnToPenDetail: "지우개로 한 번 지울 때마다 사용하던 펜, 형광펜, 크레용 또는 캘리그래피 펜으로 같은 색상, 굵기, 펜촉 그대로 돌아갑니다.",
     size: "크기",
   },
   writing: {

@@ -53,15 +53,6 @@ final class LibraryFolderUITests: NotebookUITestCase {
     card.press(forDuration: 0.8)
   }
 
-  private func confirmAlert(_ app: XCUIApplication, _ label: String) {
-    let button = app.alerts.buttons[label]
-    XCTAssertTrue(button.waitForExistence(timeout: 8))
-    // The audit ignores animation idleness. Do not tap through the alert transition.
-    Thread.sleep(forTimeInterval: 0.55)
-    button.tap()
-    XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
-  }
-
   private func waitForTitle(_ app: XCUIApplication, _ title: String) {
     XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), "Expected to be inside \(title)")
   }

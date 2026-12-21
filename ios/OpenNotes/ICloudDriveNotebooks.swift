@@ -80,7 +80,9 @@ final class ICloudDriveNotebooks: NSObject {
       guard values.isRegularFile == true, values.isSymbolicLink != true,
             ["manifest.json", "body.json", "source.pdf"].contains(name) ||
               name.range(of: #"^asset-[0-9]+\.[a-z0-9]{1,10}$"#, options: .regularExpression) != nil ||
-              name.range(of: #"^voice-[0-9]{1,16}\.m4a$"#, options: .regularExpression) != nil
+              name.range(of: #"^voice-[0-9]{1,16}\.m4a$"#, options: .regularExpression) != nil ||
+              // Library export packages carry deleted pages; Drive sync never writes them.
+              name.range(of: #"^trashed-page-[0-9]{1,6}\.json$"#, options: .regularExpression) != nil
       else { throw DriveError.invalidDocument }
     }
   }

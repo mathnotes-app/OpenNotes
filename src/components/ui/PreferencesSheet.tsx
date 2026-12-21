@@ -7,7 +7,7 @@ import { spacing } from '../../theme/spacing';
 import { AboutSection } from '../settings/AboutSection';
 import { BackupSection } from '../settings/BackupSection';
 import { LibrarySettingsSection } from '../settings/LibrarySettingsSection';
-import { PagesPaperSection, type NoteLineSpacingControl } from '../settings/PagesPaperSection';
+import { PagesPaperSection, type NoteLineSpacingControl, type NotePageSizeControl } from '../settings/PagesPaperSection';
 import { PencilSection } from '../settings/PencilSection';
 import { PortabilitySection } from '../settings/PortabilitySection';
 import { WritingSection } from '../settings/WritingSection';
@@ -16,10 +16,11 @@ import { WritingSection } from '../settings/WritingSection';
  * App settings, grouped into sections. Each section is its own component in
  * src/components/settings so new settings live beside the ones they relate to.
  */
-export function PreferencesSheet({ visible, onClose, noteLineSpacing }: {
+export function PreferencesSheet({ visible, onClose, noteLineSpacing, notePageSize }: {
   visible: boolean; onClose: () => void;
   /** The open note's line spacing, shown only for lined paper in the editor. */
   noteLineSpacing?: NoteLineSpacingControl;
+  notePageSize?: NotePageSizeControl;
 }) {
   const theme = useTheme();
   return <Sheet visible={visible} onClose={onClose}>
@@ -32,7 +33,7 @@ export function PreferencesSheet({ visible, onClose, noteLineSpacing }: {
     <ScrollView testID="settings-scroll" style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <WritingSection />
       <PencilSection />
-      <PagesPaperSection noteLineSpacing={noteLineSpacing} />
+      <PagesPaperSection noteLineSpacing={noteLineSpacing} notePageSize={notePageSize} />
       <LibrarySettingsSection />
       <BackupSection visible={visible} />
       <PortabilitySection />

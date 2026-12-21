@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_PENCIL_SETTINGS,
+  PENCIL_GESTURES,
   parsePencilSettings,
   type PencilAction,
   type PencilGesture,
@@ -34,10 +35,11 @@ function hydrate() {
     .then((raw) => {
       // A choice made before the stored value arrived wins for that gesture.
       const stored = parsePencilSettings(raw);
-      publish({
-        tap: changedGestures.has('tap') ? settings.tap : stored.tap,
-        squeeze: changedGestures.has('squeeze') ? settings.squeeze : stored.squeeze,
-      });
+      const next = { ...stored };
+      for (const gesture of PENCIL_GESTURES) {
+        if (changedGestures.has(gesture)) next[gesture] = settings[gesture];
+      }
+      publish(next);
     })
     .catch((error: unknown) => {
       if (__DEV__) console.warn('[PencilPreferences] load failed', error);

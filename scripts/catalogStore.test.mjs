@@ -412,3 +412,17 @@ test('REPRO: a PDF note saved before the app container moved is re-pointed at it
   const persisted = JSON.parse(env.catalogFile).notes.find((n) => n.id === 'note-pdf');
   assert.equal(persisted.pdfUri, 'file:///documents/pdfs/note-pdf.pdf');
 });
+
+test('page sizes survive the catalog, and notes saved before page sizes stay unset (US Letter)', () => {
+  const input = { version: 1, folders: [], notes: [
+    { id: 'legacy', backgroundType: 'plain' },
+    { id: 'a4', backgroundType: 'lined', pageSize: { kind: 'a4', widthPt: 595.28, heightPt: 841.89 } },
+    { id: 'pdf', backgroundType: 'pdf', pageSize: { kind: 'pdf', widthPt: 842, heightPt: 595 } },
+    { id: 'bad', backgroundType: 'plain', pageSize: { kind: 'pdf', widthPt: -5, heightPt: 595 } },
+  ] };
+  const notes = parseCatalog(JSON.stringify(parseCatalog(JSON.stringify(input)))).notes;
+  assert.equal('pageSize' in notes[0], false);
+  assert.deepEqual(notes[1].pageSize, { kind: 'a4', widthPt: 595.28, heightPt: 841.89 });
+  assert.deepEqual(notes[2].pageSize, { kind: 'pdf', widthPt: 842, heightPt: 595 });
+  assert.equal('pageSize' in notes[3], false);
+});

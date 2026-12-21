@@ -322,7 +322,7 @@ final class PortableFiles: NSObject, UIDocumentPickerDelegate {
       let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
       let values = try package.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
       guard values.isDirectory == true, values.isSymbolicLink != true else { throw ZipError.malformed("Not a notebook package") }
-      let allowed = #"^(manifest\.json|body\.json|source\.pdf|asset-[0-9]{1,6}\.[a-z0-9]{1,10}|voice-[0-9]{1,16}\.m4a)$"#
+      let allowed = #"^(manifest\.json|body\.json|source\.pdf|asset-[0-9]{1,6}\.[a-z0-9]{1,10}|voice-[0-9]{1,16}\.m4a|trashed-page-[0-9]{1,6}\.json)$"#
       var total: UInt64 = 0
       var copies: [(URL, URL)] = []
       for child in try FileManager.default.contentsOfDirectory(at: package, includingPropertiesForKeys: keys) {

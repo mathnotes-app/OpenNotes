@@ -27,6 +27,7 @@ library export and in the app's iCloud Drive folder.
 | `source.pdf` | when `hasPdf` is true | The original PDF that an annotated notebook is drawn on, unchanged. |
 | `asset-<n>.<ext>` | as referenced | Images and the custom cover. `<n>` is a decimal number. `<ext>` is one of `png jpg jpeg gif heic heif webp tif tiff bmp avif`. |
 | `voice-<digits>.m4a` | as listed in `voice` | Voice recordings (AAC in MPEG-4). |
+| `trashed-page-<n>.json` | as listed in `trashedPages` | A deleted page waiting in the notebook's Trash (below). `<n>` is a decimal number of at most six digits. |
 
 Readers ignore any other file. Writers create no other file.
 
@@ -44,6 +45,7 @@ Readers ignore any other file. Writers create no other file.
     "updatedAt": "2026-12-19T21:14:03.120Z",
     "backgroundType": "lined",
     "lineSpacing": "standard",
+    "pageSize": { "kind": "a4", "widthPt": 595.28, "heightPt": 841.89 },
     "pdfUri": null,
     "thumbnailUri": null,
     "customCoverUri": null
@@ -51,7 +53,8 @@ Readers ignore any other file. Writers create no other file.
   "hasBody": true,
   "hasPdf": false,
   "cover": "asset-3.jpg",
-  "voice": ["voice-1734642843120.m4a"]
+  "voice": ["voice-1734642843120.m4a"],
+  "trashedPages": ["trashed-page-0.json"]
 }
 ```
 
@@ -60,9 +63,11 @@ Readers ignore any other file. Writers create no other file.
 | `version` | Always `1` for this layout. Readers reject other values. |
 | `revision` | Random id of this write, `[A-Za-z0-9_-]{1,120}`. It changes on every save, so sync can tell versions apart. |
 | `note` | The notebook's metadata, as defined by `NoteMetadata` in `src/types/note.ts`. `id` matches `[A-Za-z0-9_-]{1,120}`. Dates are ISO 8601. `backgroundType` is one of `plain lined grid dotted graph pdf`. `lineSpacing` is `standard`, `narrow`, `compact` or `custom-<number>`. Device-local fields (`folderId`, `pdfUri`, `thumbnailUri`, `customCoverUri`) are written as `null`; the package files replace them. Fields the reader does not define are ignored. |
+| `note.pageSize` | Optional. The paper every page of the notebook is laid out on and exported to. `kind` is `letter` (612 by 792 points), `a4` (595.28 by 841.89 points) or `pdf`. For `letter` and `a4`, readers use those exact sizes and ignore `widthPt` and `heightPt`. For `pdf`, `widthPt` and `heightPt` are the size of the notebook's first PDF page, each from 72 to 14,400 points. A missing or unreadable `pageSize` means `letter`, the size of every notebook written before page sizes existed. |
 | `hasBody` | Whether `body.json` exists. If it is false, the notebook is a single blank page (or blank pages over `source.pdf`). |
 | `hasPdf` | Whether `source.pdf` exists. |
 | `cover` | Optional. The `asset-*` file used as the custom cover. |
+| `trashedPages` | Optional. The notebook's deleted pages in Trash, each a `trashed-page-<n>.json` file. No more than 10,000 entries, all unique. Library exports include them; packages synced through iCloud Drive leave them out, because a synced notebook is the live notebook rather than one device's Trash. iCloud Drive sync also ignores this field when it reads a package, since one notebook can be installed again on every update; only a library import installs these pages. |
 | `voice` | Optional. Voice recordings, oldest first. Each name is `voice-<digits>.m4a`, where the digits are the recording time in milliseconds since 1970. No more than 10,000 entries, all unique. Older packages do not have this field. Packages synced through iCloud Drive leave it out so that older releases on your other devices can still read them; library exports include it. |
 
 Reference: `src/services/iCloudNotebookFormat.ts` (`parseDriveManifest`) and
@@ -98,8 +103,11 @@ instead of a path on a device.
 }
 ```
 
-- **Coordinates** are in page points, with the origin at the top left of the
-  page. A paper page is 820 by 1061 points.
+- **Coordinates** are in page units, with the origin at the top left of the
+  page. Every page is 820 units wide. Its height follows the notebook's
+  `pageSize`: `round(820 * heightPt / widthPt)`, so 1061 for Letter and 1160
+  for A4. The ratio is limited to between 1:4 and 4:1. Exports print each page
+  on a sheet of exactly `widthPt` by `heightPt` points.
 - **`pdfPageNumber`** (1-based) links a page to a page of `source.pdf`.
 - **`data`** holds the page's ink. It is a JSON string,
   `{"pages":{"0":"<base64>"}}`. The base64 decodes to the mobile-ink stroke
@@ -121,12 +129,47 @@ instead of a path on a device.
 - **`insertedElements`** are images and rendered content. `sourceUri` and
   `renderedImageUri` name `asset-*` files.
 
+### `trashed-page-<n>.json`
+
+A page that was deleted from the notebook and can still be restored from
+Trash:
+
+```json
+{
+  "version": 1,
+  "id": "m1abd77-1c2b",
+  "noteId": "m1abc23-4d5e",
+  "noteTitle": "Linear algebra",
+  "pageNumber": 3,
+  "originalIndex": 2,
+  "remainingPageIds": ["page-1", "page-2", "page-4"],
+  "trashedAt": "2026-12-18T10:31:00.000Z",
+  "paper": { "backgroundType": "lined", "lineSpacing": "standard", "pageSize": { "kind": "a4", "widthPt": 595.28, "heightPt": 841.89 } },
+  "page": { "id": "page-3", "title": "Page 3", "rotation": 0, "data": "{\"pages\":{\"0\":\"BAAAAAEAAAAA...\"}}" }
+}
+```
+
+- **`page`** is one page in the `body.json` page format. Its ink is
+  self-contained (it does not depend on other pages' stroke order), and its
+  image references name `asset-*` files of the same package.
+- **`originalIndex`** (0-based) and **`remainingPageIds`** let Restore put the
+  page back where it was. If the notebook's pages changed since, it goes at
+  the end. **`pageNumber`** is the 1-based number shown in Trash.
+- **`paper`** is the notebook's paper when the page was deleted. It rebuilds a
+  notebook for the page if the original notebook is gone.
+- On import, each entry gets a new `id` and the `noteId` and `noteTitle` of the
+  notebook it arrives in.
+
+Reference: `src/utils/pageTrash.ts` (`parseTrashedPage`).
+
 ### Reading a package safely
 
 The app treats every package as untrusted input:
 
 - `manifest.json` is size-limited and validated field by field.
-- Asset and voice names must match the patterns above.
+- Asset, voice and deleted-page names must match the patterns above.
+- Each `trashed-page-<n>.json` is size-limited like `body.json` and validated
+  field by field before anything is written.
 - Images are copied only from the package itself.
 - A changed `source.pdf` never replaces an existing notebook's PDF; it arrives
   as a separate notebook.
@@ -165,9 +208,13 @@ Notebooks/
   in the same folders as the app. These files are for reading and printing.
   Import never reads them.
 - **`Notebooks/`** has every notebook as a lossless `.opennotes` package,
-  including voice recordings. Folder structure is the same as `PDF/`.
-- Notebooks in Trash are not exported. A notebook whose folder is in Trash is
-  exported at the top level.
+  including voice recordings and the notebook's deleted pages in Trash. Folder
+  structure is the same as `PDF/`.
+- Notebooks in Trash are not exported, and neither are their deleted pages. A
+  notebook whose folder is in Trash is exported at the top level.
+- **Page sizes.** Every PDF is printed on the notebook's paper (Letter or A4),
+  and pages of an imported PDF keep their own size. Each package records
+  `note.pageSize`, so an import lays the notebook out exactly as before.
 - **Names** follow the rules in section 4. Two notebooks with the same title
   in the same folder become `Title.pdf` and `Title (2).pdf`, numbered in order
   of creation.
@@ -224,7 +271,7 @@ that contains `.opennotes` packages, or (on iPhone and iPad) a single
   `__MACOSX/` and anything that is not inside a package are ignored.
 - **Merges, never duplicates:**
   - A notebook already in the library with the same id and the same
-    `updatedAt` is skipped.
+    `updatedAt` is skipped, together with its deleted pages.
   - A notebook whose id is taken by a different note, or by one in Trash or
     deleted, arrives as a new copy.
   - Folders with the same id are reused.
@@ -251,8 +298,17 @@ OpenNotes > PDFs**.
   - A PDF you edited elsewhere is kept, and the update is saved next to it
     with a new number.
   - Folders are removed only when OpenNotes created them and they are empty.
+- **Page sizes.** PDFs are printed on the notebook's paper (Letter or A4), and
+  pages of an imported PDF keep their own size. Changing a notebook's paper
+  writes its PDF again.
+- **Android PDFs.** On Android, every PDF (auto-saved or exported) has one
+  lossless image per page. That image holds the page with its ink, photos and
+  typed text, drawn at the screen's resolution. Typed text is part of that image,
+  so it cannot be selected or searched in the PDF. On iPhone and iPad, ink and
+  text stay vector.
 - **Trash.** Moving a notebook to Trash removes its PDF; restoring it writes
-  the PDF again. The PDF folder then always matches the notebooks you can
+  the PDF again. Deleting a page, or restoring one from Trash, writes the
+  notebook's PDF again with its current pages. The PDF folder then always matches the notebooks you can
   open. The notebook itself stays recoverable in the app's Trash.
 - **Turning it off** keeps every PDF already saved.
 - **iCloud Drive.** Each device writes to its own folder. It is `PDFs` for

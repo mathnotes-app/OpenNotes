@@ -5,6 +5,7 @@
 import type { BackgroundType, FolderMetadata, NoteMetadata } from '../types/note';
 import { createPromiseQueue } from '../utils/promiseQueue.ts';
 import { isLineSpacing } from '../utils/paperSpacing.ts';
+import { parseNotePageSize } from '../utils/pageSize.ts';
 import { repairFolderHierarchy } from './folderTree.ts';
 
 // Record<BackgroundType, true> forces a compile error if BackgroundType ever
@@ -41,6 +42,12 @@ export interface Catalog {
    * backup copy. Pruned after TOMBSTONE_TTL_MS.
    */
   deletedNoteIds: Record<string, string>;
+  /**
+   * Tombstones for trashed pages that left Trash (restored or deleted
+   * permanently), so backup sync removes their mirrored copies. Same rule and
+   * pruning as deletedNoteIds. Absent in catalogs written before page trash.
+   */
+  deletedTrashedPageIds?: Record<string, string>;
 }
 
 export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -108,6 +115,11 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
+function pageSizeField(value: unknown): Pick<NoteMetadata, 'pageSize'> {
+  const pageSize = parseNotePageSize(value);
+  return pageSize ? { pageSize } : {};
+}
+
 function normalizeNote(value: unknown): NoteMetadata | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
@@ -126,6 +138,7 @@ function normalizeNote(value: unknown): NoteMetadata | null {
     backgroundType,
     ...(isLineSpacing(v.lineSpacing)
       ? { lineSpacing: v.lineSpacing } : {}),
+    ...pageSizeField(v.pageSize),
     pdfUri: isNonEmptyString(v.pdfUri) ? v.pdfUri : null,
     thumbnailUri: isNonEmptyString(v.thumbnailUri) ? v.thumbnailUri : null,
     ...(isNonEmptyString(v.customCoverUri) ? { customCoverUri: v.customCoverUri } : {}),
@@ -179,15 +192,29 @@ export function parseCatalog(raw: string): Catalog | null {
       folders.push(folder);
     }
   }
-  const deletedNoteIds: Record<string, string> = {};
-  if (typeof v.deletedNoteIds === 'object' && v.deletedNoteIds !== null) {
-    for (const [id, deletedAt] of Object.entries(v.deletedNoteIds as Record<string, unknown>)) {
-      if (isNonEmptyString(id) && isNonEmptyString(deletedAt)) {
-        deletedNoteIds[id] = deletedAt;
-      }
-    }
+  const deletedNoteIds = parseTombstones(v.deletedNoteIds);
+  const deletedTrashedPageIds = parseTombstones(v.deletedTrashedPageIds);
+  return {
+    version: 1, notes, folders, deletedNoteIds,
+    ...(Object.keys(deletedTrashedPageIds).length > 0 ? { deletedTrashedPageIds } : {}),
+  };
+}
+
+function parseTombstones(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof value !== 'object' || value === null) return out;
+  for (const [id, deletedAt] of Object.entries(value as Record<string, unknown>)) {
+    if (isNonEmptyString(id) && isNonEmptyString(deletedAt)) out[id] = deletedAt;
   }
-  return { version: 1, notes, folders, deletedNoteIds };
+  return out;
+}
+
+/** Records that a trashed page left Trash, pruning expired page tombstones. */
+export function withTrashedPageTombstone(catalog: Catalog, id: string, nowIso: string): Catalog {
+  return {
+    ...catalog,
+    deletedTrashedPageIds: { ...pruneTombstones(catalog.deletedTrashedPageIds ?? {}, nowIso), [id]: nowIso },
+  };
 }
 
 function parseIndex(raw: string | null): string[] {
@@ -342,7 +369,7 @@ async function reconcileCatalog(
   });
 
   const base: Catalog = changed
-    ? { version: 1, notes, folders: catalog.folders, deletedNoteIds }
+    ? { ...catalog, notes, deletedNoteIds }
     : catalog;
   const repaired = repairFolderHierarchy(base);
   return { catalog: repaired.catalog, changed: changed || repaired.changed };

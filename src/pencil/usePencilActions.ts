@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
-import { commandForAction, resolvePencilAction, type PencilCommand } from './pencilActions';
+import { commandForAction, gestureForEvent, resolvePencilAction, type PencilCommand, type PencilToolContext } from './pencilActions';
 import type { PencilEvent } from './pencilInteraction';
 import { getPencilSettings, loadPencilSettings } from './pencilPreferences';
 import { markPencilPane, registerPencilPane } from './pencilFocus';
-import { isPresetTool, type PenPreset } from '../toolbar/penPresets';
+import type { PenPreset } from '../toolbar/penPresets';
+import type { ToolHistory } from './useToolHistory';
 import { penPresetStore } from '../toolbar/usePenPresets';
 import { TOOL_BY_TYPE, type SupportedTool } from '../utils/toolPalette';
 
 export interface PencilActionHandlers {
   /** When true, Pencil gestures in this pane do nothing (e.g. annotations are hidden). */
   inert?: boolean;
-  current: { toolType: SupportedTool; color: string; width: number };
+  current: PencilToolContext['current'];
   selectTool: (tool: SupportedTool) => void;
   applyPreset: (preset: PenPreset) => void;
   openColorPicker: (tool: SupportedTool) => void;
   toggleRecording: () => void;
   undo: () => void;
+  /** The pane's tool history, shared with switch-back-after-erasing. */
+  history: ToolHistory;
 }
 
 const supportsColor = (tool: SupportedTool) => TOOL_BY_TYPE[tool].supportsColor;
@@ -30,27 +33,19 @@ export function usePencilActions(handlers: PencilActionHandlers) {
   const paneKey = useId();
   const latest = useRef(handlers);
   latest.current = handlers;
-  const previousTool = useRef<SupportedTool | null>(null);
-  const lastDrawingTool = useRef<SupportedTool>('pen');
-  const lastTool = useRef(handlers.current.toolType);
-
-  const activeTool = handlers.current.toolType;
-  useEffect(() => {
-    if (lastTool.current !== activeTool) previousTool.current = lastTool.current;
-    lastTool.current = activeTool;
-    if (isPresetTool(activeTool)) lastDrawingTool.current = activeTool;
-  }, [activeTool]);
-
   useEffect(() => {
     void loadPencilSettings();
     return registerPencilPane(paneKey, (event: PencilEvent) => {
       const current = latest.current;
       if (current.inert) return;
-      const action = resolvePencilAction(getPencilSettings()[event.gesture], event.preferredAction);
+      const settings = getPencilSettings();
+      const gesture = gestureForEvent(event, settings);
+      if (!gesture) return;
+      const action = resolvePencilAction(settings[gesture], event.preferredAction);
       const command = commandForAction(action, {
         current: current.current,
-        previousTool: previousTool.current,
-        lastDrawingTool: lastDrawingTool.current,
+        previousTool: current.history.previousTool(),
+        lastDrawingTool: current.history.lastDrawingTool(),
         presets: penPresetStore.getSnapshot(),
         supportsColor,
       });

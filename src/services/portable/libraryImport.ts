@@ -129,7 +129,9 @@ interface InstallOutcome { imported: number; unchanged: number; failed: string[]
 
 /** The JSON files a staged notebook parses in memory must fit their caps first. */
 async function checkStagedSizes(stage: string): Promise<void> {
-  const caps: Array<[string, number]> = [['manifest.json', DEFAULT_LIMITS.maxManifestBytes], ['body.json', DEFAULT_LIMITS.maxBodyBytes]];
+  const trashed = (await FS.readDirectoryAsync(stage)).filter(name => /^trashed-page-[0-9]{1,6}\.json$/.test(name));
+  const caps: Array<[string, number]> = [['manifest.json', DEFAULT_LIMITS.maxManifestBytes], ['body.json', DEFAULT_LIMITS.maxBodyBytes],
+    ...trashed.map((name): [string, number] => [name, DEFAULT_LIMITS.maxBodyBytes])];
   for (const [name, cap] of caps) {
     const info = await FS.getInfoAsync(stage + name);
     if (info.exists && (info.isDirectory || info.size > cap)) throw new ArchiveError('too-large', `${name} is too large`);
@@ -165,7 +167,7 @@ async function installBatch(items: StagedPackage[], folderIds: Map<string, strin
         }
         let installed: NoteMetadata;
         try {
-          installed = await installStagedNotebook(item.stage, manifest, decision.id);
+          installed = await installStagedNotebook(item.stage, manifest, decision.id, { trashedPages: true });
         } catch (error) {
           // The id is new to this library, so these files belong to the failed install only.
           await deleteNoteFiles(decision.id).catch(cleanup => console.warn('[libraryImport] cleanup failed', cleanup));

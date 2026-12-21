@@ -1,6 +1,9 @@
 // Master string catalog. Every other locale file is typed as `Strings`, so
 // the compiler enforces that no key is ever missing from a translation.
+import { featuresEn } from '../features/en';
+
 export const en = {
+  ...featuresEn,
   common: {
     cancel: 'Cancel',
     delete: 'Delete',
@@ -152,8 +155,8 @@ export const en = {
     system: "System",
     light: "Light",
     dark: "Dark",
-    returnToPen: "Return to pen after erasing",
-    returnToPenDetail: "Switch back to the pen after each eraser stroke.",
+    returnToPen: "Switch back after erasing",
+    returnToPenDetail: "After each eraser stroke, go back to the pen, highlighter, crayon or calligraphy pen you were using, with the same color, size and tip.",
     size: "Size",
   },
   writing: {

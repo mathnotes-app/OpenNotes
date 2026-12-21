@@ -30,6 +30,7 @@ import { listFolders } from '../../src/services/foldersRepo';
 import { byUpdatedDesc } from '../../src/utils/timestamps';
 import { directContentCounts, folderPath } from '../../src/services/folderTree';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../../src/types/note';
+import { PAPER_SIZES, type PaperSizeKind } from '../../src/utils/pageSize';
 
 type Action =
   | { kind: 'newItem' }
@@ -103,7 +104,7 @@ export default function FolderScreen() {
     router.push(`/folder/${folderId}`);
   }, [router]);
 
-  const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing) => {
+  const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing, pageSize?: PaperSizeKind) => {
     if (!folder || creatingNoteRef.current) return;
     creatingNoteRef.current = true;
     setAction(null);
@@ -114,6 +115,7 @@ export default function FolderScreen() {
           folderId: folder.id,
           backgroundType,
           lineSpacing,
+          ...(pageSize ? { pageSize: PAPER_SIZES[pageSize] } : {}),
           title: title.trim() || undefined,
         });
         router.push(`/note/${meta.id}`);
@@ -243,7 +245,7 @@ export default function FolderScreen() {
 
       <CreateNoteBackgroundSheet
         visible={action?.kind === 'createNoteBackground'}
-        onPick={(type, title, lineSpacing) => void handleCreateNote(type, title, lineSpacing)}
+        onPick={(type, title, lineSpacing, pageSize) => void handleCreateNote(type, title, lineSpacing, pageSize)}
         onClose={() => setAction(null)}
       />
 

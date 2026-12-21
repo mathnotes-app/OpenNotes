@@ -3,8 +3,9 @@ import { Image, type ImageStyle, type StyleProp } from 'react-native';
 import type { NotebookPage } from '@mathnotes/mobile-ink';
 import { createPageThumbnail } from '../../services/thumbnailService';
 
-export function PageThumbnailImage({ page, pageIndex, backgroundType, pdfUri, style }: {
+export function PageThumbnailImage({ page, pageIndex, backgroundType, pdfUri, pageHeight, style }: {
   page: NotebookPage;
+  pageHeight: number;
   pageIndex: number;
   backgroundType: string;
   pdfUri?: string | null;
@@ -20,10 +21,10 @@ export function PageThumbnailImage({ page, pageIndex, backgroundType, pdfUri, st
   const uri = cover?.page === renderPage ? cover.uri : renderPage.previewUri;
   useEffect(() => {
     let active = true;
-    void createPageThumbnail(renderPage, backgroundType, pdfUri, pageIndex, () => !active)
+    void createPageThumbnail(renderPage, backgroundType, pdfUri, pageIndex, () => !active, pageHeight)
       .then(next => { if (active) setCover({ page: renderPage, uri: next }); })
       .catch(() => { if (active) setCover({ page: renderPage, uri: renderPage.previewUri ?? null }); });
     return () => { active = false; };
-  }, [renderPage, backgroundType, pdfUri, pageIndex]);
+  }, [renderPage, backgroundType, pdfUri, pageIndex, pageHeight]);
   return uri ? <Image source={{ uri }} style={style} resizeMode="cover" /> : null;
 }

@@ -1,6 +1,8 @@
 import type { Strings } from './en';
+import { featuresEs } from '../features/es';
 
 export const es: Strings = {
+  ...featuresEs,
   common: {
     cancel: 'Cancelar',
     delete: 'Eliminar',
@@ -152,8 +154,8 @@ export const es: Strings = {
     system: "Sistema",
     light: "Claro",
     dark: "Oscuro",
-    returnToPen: "Volver al bolígrafo después de borrar",
-    returnToPenDetail: "Volver al bolígrafo después de cada trazo de borrador.",
+    returnToPen: "Volver después de borrar",
+    returnToPenDetail: "Tras cada trazo del borrador, vuelve al bolígrafo, marcador, cera o pluma de caligrafía que estabas usando, con el mismo color, grosor y punta.",
     size: "Tamaño",
   },
   writing: {

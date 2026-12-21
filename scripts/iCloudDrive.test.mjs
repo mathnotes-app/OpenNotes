@@ -11,6 +11,7 @@ import ts from 'typescript';
 import * as format from '../src/services/iCloudNotebookFormat.ts';
 import * as catalogFormat from '../src/services/catalogStore.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
+import * as pageTrash from '../src/utils/pageTrash.ts';
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/iCloudDrive.ts', import.meta.url), 'utf8'),
@@ -266,6 +267,8 @@ test('an actual package round trip preserves PDF and image bytes and reuses unch
     if (name === './iCloudNotebookFormat') return format;
     if (name === './portable/mirrorSignals') return { signalLibraryChanged: () => {} };
     if (name === '../notebookTools/voiceStorage') return { voiceDirectory: scope => root + 'voice-notes/v1-' + encodeURIComponent(scope) + '/' };
+    if (name === './pageTrashStore') return { listTrashedPagesForNote: async () => [], saveTrashedPage: async () => {} };
+    if (name === '../utils/pageTrash') return pageTrash;
     throw Error('Unexpected import: ' + name);
   } });
   const voiceBytes = Buffer.from('fake m4a audio');
@@ -319,4 +322,18 @@ test('sync ignores the PDF mirror folder and anything that is not a top-level pa
     assert.equal(format.isSyncedNotebookName(name), false, name);
   }
   assert.equal(format.isSyncedNotebookName('Lecture — note-1-abc.opennotes'), true);
+});
+
+test('the portable notebook format carries the note page size', () => {
+  const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
+  const manifest = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', hasBody: true, hasPdf: false,
+    note: { id: 'note-a4', title: 'A4', updatedAt: '2026-12-01T00:00:00.000Z', backgroundType: 'grid', pageSize: a4 },
+  }));
+  assert.deepEqual(manifest.note.pageSize, a4);
+  const legacy = format.parseDriveManifest(JSON.stringify({
+    version: 1, revision: 'r1', hasBody: true, hasPdf: false,
+    note: { id: 'note-old', title: 'Old', updatedAt: '2026-12-01T00:00:00.000Z', backgroundType: 'grid' },
+  }));
+  assert.equal(legacy.note.pageSize, undefined);
 });

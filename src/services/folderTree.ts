@@ -24,6 +24,15 @@ export interface TrashEntry {
   /** For folders: notes and subfolders that went to Trash with it. */
   noteCount?: number;
   folderCount?: number;
+  /** For notes: deleted pages of this note that are also in Trash. */
+  trashedPageCount?: number;
+  /** Set for a deleted page; `title` is then its note's title. */
+  page?: {
+    pageNumber: number;
+    noteId: string;
+    /** 'trash' when its note is in Trash too, 'gone' when the note no longer exists. */
+    note: 'live' | 'trash' | 'gone';
+  };
 }
 
 export class FolderHierarchyError extends Error {

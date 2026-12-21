@@ -6,10 +6,25 @@ import { noteId } from '../utils/id';
 import { ensureDirectoryForSyncedPdf, pdfUriForNote } from './pdfStorage';
 import { createEmptyNotebookData, readBody, writeBody } from './noteBodyStorage';
 import {
-  mapNotebookAssets, parseDriveManifest, STAGING_DIRECTORY, validateAssetName, voiceClipName, voicePackageName,
-  type DriveManifest,
+  mapNotebookAssets, parseDriveManifest, STAGING_DIRECTORY, trashedPagePackageName, validateAssetName, voiceClipName,
+  voicePackageName, type DriveManifest,
 } from './iCloudNotebookFormat';
 import { voiceDirectory } from '../notebookTools/voiceStorage';
+import { listTrashedPagesForNote, saveTrashedPage } from './pageTrashStore';
+import { parseTrashedPage, type TrashedPage } from '../utils/pageTrash';
+
+/** A deleted page is parsed in memory, like body.json; larger files are rejected unread. */
+const MAX_TRASHED_PAGE_BYTES = 256 * 1024 * 1024;
+
+export interface StageOptions {
+  /** Library exports include voice recordings; iCloud Drive sync leaves them out. */
+  includeVoice?: boolean;
+  /**
+   * Library exports include the note's deleted pages in Trash, except ids
+   * already deleted permanently (a crash can leave such a file behind).
+   */
+  trashedPages?: { skip: ReadonlySet<string> };
+}
 
 export function newStage(): { id: string; uri: string; clean: () => Promise<void> } {
   if (!FS.cacheDirectory) throw new Error('Notebook staging is unavailable');
@@ -41,13 +56,32 @@ async function voiceClips(noteId: string): Promise<string[]> {
   return (await FS.readDirectoryAsync(directory)).filter(name => /^[0-9]{1,16}\.m4a$/.test(name)).sort();
 }
 
+/** A deleted page is secondary to the notebook: one whose image is gone is left out rather than failing the package. */
+async function hasReadableImages(entry: TrashedPage): Promise<boolean> {
+  const uris = (entry.page.insertedElements ?? []).flatMap(element =>
+    [element.sourceUri, element.renderedImageUri].filter((uri): uri is string => typeof uri === 'string' && !!uri));
+  for (const uri of uris) {
+    let file: string;
+    try { file = localImage(uri); } catch { return false; }
+    const info = await FS.getInfoAsync(file);
+    if (!info.exists || info.isDirectory) return false;
+  }
+  return true;
+}
+
+/** A deleted page with its image references mapped by `map`. */
+function mapTrashedPage(entry: TrashedPage, map: (uri: string) => string): TrashedPage {
+  const [page] = mapNotebookAssets({ version: '1.0', pages: [entry.page] }, map).pages;
+  return { ...entry, page };
+}
+
 /**
  * Writes a .opennotes package for one note into `stage`. iCloud Drive sync
- * leaves voice recordings out so packages stay readable by earlier releases
- * on a user's other devices; library exports include them.
+ * leaves voice recordings and deleted pages out so packages stay readable by
+ * earlier releases on a user's other devices; library exports include them.
  */
 export async function stageLocalNotebook(
-  stage: string, note: NoteMetadata, originId = note.id, options: { includeVoice?: boolean } = {},
+  stage: string, note: NoteMetadata, originId = note.id, options: StageOptions = {},
 ): Promise<DriveManifest> {
   await FS.makeDirectoryAsync(stage, { intermediates: true });
   const body = await readBody(note.id);
@@ -64,6 +98,17 @@ export async function stageLocalNotebook(
   };
   const portable = body.kind === 'ok' ? mapNotebookAssets(body.data, map) : null;
   const cover = note.customCoverUri ? map(note.customCoverUri) : undefined;
+  const trashed: TrashedPage[] = [];
+  if (options.trashedPages) {
+    for (const entry of await listTrashedPagesForNote(note.id)) {
+      if (options.trashedPages.skip.has(entry.id)) continue;
+      if (!(await hasReadableImages(entry))) {
+        console.warn('[iCloudNotebookFiles] a deleted page with a missing image was left out', entry.id);
+        continue;
+      }
+      trashed.push(mapTrashedPage({ ...entry, noteId: originId }, map));
+    }
+  }
   for (const [from, name] of sources) await FS.copyAsync({ from, to: stage + name });
   if (note.pdfUri) await FS.copyAsync({ from: pdfUriForNote(note.id), to: stage + 'source.pdf' });
   if (portable) await FS.writeAsStringAsync(stage + 'body.json', JSON.stringify(portable));
@@ -75,11 +120,18 @@ export async function stageLocalNotebook(
       voice.push(name);
     }
   }
+  const trashedPages = trashed.map((_, index) => trashedPagePackageName(index));
+  for (const [index, entry] of trashed.entries()) {
+    await FS.writeAsStringAsync(stage + trashedPages[index], JSON.stringify(entry));
+  }
   // Library folders are deliberately not part of a Drive notebook. Each
   // .opennotes package is an individually shared, flat document in the app's
   // iCloud Drive folder (which Files lets people reorganize freely), and folder
   // ids are local to one device's catalog. On import, a notebook that replaces
   // a linked copy keeps its local folder; a new one arrives at the root.
+  // Deleted pages in Trash are likewise left out: a Drive notebook mirrors the
+  // live notebook people open and share, not this device's Trash. Trash,
+  // including deleted pages, is covered by the iCloud backup (backupEngine.ts).
   const manifest: DriveManifest = {
     version: 1,
     revision: noteId(),
@@ -88,6 +140,7 @@ export async function stageLocalNotebook(
     hasBody: !!portable,
     cover,
     ...(voice.length ? { voice } : {}),
+    ...(trashedPages.length ? { trashedPages } : {}),
   };
   await FS.writeAsStringAsync(stage + 'manifest.json', JSON.stringify(manifest));
   return manifest;
@@ -129,7 +182,14 @@ async function installFile(from: string, to: string): Promise<void> {
   }
 }
 
-export async function installStagedNotebook(stage: string, manifest: DriveManifest, id: string): Promise<NoteMetadata> {
+/**
+ * Installs a staged package as note `id`. Deleted pages are installed only
+ * when asked (library import): iCloud Drive sync can install into the same
+ * note again on every update, which would add the same pages to Trash each time.
+ */
+export async function installStagedNotebook(
+  stage: string, manifest: DriveManifest, id: string, options: { trashedPages?: boolean } = {},
+): Promise<NoteMetadata> {
   const docs = FS.documentDirectory;
   if (!docs) throw new Error('Local storage is unavailable');
   const assets = new Map<string, string>();
@@ -142,6 +202,8 @@ export async function installStagedNotebook(stage: string, manifest: DriveManife
     ? mapNotebookAssets(JSON.parse(await FS.readAsStringAsync(stage + 'body.json')) as SerializedNotebookData, record)
     : createEmptyNotebookData();
   if (manifest.cover) record(manifest.cover);
+  const trashed: TrashedPage[] = [];
+  for (const name of options.trashedPages ? manifest.trashedPages ?? [] : []) trashed.push(mapTrashedPage(await readStagedTrashedPage(stage, name), record));
   if (assets.size) {
     const directory = `${docs}images/${encodeURIComponent(id)}/`;
     await FS.makeDirectoryAsync(directory, { intermediates: true });
@@ -169,5 +231,19 @@ export async function installStagedNotebook(stage: string, manifest: DriveManife
     for (const name of manifest.voice) await installFile(stage + name, directory + voiceClipName(name));
   }
   if (!(await writeBody(id, body))) throw new Error('Could not save the downloaded notebook');
+  // Each deleted page gets a fresh entry id, so it can never replace an entry
+  // already in Trash or match one deleted permanently on this device.
+  for (const entry of trashed) {
+    await saveTrashedPage({ ...mapTrashedPage(entry, name => assets.get(name)!), id: noteId(), noteId: id, noteTitle: manifest.note.title });
+  }
   return { ...manifest.note, id, pdfUri, customCoverUri };
+}
+
+async function readStagedTrashedPage(stage: string, name: string): Promise<TrashedPage> {
+  const info = await FS.getInfoAsync(stage + name);
+  if (!info.exists || info.isDirectory) throw new Error('A deleted page is missing');
+  if (info.size > MAX_TRASHED_PAGE_BYTES) throw new Error('A deleted page is too large');
+  const entry = parseTrashedPage(await FS.readAsStringAsync(stage + name));
+  if (!entry) throw new Error('A deleted page is damaged');
+  return entry;
 }

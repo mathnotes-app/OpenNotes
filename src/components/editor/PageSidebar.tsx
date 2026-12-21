@@ -19,7 +19,11 @@ import { PageThumbnailImage } from './PageThumbnailImage';
 
 const SIDEBAR_WIDTH = 136;
 const THUMBNAIL_WIDTH = 78;
-const THUMBNAIL_HEIGHT = 102;
+
+/** Sidebar thumbnails take the note's page shape (Letter 102 tall, A4 110). */
+function thumbnailHeight(pageWidth: number, pageHeight: number): number {
+  return Math.min(160, Math.max(40, Math.round(THUMBNAIL_WIDTH * pageHeight / pageWidth)));
+}
 
 export interface PageSidebarProps {
   visible: boolean;
@@ -34,6 +38,8 @@ export interface PageSidebarProps {
   onJumpToPage: (pageIndex: number) => void;
   backgroundType: string;
   pdfUri?: string | null;
+  pageWidth: number;
+  pageHeight: number;
 }
 
 function clampPageNumber(value: number, pageCount: number): number {
@@ -52,8 +58,11 @@ export function PageSidebar({
   onAdd, onDelete, onExtract,
   backgroundType,
   pdfUri,
+  pageWidth,
+  pageHeight,
 }: PageSidebarProps) {
   const theme = useTheme();
+  const thumbHeight = thumbnailHeight(pageWidth, pageHeight);
   const scrollRef = useRef<FlatList<NotebookPage> | null>(null);
   const { height: windowHeight } = useWindowDimensions();
   const pageCount = Math.max(1, pages.length);
@@ -152,7 +161,7 @@ export function PageSidebar({
         </Pressable>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10 }}>
           <Pressable hitSlop={8} accessibilityLabel="Add page" onPress={onAdd}><Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} /></Pressable>
-          <Pressable hitSlop={8} accessibilityLabel={'Delete page ' + (currentPage + 1)} disabled={pages.length < 2} onPress={onDelete}>
+          <Pressable hitSlop={8} accessibilityLabel={t.pageTrash.deletePageA11y(currentPage + 1)} disabled={pages.length < 2} onPress={onDelete}>
             <Ionicons name="trash-outline" size={22} color={pages.length > 1 ? '#DC414C' : theme.colors.textTertiary} />
           </Pressable>
         </View>
@@ -162,12 +171,12 @@ export function PageSidebar({
           extraData={currentPage}
           keyExtractor={page => page.id}
           initialScrollIndex={pages.length ? Math.max(0, Math.min(pages.length - 1, currentPage)) : undefined}
-          initialNumToRender={Math.max(1, Math.ceil(windowHeight / (THUMBNAIL_HEIGHT + spacing.md)))}
+          initialNumToRender={Math.max(1, Math.ceil(windowHeight / (thumbHeight + spacing.md)))}
           maxToRenderPerBatch={2}
           windowSize={3}
           updateCellsBatchingPeriod={32}
-          getItemLayout={(_, index) => ({index, length: THUMBNAIL_HEIGHT,
-            offset: spacing.md + index * (THUMBNAIL_HEIGHT + spacing.md)})}
+          getItemLayout={(_, index) => ({index, length: thumbHeight,
+            offset: spacing.md + index * (thumbHeight + spacing.md)})}
           ItemSeparatorComponent={PageSeparator}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.thumbList}
@@ -187,6 +196,7 @@ export function PageSidebar({
                 <View
                   style={[
                     styles.thumbnail,
+                    { height: thumbHeight },
                     page.previewUri ? styles.thumbnailWithPreview : null,
                     {
                       backgroundColor: theme.colors.surface,
@@ -203,7 +213,7 @@ export function PageSidebar({
                     </>
                   ) : null}
                   <PageThumbnailImage page={page} pageIndex={index}
-                    backgroundType={backgroundType} pdfUri={pdfUri} style={styles.previewImage} />
+                    backgroundType={backgroundType} pdfUri={pdfUri} pageHeight={pageHeight} style={styles.previewImage} />
                   <Text
                     style={[
                       typography.caption,
@@ -298,7 +308,6 @@ const styles = StyleSheet.create({
   thumbnail: {
     borderRadius: radius.sm,
     borderWidth: 1.5,
-    height: THUMBNAIL_HEIGHT,
     overflow: 'hidden',
     padding: spacing.sm,
     shadowOffset: { width: 0, height: 0 },

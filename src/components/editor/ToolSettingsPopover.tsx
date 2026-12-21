@@ -24,6 +24,7 @@ import { TOOL_BY_TYPE, WIDTH_RANGE } from '../../utils/toolPalette';
 import type { SupportedTool } from '../../utils/toolPalette';
 import type { DockedEdge } from './FloatingToolbar';
 import { InkColorWheel } from './InkColorWheel';
+import { HIGHLIGHTER_TIPS, type HighlighterTip } from '../../toolbar/penPresets';
 import { t } from '../../i18n';
 
 const CARD_WIDTH = 288;
@@ -44,8 +45,10 @@ export interface ToolSettingsPopoverProps {
   width: number;
   color: string;
   eraserMode: string;
+  /** Highlighter nib; shown only for the highlighter. */
+  tip: HighlighterTip;
   anchor: ToolSettingsAnchor | null;
-  onChange: (next: { width?: number; color?: string; eraserMode?: string }) => void;
+  onChange: (next: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip }) => void;
   onClose: () => void;
 }
 
@@ -55,6 +58,7 @@ export function ToolSettingsPopover({
   width,
   color,
   eraserMode,
+  tip,
   anchor,
   onChange,
   onClose,
@@ -87,7 +91,7 @@ export function ToolSettingsPopover({
   const palette = toolType === 'highlighter' ? HIGHLIGHTER_COLORS : STROKE_COLORS;
   const [minWidth, maxWidth] = WIDTH_RANGE[toolType];
 
-  const estimatedHeight = wheel ? 266 : 110 + (descriptor.supportsColor ? 76 : 0) + (toolType === 'eraser' ? 48 : 0) + (descriptor.supportsWidth ? 88 : 0);
+  const estimatedHeight = wheel ? 266 : 110 + (descriptor.supportsColor ? 76 : 0) + (toolType === 'eraser' || toolType === 'highlighter' ? 48 : 0) + (descriptor.supportsWidth ? 88 : 0);
   let left = anchor.screenX + anchor.width / 2 - CARD_WIDTH / 2;
   let top = anchor.screenY + anchor.height + GAP_FROM_ANCHOR;
 
@@ -167,6 +171,29 @@ export function ToolSettingsPopover({
                       ]}
                     >
                       {mode === 'pixel' ? t.editor.eraserPixel : t.editor.eraserObject}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {toolType === 'highlighter' && !wheel ? (
+            <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel={t.highlighterTip.label}>
+              {HIGHLIGHTER_TIPS.map((option) => {
+                const active = tip === option;
+                return (
+                  <Pressable key={option} testID={`highlighter-tip-${option}`} accessibilityRole="radio"
+                    accessibilityState={{ selected: active, checked: active }}
+                    accessibilityLabel={`${t.highlighterTip.label}: ${t.highlighterTip[option]}`}
+                    onPress={() => onChange({ tip: option })}
+                    style={[styles.segmentItem, styles.tipItem, {
+                      backgroundColor: active ? theme.colors.accent : theme.colors.surfaceMuted,
+                    }]}>
+                    <View style={[option === 'round' ? styles.tipRound : styles.tipChisel,
+                      { backgroundColor: active ? '#FFFFFF' : theme.colors.text }]} />
+                    <Text style={[typography.callout, { color: active ? '#FFFFFF' : theme.colors.text, fontWeight: '600' }]}>
+                      {t.highlighterTip[option]}
                     </Text>
                   </Pressable>
                 );
@@ -330,6 +357,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radius.md,
   },
+  tipItem: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs },
+  tipRound: { width: 12, height: 12, borderRadius: 6 },
+  tipChisel: { width: 5, height: 14, borderRadius: 1, transform: [{ rotate: '20deg' }] },
   colorsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

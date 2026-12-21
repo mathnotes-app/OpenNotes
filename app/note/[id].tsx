@@ -47,8 +47,10 @@ import {
 } from '../../src/components/editor/EditorHeader';
 import type { ToolbarAnchorResolver, ToolbarButtonAnchor } from '../../src/components/editor/FloatingToolbar';
 import { EditorToolbar } from '../../src/components/editor/EditorToolbar';
-import type { PenPreset } from '../../src/toolbar/penPresets';
+import type { HighlighterTip, PenPreset } from '../../src/toolbar/penPresets';
 import { usePencilActions } from '../../src/pencil/usePencilActions';
+import { useToolHistory } from '../../src/pencil/useToolHistory';
+import { eraserReturnTool } from '../../src/pencil/pencilActions';
 import { reportVoiceFailure, stopVoiceRecordingFor, toggleVoiceRecording } from '../../src/notebookTools/voiceRecorder';
 import { PageSidebar } from '../../src/components/editor/PageSidebar';
 import { SplitNotePicker } from '../../src/components/editor/SplitNotePicker';
@@ -89,15 +91,20 @@ import { documentVisualLayers, imageAtContentPoint } from '../../src/utils/visua
 import { insertImagePosition } from '../../src/utils/insertImagePosition';
 import { paperBackgroundType, resolveLineSpacing } from '../../src/utils/paperSpacing';
 import { textBoxId, insertedElementId } from '../../src/utils/id';
+import { trashedPageEntry } from '../../src/components/editor/trashedPageEntry';
+import { saveTrashedPage } from '../../src/services/pageTrashStore';
+import { removeTrashedPage } from '../../src/services/trash';
 import { spacing } from '../../src/theme/spacing';
 import { t } from '../../src/i18n';
 import { typography } from '../../src/theme/typography';
 import type { LineSpacing, NoteMetadata } from '../../src/types/note';
 import { TOOL_BY_TYPE, type SupportedTool, type ToolDescriptor } from '../../src/utils/toolPalette';
+import { PAGE_LAYOUT_WIDTH, canChangePageSize, pageLayout, resolvePageSize } from '../../src/utils/pageSize';
+import { useNotePageSize } from '../../src/components/editor/useNotePageSize';
+import { useZoomLock } from '../../src/components/editor/useZoomLock';
 
 const CONTENT_PADDING = 16;
-const PAGE_WIDTH = 820;
-const PAGE_HEIGHT = 1061;
+const PAGE_WIDTH = PAGE_LAYOUT_WIDTH;
 const FINGER_DRAWING_PREF_KEY = 'opennotes.editor.fingerDrawingEnabled';
 
 type EditorAction =
@@ -223,6 +230,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   const storedPreviewByPageIdRef = useRef(new Map<string, PagePreviewSnapshot>());
 
   const [metadata, setMetadata] = useState<NoteMetadata | null>(null);
+  const pageSize = useMemo(() => resolvePageSize(metadata?.pageSize), [metadata?.pageSize]);
+  const PAGE_HEIGHT = pageLayout(pageSize).height;
   const [lineSpacingBusy, setLineSpacingBusy] = useState(false);
   const lineSpacingBusyRef = useRef(false);
   const [pdfRenderUri, setPdfRenderUri] = useState<string>();
@@ -280,6 +289,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   } | null>(null);
 
   const { toolState, setToolState, selectTool, selectToolIfActive, applyToolSettings, toolColors } = useToolState();
+  const toolHistory = useToolHistory(toolState.toolType as SupportedTool);
   const toolbarAnchorRef = useRef<ToolbarAnchorResolver | null>(null);
   const { returnToPen, holdToShape, smoothing, pageDirection } = usePreferences();
   const { store } = useViewportTransformStore();
@@ -302,31 +312,30 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     return pages.map((page) => mergePreviewIntoPage(page, previews.get(page.id)));
   }, []);
 
+  /** The live document with every page's text boxes and images merged in. */
+  const readMergedDocument = useCallback(async (): Promise<SerializedNotebookData> => {
+    const canvas = canvasRef.current;
+    if (!canvas) throw new Error('Ink canvas is unavailable');
+    await flushHistoryRef.current();
+    const canvasData = await canvas.getNotebookData();
+    const overlay = overlayMapRef.current;
+    const pages = mergeStoredPreviews(canvasData.pages).map((page) => {
+      const overlayForPage = overlay.get(page.id);
+      return overlayForPage ? { ...page, ...overlayForPage } : page;
+    });
+    rememberPagePreviews(pages);
+    return { ...canvasData, pages };
+  }, [mergeStoredPreviews, rememberPagePreviews]);
+
   const persistMerged = useCallback(async () => {
     if (!id || !canvasRef.current) return;
-    await flushHistoryRef.current();
-    const canvasData = await canvasRef.current.getNotebookData();
-    const overlay = overlayMapRef.current;
-    const mergedPages = mergeStoredPreviews(canvasData.pages).map((page) => {
-      const overlayForPage = overlay.get(page.id);
-      if (!overlayForPage) return page;
-      return {
-        ...page,
-        textBoxes: overlayForPage.textBoxes,
-        insertedElements: overlayForPage.insertedElements,
-      };
-    });
-    rememberPagePreviews(mergedPages);
-    const merged: SerializedNotebookData = {
-      ...canvasData,
-      pages: mergedPages,
-    };
+    const merged = await readMergedDocument();
     const result = await saveNoteBody(id, merged);
     if (!result.ok) {
       throw new Error('Note body storage did not complete successfully.');
     }
     await recordSuccessfulNoteSave(id);
-  }, [id, mergeStoredPreviews, rememberPagePreviews]);
+  }, [id, readMergedDocument]);
 
   const [autosaveEnabled, setAutosaveEnabled] = useState(true);
   const {
@@ -546,7 +555,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
 
   const removePage = async (pageId: string) => {
     const canvas = canvasRef.current;
-    if (!canvas || !nativeContentReady || pageLock.current || isExporting || !id) return;
+    if (!canvas || !nativeContentReady || pageLock.current || isExporting || !id || !metadata) return;
     pageLock.current = true;
     setChangingPages(true);
     try {
@@ -557,10 +566,16 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       if (index < 0 || data.pages.length < 2) return;
       const pages = data.pages.map(page => ({ ...page, ...overlayMapRef.current.get(page.id) }));
       const next = { ...data, pages: pages.filter((_, i) => i !== index) };
+      // The page goes to Trash before the note is saved without it, so it is
+      // never only in memory. Its ink is stored self-contained for restore.
+      const entry = await trashedPageEntry(metadata, pages, index, PAGE_HEIGHT);
+      await saveTrashedPage(entry);
       try {
         await canvas.loadNotebookData(next);
         if (!(await saveNoteBody(id, next)).ok) throw Error('Page deletion failed');
       } catch (error) {
+        await removeTrashedPage(entry).catch(discardError =>
+          console.warn('[NoteScreen] could not take the page back out of Trash', discardError));
         await canvas.loadNotebookData({ ...data, pages }).catch(handleCanvasLoadError);
         throw error;
       }
@@ -621,12 +636,13 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   );
 
   const handleChangeToolSettings = useCallback(
-    (patch: { width?: number; color?: string; eraserMode?: string }) => {
+    (patch: { width?: number; color?: string; eraserMode?: string; tip?: HighlighterTip }) => {
       setToolState((prev) => ({
         ...prev,
         width: patch.width ?? prev.width,
         color: patch.color ?? prev.color,
         eraserMode: patch.eraserMode ?? prev.eraserMode,
+        ...(patch.tip ? { tip: patch.tip } : {}),
       }));
     },
     [setToolState],
@@ -670,6 +686,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
   // Called before the early returns below so the hook order never changes.
   const annotationsHidden = useAnnotationsHidden(id, !!metadata?.pdfUri);
   const markPencilPane = usePencilActions({
+    history: toolHistory,
     // Pencil double-tap and squeeze would edit hidden content.
     inert: annotationsHidden,
     current: { ...toolState, toolType: toolState.toolType as SupportedTool },
@@ -749,7 +766,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       }));
       setSelection({ type: 'image', pageIndex: pageIdx, id: element.id });
     },
-    [currentPageIndex, mutateOverlay],
+    [PAGE_HEIGHT, currentPageIndex, mutateOverlay],
   );
 
   const pendingPicker = useRef<'library' | 'camera' | null>(null);
@@ -899,7 +916,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       }));
       setSelection({ type: 'image', pageIndex, id: nextId });
     },
-    [enginePages, mutateOverlay],
+    [PAGE_HEIGHT, enginePages, mutateOverlay],
   );
 
   const handleRemoveInsertedElement = useCallback(
@@ -946,6 +963,21 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     }
   }, [id]);
 
+  const zoomLock = useZoomLock({ noteId: id, canvasRef, store, paneWidth, ready: nativeContentReady });
+
+  const notePageSize = useNotePageSize({
+    id, metadata, flush: flushNow, readDocument: readMergedDocument,
+    apply: useCallback((next: NoteMetadata, data: SerializedNotebookData) => {
+      // A new page height is a new document layout: remount the canvas and
+      // load the saved pages into it at their page-local positions.
+      canvasReadyRef.current = false;
+      setSelection(null);
+      setMetadata(next);
+      applyNotebookData(data);
+    }, [applyNotebookData]),
+    isMounted: useCallback(() => isMountedRef.current, []),
+  });
+
   const pendingExport = useRef<number[] | null>(null);
   const handleExport = useCallback(async (pageIndexes?: number[]) => {
     if (!id || !canvasRef.current || activeExport.current) return;
@@ -979,6 +1011,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         filename,
         pageIndexes,
         progress,
+        pageSize,
       });
       if (!result.ok && !progress.cancelled) {
         Alert.alert(
@@ -1004,6 +1037,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     metadata?.backgroundType,
     metadata?.lineSpacing,
     metadata?.title,
+    pageSize,
     rememberPagePreviews,
   ]);
 
@@ -1107,7 +1141,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
     if (!hit) return;
     selectTool('select');
     setSelection({type: 'image', pageIndex: hit.pageIndex, id: hit.id});
-  }, [pagesForOverlay, selectTool, store, viewportWidth]);
+  }, [PAGE_HEIGHT, pagesForOverlay, selectTool, store, viewportWidth]);
 
   const documentImageLayersJSON = useMemo(() => {
     if (Platform.OS !== 'ios') return undefined;
@@ -1117,12 +1151,12 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       const color = processColor(displayColor);
       return typeof color === 'number' ? color >>> 0 : 0xff000000;
     }, currentPageIndex, PixelRatio.get()));
-  }, [currentPageIndex, pagesForOverlay, selection, darkPaper, toolState.toolType]);
+  }, [PAGE_HEIGHT, currentPageIndex, pagesForOverlay, selection, darkPaper, toolState.toolType]);
 
   const overlayTouchRects = useMemo(() => selectedOverlayTouchRects(pagesForOverlay, selection,
     {pageWidth: PAGE_WIDTH, pageHeight: PAGE_HEIGHT, contentPadding: CONTENT_PADDING,
       containerWidth: store.getSnapshot()?.containerWidth ?? viewportWidth}),
-    [pagesForOverlay, selection, store, viewportWidth]);
+    [PAGE_HEIGHT, pagesForOverlay, selection, store, viewportWidth]);
 
   // Hiding annotations is view-only: nothing is saved, and selections or tool
   // popovers that would act on hidden content are dismissed (see below).
@@ -1161,6 +1195,11 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
       noteLineSpacing={metadata?.backgroundType === 'lined' ? {
         value: resolveLineSpacing(metadata.lineSpacing), busy: lineSpacingBusy, onChange: value => void handleLineSpacing(value),
       } : undefined}
+      notePageSize={metadata ? {
+        value: pageSize.kind, busy: notePageSize.busy, locked: !canChangePageSize(metadata.backgroundType),
+        onChange: value => void notePageSize.change(value),
+      } : undefined}
+      zoomLock={noteOpen ? { locked: zoomLock.locked, ratio: zoomLock.ratio, onToggle: zoomLock.toggle } : undefined}
       onSplit={onSplit}
       closePane={Boolean(onClosed)}
     />
@@ -1242,18 +1281,20 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           onPullPage={pull ? addSheet : undefined}
           fitPageToWidth
           pageDirection={pageDirection}
-          doubleTapZoomEnabled
+          doubleTapZoomEnabled={!zoomLock.locked}
           smoothingLevel={smoothing}
           annotationsHidden={annotationsHidden}
           displayAppearance={resolveInkDisplayAppearance(darkPaper ? 'dark' : 'light')}
           ref={canvasRef}
           style={styles.flex}
           initialPageCount={1}
-          minScale={0.25}
+          minScale={zoomLock.minScale}
+          maxScale={zoomLock.maxScale}
           renderBackend={Platform.OS === "ios" ? "ganesh" : "cpu"}
           contentPadding={CONTENT_PADDING}
           blockedTouchRects={overlayTouchRects}
           documentImageLayersJSON={documentImageLayersJSON}
+          key={PAGE_HEIGHT}
           pageWidth={PAGE_WIDTH}
           pageHeight={PAGE_HEIGHT}
           toolState={toolState}
@@ -1267,7 +1308,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
           onError={handleCanvasLoadError}
           onDrawingChange={handleDrawingChange}
           onStrokeEnd={tool => {
-            if (returnToPen && tool === 'eraser') selectToolIfActive('eraser', 'pen');
+            // One eraser stroke, then back to the pen, highlighter, crayon or calligraphy pen in use before.
+            if (returnToPen && tool === 'eraser') selectToolIfActive('eraser', eraserReturnTool(toolHistory.lastDrawingTool()));
           }}
           onExternalEdit={payload => history.handleHistoryDrawingChange({nativeEvent: {externalEdit: {payload}}})}
           onHistoryAction={historyAction => history.handleHistoryDrawingChange({nativeEvent: {historyAction}})}
@@ -1330,6 +1372,8 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         pages={pagesForOverlay}
         backgroundType={paperBackgroundType(metadata?.backgroundType ?? 'plain', metadata?.lineSpacing)}
         pdfUri={metadata?.pdfUri}
+        pageWidth={PAGE_WIDTH}
+        pageHeight={PAGE_HEIGHT}
         currentPage={currentPageIndex}
         topInset={headerHeight}
         bottomInset={insets.bottom}
@@ -1338,7 +1382,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         onAdd={() => void addSheet()}
         onDelete={() => {
           const page = enginePages[currentPageIndex];
-          if (page) Alert.alert('Delete page ' + (currentPageIndex + 1) + '?', 'This page and its annotations will be permanently removed.', [
+          if (page) Alert.alert(t.pageTrash.deleteTitle(currentPageIndex + 1), t.pageTrash.deleteBody, [
             { text: t.common.cancel, style: 'cancel' },
             { text: t.common.delete, style: 'destructive', onPress: () => void removePage(page.id) },
           ]);
@@ -1354,6 +1398,7 @@ function NotePane({ id, paneWidth, isSplit = false, screenOffsetX = 0, onSplit, 
         width={toolState.width}
         color={toolState.color}
         eraserMode={toolState.eraserMode}
+        tip={toolState.tip ?? 'round'}
         anchor={
           toolPopover
             ? {

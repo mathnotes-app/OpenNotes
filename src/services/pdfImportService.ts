@@ -56,7 +56,7 @@ async function createPdfNote(
     }
 
     const title = cleanTitle(options.title) || cleanTitle(result.name.replace(/\.pdf$/i, ''));
-    await setNoteBackground(meta.id, 'pdf', result.uri);
+    await setNoteBackground(meta.id, 'pdf', result.uri, result.pageSize);
     const body = createPdfNotebookData(result.pageCount);
     const saveResult = await saveNoteBody(meta.id, body);
     if (!saveResult.ok) {

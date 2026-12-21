@@ -34,10 +34,14 @@ export class LibraryEmptyError extends Error {
   }
 }
 
-async function addPackage(native: PortableFilesNative, zip: string, item: ExportLayoutItem): Promise<void> {
+async function addPackage(
+  native: PortableFilesNative, zip: string, item: ExportLayoutItem, deletedPageIds: ReadonlySet<string>,
+): Promise<void> {
   const stage = newStage();
   try {
-    await noteIO.enqueue(() => stageLocalNotebook(stage.uri, item.note, item.note.id, { includeVoice: true }));
+    // Lossless: voice recordings and the note's deleted pages in Trash travel too.
+    await noteIO.enqueue(() => stageLocalNotebook(stage.uri, item.note, item.note.id,
+      { includeVoice: true, trashedPages: { skip: deletedPageIds } }));
     const files = (await FS.readDirectoryAsync(stage.uri)).sort();
     for (const file of files) {
       // JSON compresses well; images, PDFs and audio are already compressed.
@@ -77,6 +81,7 @@ export async function exportLibrary(job: LibraryJob): Promise<LibraryExportResul
     job.report({ phase: 'preparing' });
     const catalog = await catalogStore.getCatalog();
     const layout = exportLayout(catalog.notes, catalog.folders);
+    const deletedPageIds = new Set(Object.keys(catalog.deletedTrashedPageIds ?? {}));
     if (!layout.length) throw new LibraryEmptyError();
     await FS.makeDirectoryAsync(directory, { intermediates: true });
     const name = libraryArchiveName(new Date());
@@ -93,7 +98,7 @@ export async function exportLibrary(job: LibraryJob): Promise<LibraryExportResul
       for (const [index, item] of layout.entries()) {
         job.report({ phase: 'notebooks', done: index, total: layout.length, current: item.note.title });
         try {
-          await addPackage(native, id, item);
+          await addPackage(native, id, item, deletedPageIds);
         } catch (error) {
           job.check();
           console.warn('[libraryExport] notebook left out', item.note.id, messageOf(error));
