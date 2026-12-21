@@ -95,6 +95,13 @@ class NotebookUITestCase: XCTestCase {
     closePopover(app)
   }
 
+  /// Switches the app-wide page layout from the library's Settings sheet.
+  func setPageDirection(_ app: XCUIApplication, _ direction: String) {
+    tap(app, "Settings")
+    tap(app, "page-direction-\(direction)")
+    tap(app, "Done")
+  }
+
   func setFingerDrawing(_ app: XCUIApplication, _ enabled: Bool) {
     let toggle = element(app, enabled ? "Enable finger drawing" : "Disable finger drawing")
     let done = element(app, enabled ? "Disable finger drawing" : "Enable finger drawing")

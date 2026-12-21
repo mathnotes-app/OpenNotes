@@ -23,12 +23,6 @@ final class PageSwipeUITests: NotebookUITestCase {
     }
   }
 
-  private func setPageDirection(_ app: XCUIApplication, _ direction: String) {
-    tap(app, "Settings")
-    tap(app, "page-direction-\(direction)")
-    tap(app, "Done")
-  }
-
   private func openNote(_ app: XCUIApplication) -> XCUIElement {
     tap(app, noteID)
     let viewport = element(app, "ink-viewport")
