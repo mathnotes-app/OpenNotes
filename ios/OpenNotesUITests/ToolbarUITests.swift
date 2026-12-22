@@ -336,10 +336,7 @@ final class ToolbarUITests: NotebookUITestCase {
     let app = XCUIApplication(bundleIdentifier: "com.builderpro.opennotes")
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
-    for label in ["Skip introduction", "Not now", "Not Now"] {
-      let button = app.buttons[label]
-      if button.waitForExistence(timeout: 2) { button.tap() }
-    }
+    XCTAssertTrue(waitInLibrary(app, element(app, "library-create"), timeout: 30))
     createNote(app)
     assertDocked(app, edge: "top")
 
