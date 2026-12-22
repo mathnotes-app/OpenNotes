@@ -52,6 +52,10 @@ export function AutoSavePdfRows() {
       .catch(report)
       .finally(() => { if (latestRequest.current === request) setRequested(null); });
   };
+  // Keep the native switch on while the first picker is open. Sending it
+  // back to off here can race the folder commit on iOS. Cancel or failure
+  // clears busy without a folder, which rolls the switch back to off.
+  const choosingFirstFolder = busy && !folder;
   const shown = requested ?? enabled;
   const blocked = state.status?.error === 'permission' || state.status?.error === 'missing';
 
@@ -60,7 +64,7 @@ export function AutoSavePdfRows() {
   const rows = [
     <SwitchRow key="switch" testID="pdf-autosave-switch" label={t.portable.autoSave}
       detail={shown ? detail : `${detail} ${t.portable.offDetail}`}
-      value={shown} onChange={toggle} />,
+      value={choosingFirstFolder || shown} disabled={choosingFirstFolder} onChange={toggle} />,
   ];
   if (folder) {
     rows.push(<LinkRow key="folder" testID="pdf-autosave-folder" icon="folder-open-outline"
