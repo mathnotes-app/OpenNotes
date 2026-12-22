@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Four Engines in Nine Months: Building a Fast Mobile Notebook</title>
+    <meta
+      name="description"
+      content="Why SVG, WebView, and PencilKit failed for our React Native iPad notes app, and how a C++ Skia/Metal fixed native engine pool finally held up across 19K users."
+    />
+    <meta
+      property="og:title"
+      content="Four Engines in Nine Months: Building a Fast Mobile Notebook"
+    />
+    <meta
+      property="og:description"
+      content="The three drawing stacks we threw away before building a C++ Skia/Metal fixed engine pool in React Native, plus the ugly production bugs straight from our git log."
+    />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/mathnotes-app/mobile-ink/main/docs/assets/mobile-ink-cover.jpg"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      .article {
+        width: min(700px, calc(100% - 40px));
+        padding: 56px 0 96px;
+      }
+
+      .article h1 {
+        font-size: clamp(1.95rem, 4.8vw, 2.95rem);
+        line-height: 1.08;
+        margin-bottom: 14px;
+      }
+
+      .article h2 {
+        margin: 44px 0 12px;
+        font-size: 1.32rem;
+        line-height: 1.3;
+        letter-spacing: -0.015em;
+      }
+
+      .article h3 {
+        margin: 28px 0 8px;
+        font-size: 1.05rem;
+        line-height: 1.35;
+      }
+
+      .article p,
+      .article li {
+        font-size: 1.02rem;
+        line-height: 1.68;
+      }
+
+      .article ul,
+      .article ol {
+        margin: 0 0 20px;
+        padding-left: 22px;
+      }
+
+      .article li {
+        margin-bottom: 8px;
+      }
+
+      .meta {
+        color: var(--muted);
+        font-size: 0.94rem;
+        margin-bottom: 28px;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.88em;
+        padding: 2px 5px;
+        border-radius: 5px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+      }
+
+      pre {
+        margin: 22px 0;
+        padding: 16px 18px;
+        overflow-x: auto;
+        border-radius: 10px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        line-height: 1.5;
+      }
+
+      pre code {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        font-size: 0.85rem;
+      }
+
+      blockquote {
+        margin: 18px 0 22px;
+        padding: 10px 16px;
+        border-left: 3px solid var(--line);
+        color: var(--muted);
+        background: var(--panel);
+        border-radius: 0 8px 8px 0;
+      }
+
+      blockquote p {
+        margin: 0;
+        font-size: 0.95rem;
+      }
+
+      figure {
+        margin: 26px 0;
+      }
+
+      .media-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+
+      figcaption {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 38px 0;
+      }
+
+      .repo-box {
+        margin-top: 28px;
+        padding: 18px 20px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+      }
+
+      .repo-box ul {
+        margin: 10px 0 0;
+      }
+
+      .repo-box li:last-child {
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page article">
+      <p class="eyebrow"><a href="../">OpenNotes</a> · Engineering Notes</p>
+      <h1>Four Engines in Nine Months: What It Actually Takes to Build a Fast Mobile Notebook</h1>
+      <p class="meta">
+        By Mark Miller · Author of
+        <a href="https://github.com/mathnotes-app/OpenNotes">OpenNotes</a> and
+        <a href="https://github.com/mathnotes-app/mobile-ink">@mathnotes/mobile-ink</a>
+        (Apache-2.0)
+      </p>
+
+      <p>
+        If you have never tried to build a handwritten notes app for iPad, it looks
+        deceptively simple from the outside. Capture touch points, connect them into
+        strokes, render them on a canvas, save to disk. How hard can it be?
+      </p>
+      <p>
+        It turned out to be way harder than I expected. Between August 2025 and May
+        2026, I built and threw away three different drawing stacks before landing on
+        the fourth one: a shared C++ Skia engine rendering into a fixed pool of native
+        GPU views (<code>MTKView</code> on iOS, <code>TextureView</code> on Android).
+      </p>
+      <p>
+        That fourth engine now powers two apps: MathNotes (a STEM app I work on) and
+        <a href="https://apps.apple.com/app/id6771224004">OpenNotes</a>, a completely
+        free, local-first, open-source iPad notes and PDF markup app that has quietly
+        hit ~19K downloads and ~5–6K monthly active users with basically zero
+        marketing.
+      </p>
+      <p>
+        Looking back through my git log is pretty funny (and slightly painful), so
+        here is the honest breakdown of all four engines, the exact walls that killed
+        the first three, and the nasty production bugs we still hit even after the
+        fourth one "worked."
+      </p>
+
+      <h2>Engine 1: <code>react-native-svg</code> + <code>PanResponder</code> (Lasted ~48 hours)</h2>
+      <p>
+        In August 2025 (<code>4831cfd3</code>), I started with the most obvious React
+        Native prototype possible: a <code>PanResponder</code> feeding touch points
+        into React state and rendering strokes as <code>&lt;Path&gt;</code> elements
+        inside <code>react-native-svg</code>.
+      </p>
+      <p>It worked for about five strokes. Then I actually tried writing a page of math.</p>
+      <blockquote>
+        <p>
+          <code>f56ba629</code> (2025-08-24): "Stylus detection is working, but cannot
+          scroll and writing is too slow"
+        </p>
+      </blockquote>
+      <p>
+        Every single Apple Pencil move event was crossing the JS bridge, allocating
+        points, and triggering React reconciliation over a growing tree of SVG
+        <code>&lt;Path&gt;</code> nodes. Once a page had a couple paragraphs of dense
+        equations on it, latency became unusable, and separating Apple Pencil drawing
+        from finger scrolling inside JS <code>PanResponder</code> felt awful.
+      </p>
+      <p>
+        <strong>Why it died:</strong> You cannot put a 120Hz Apple Pencil loop inside
+        React state reconciliation.
+      </p>
+
+      <h2>Engine 2: Virtualized HTML <code>&lt;canvas&gt;</code> inside a <code>WebView</code> (Late Aug – Sep 2025)</h2>
+      <p>
+        Next attempt: keep the app in React Native, but push drawing and scrolling into
+        an HTML <code>&lt;canvas&gt;</code> inside a <code>WebView</code>
+        (<code>virtualizedWebCanvas</code>). At least a browser canvas knows how to
+        rasterize paths without re-rendering a React tree.
+      </p>
+      <p>
+        For a couple weeks this actually felt promising. I got pressure-sensitive
+        stroke width working, added multi-page virtualization, and wired up PDF
+        backgrounds. Then I tried using it on real multi-page PDFs. The commit history
+        tells the whole story:
+      </p>
+      <ul>
+        <li><code>da401d4d</code> (2025-09-10): "pdf background working, but laggy"</li>
+        <li>
+          <code>2272ced9</code> (2025-09-11): "virtualized pdf now working, but still
+          fair amount of bugs: only loading first 3 pages, switching tools gets rid of
+          pdf"
+        </li>
+        <li>
+          <code>446ebfc2</code> (2025-09-11): "export slightly fixed: however, it is
+          only capturing the top left of the screen"
+        </li>
+      </ul>
+      <p>
+        Even with virtualization, a WebView on iOS sits under tight WebContent process
+        memory limits. Large PDFs plus high-DPI backing canvases caused lag and random
+        reloads, scroll physics inside a WebView never felt quite like native iOS, and
+        bridging state cleanly between React Native and injected WebView JavaScript got
+        brittle fast.
+      </p>
+      <p>
+        <strong>Why it died:</strong> WebView memory ceilings, laggy PDF backgrounds,
+        and constant friction fighting native iPad touch and scroll feel across a JS
+        bridge.
+      </p>
+
+      <h2>Engine 3: Native Apple <code>PencilKit</code> (<code>UICollectionView</code> + <code>PKCanvasView</code>, Oct – Nov 2025)</h2>
+      <p>
+        By late September (<code>babb61a3</code>) I gave up on web rendering and went
+        straight to Apple's own <code>PencilKit</code>. I built
+        <code>PencilKitModule</code> in Swift using a <code>UICollectionView</code> of
+        <code>CanvasTileCell</code> pages, each holding a <code>BackgroundView</code>
+        and a <code>PKCanvasView</code>.
+      </p>
+      <p>
+        For the first time, the ink actually felt <em>good</em>. Apple Pencil latency
+        vanished overnight. And then the notebook architecture problems started:
+      </p>
+      <ul>
+        <li>
+          <code>876fbf6d</code> (2025-10-02): "Paginated, drawing working pretty well,
+          but pencilkit disappearing on scroll"
+        </li>
+        <li>
+          <code>b04c860c</code> (2025-10-03): "Strokes now being saved, but sometimes
+          switching between files"
+        </li>
+        <li>
+          <code>5c0888cb</code> (2025-10-31): "Fixed state bleed between tabs with
+          empty drawing data and pdf background"
+        </li>
+      </ul>
+      <p>
+        The core problem with <code>PencilKit</code> is that it is a fantastic
+        <em>single-canvas</em> black box, not a full cross-platform notebook engine:
+      </p>
+      <ol>
+        <li>
+          <strong>Cell reuse vs. canvas state:</strong> Recycling
+          <code>UICollectionView</code> cells while scrolling fast meant constantly
+          serializing and restoring opaque <code>PKDrawing</code> blobs, leading to
+          disappearing ink and state bleeding between notebooks whenever an async load
+          raced a scroll event.
+        </li>
+        <li>
+          <strong>Zero control over the stroke model:</strong> <code>PKDrawing</code>
+          is an opaque Apple binary format. Custom cross-platform serialization, custom
+          dark-mode ink inversion, custom selection behaviors, or exact vector
+          rendering across platforms meant fighting the framework at every turn.
+        </li>
+        <li>
+          <strong>Hard-locked to iOS:</strong> Zero path to Android without building a
+          second completely incompatible engine.
+        </li>
+      </ol>
+      <p>
+        <strong>Why it died:</strong> Great ink surface, terrible foundation if you
+        want continuous multi-page control, app-owned stroke serialization, and any
+        path to Android.
+      </p>
+
+      <h2>Engine 4: Shared C++ Skia + Metal <code>MTKView</code> + Fixed Native Pool (Nov 2025 – Present)</h2>
+      <p>
+        On November 17, 2025 (<code>18656c8f</code>), I bit the bullet and wrote the
+        first version of <code>SkiaDrawingEngine.cpp</code>: a shared C++ Skia engine
+        wrapped by a custom <code>MTKView</code> on iOS and JNI/<code>TextureView</code>
+        on Android, exposed to React Native as a native module.
+      </p>
+      <p>
+        That solved ink quality, latency, and cross-platform serialization. We owned
+        the exact stroke structs, hit-testing, pixel and object erasers, undo stack,
+        lasso selection, shape recognition, and plain JSON serialization.
+      </p>
+      <p>
+        What I did not realize yet was that getting one page to draw at 120Hz is only
+        half the problem. Making a 50-page annotated PDF notebook scroll, zoom,
+        autosave, and stay under iOS's memory limit without dropping frames or losing a
+        single stroke took another five months.
+      </p>
+
+      <h3>The Architecture That Finally Worked: Stop Virtualizing GPU Views</h3>
+      <p>
+        My first instinct for continuous multi-page notebooks was standard mobile
+        engineering: virtualize pages like a <code>FlatList</code>, mounting a native
+        canvas when a page enters the viewport and unmounting it when it leaves.
+      </p>
+      <p>
+        That does not work for heavy Metal/Skia canvases. Creating and destroying GPU
+        contexts and backing surfaces mid-scroll contends directly with the thread
+        presenting frames, so every single page boundary becomes a visible stutter.
+      </p>
+      <p>
+        Instead, <a href="https://github.com/mathnotes-app/mobile-ink">@mathnotes/mobile-ink</a>
+        uses a <code>ContinuousEnginePool</code>: a fixed pool of
+        <strong>3 mounted native engines</strong> (<code>NativeInkCanvas x 3</code>)
+        that stay alive for the lifetime of the notebook:
+      </p>
+      <pre><code>React Native App
+  └── InfiniteInkCanvas (trailing blank page growth + page data)
+        ├── ZoomableInkViewport (UI-thread pinch, focal-point zoom, momentum scroll)
+        └── ContinuousEnginePool (fixed pool of 3 mounted native views)
+              └── MobileInkCanvasView (iOS MTKView / Android TextureView)
+                    └── C++ SkiaDrawingEngine (strokes, eraser, selection, JSON, export)</code></pre>
+      <p>
+        During scrolling and pinch-zooming, the viewport transform stays completely on
+        the UI thread, so no native views are mounted or destroyed. Only when momentum
+        <strong>settles</strong> does the pool reassign those 3 engines around the
+        settled page (serializing any dirty page before its engine is reused).
+      </p>
+      <p>
+        To hide the tiny visual gap while a reassigned engine loads and rasterizes to
+        Metal, each slot renders a lightweight disk-backed preview PNG
+        (<code>file://</code> URI, not multi-MB base64 data URIs in JS memory) as an
+        underlay with <code>pointerEvents="none"</code>. The overlay drops one
+        <code>requestAnimationFrame</code> after <code>loadBase64Data</code> resolves.
+        Because touch events pass right through it, you can start writing on a newly
+        scrolled page before the engine even finishes its first Metal frame.
+      </p>
+
+      <figure>
+        <div class="media-grid">
+          <img
+            src="https://raw.githubusercontent.com/mathnotes-app/mobile-ink/main/docs/assets/mobile-ink-sketch.gif"
+            alt="Drawing and shape recognition with Mobile Ink"
+          />
+          <img
+            src="https://raw.githubusercontent.com/mathnotes-app/mobile-ink/main/docs/assets/large-notebook-performance.gif"
+            alt="Scrolling and zooming a large continuous notebook backed by the fixed 3-engine pool"
+          />
+        </div>
+        <figcaption>
+          Mobile Ink running live drawing, shape recognition, and continuous multi-page
+          scrolling on top of the fixed 3-engine native pool.
+        </figcaption>
+      </figure>
+
+      <h2>The Ugly Bugs That Actually Broke in Production</h2>
+      <p>
+        Getting a single-page demo to run at 120Hz turned out to be the easy part.
+        Keeping a real notebook from crashing or losing user strokes was much harder:
+      </p>
+
+      <h3>1. <code>CAMetalLayer.nextDrawable()</code> Blocking Apple Pencil Input</h3>
+      <p>
+        On iOS, calling <code>CAMetalLayer.nextDrawable()</code> on the main thread can
+        block waiting for the system presentation pool. When that blocks UIKit's
+        touch-handling thread, Apple Pencil strokes hitch. We moved drawable
+        acquisition onto a dedicated serial queue (<code>MobileInkFrameAcquisition</code>)
+        with a strict single in-flight acquisition limit, coalescing any mutations that
+        arrive while waiting and discarding stale drawables on resize or detach. If GPU
+        submission ever errors, it falls back cleanly to CPU rendering for subsequent
+        frames instead of crashing or going blank.
+      </p>
+
+      <h3>2. The UTF-8 vs. Base64 Data-Loss Bug</h3>
+      <p>
+        While adding per-page disk eviction to keep memory flat on giant notebooks, I
+        hit the scariest bug you can ever ship in a notes app: users wrote on a page,
+        scrolled away, scrolled back, and the page was blank.
+      </p>
+      <p>
+        The root cause was painfully dumb in hindsight: <code>pageBodyService</code>
+        was writing <code>pages[].data</code> with <code>EncodingType.Base64</code>,
+        even though the payload was a <strong>UTF-8 JSON wrapper string</strong>
+        (<code>{"pages":{"0":"&lt;base64&gt;"}}</code>). Decoding UTF-8 JSON literally
+        as base64 produced garbage on round-trip, which then got saved back over the
+        notebook.
+      </p>
+      <p>
+        That bug made me permanently paranoid about data integrity. Besides fixing the
+        codec to UTF-8, we added two backstops that are still in production today:
+      </p>
+      <ul>
+        <li>
+          A <strong>blank-overwrite guard</strong> that refuses to overwrite
+          <code>&gt; 100</code> bytes of saved page ink with <code>&lt; 50</code> bytes
+          of transient empty engine state.
+        </li>
+        <li>
+          An <strong>unmount capture backstop</strong> so a pooled slot flushes its
+          final state right before teardown.
+        </li>
+      </ul>
+
+      <h3>3. Silent Objective-C OOMs in Native Bridge IO and Batch Export</h3>
+      <p>
+        Exporting long annotated PDFs kept crashing iOS with OOM kills even when our
+        C++ heap looked flat. The culprit was not C++; it was autoreleased Objective-C
+        <code>NSData</code> and CoreGraphics objects piling up across tight loops in
+        <code>NativeDrawingBridge</code> and <code>batchExportPages</code>. Wrapping
+        bridge IO and per-page export loops in explicit <code>@autoreleasepool</code>
+        blocks flattened the memory spikes immediately.
+      </p>
+
+      <h3>4. Dark Mode Without Invalidating Tiles or Breaking Exports</h3>
+      <p>
+        Users love dark-mode paper on iPad, especially at night. The naive way to
+        support it is mutating stored stroke colors or re-rasterizing every tile when
+        toggling themes. Instead, <code>mobile-ink</code> keeps authored colors
+        untouched on disk and in PDF exports, and adapts ink purely at presentation
+        time using HSL lightness inversion in linear RGB (with a charcoal black point),
+        composed directly into the existing display channel-order filter. That adds
+        zero extra compositing layers and leaves cached tiles reusable across theme
+        changes.
+      </p>
+
+      <h2>What Happened After Open-Sourcing It (The Real Last 10%)</h2>
+      <p>
+        In May 2026 I extracted the engine into
+        <a href="https://github.com/mathnotes-app/mobile-ink">@mathnotes/mobile-ink</a>
+        and built <a href="https://github.com/mathnotes-app/OpenNotes">OpenNotes</a> on
+        top of it: a free, no-account, no-analytics, Apache-2.0 iPad notes app.
+      </p>
+      <p>
+        With basically zero marketing, OpenNotes has quietly grown to
+        <strong>~19K downloads</strong> and <strong>~5–6K monthly active users</strong>
+        (4.5★ across 220+ global ratings; my favorite reviews are "no AI malarkey" and
+        "no in app purchase cause i am poor").
+      </p>
+      <p>
+        Having a few thousand people actually use the engine every weekday for classes
+        and work hardened it faster than any synthetic test suite could:
+      </p>
+      <ul>
+        <li>
+          <strong>Architectural house plans and blurry zoomed PDFs:</strong> Someone in
+          our Discord who marks up house plans for work told me fine text blurred when
+          zoomed way in. That pushed us to add cached high-resolution settled zoom
+          rendering, sharp native <strong>vector PDF export</strong> on iOS, and
+          <strong>iCloud Drive sync</strong> through the regular Files app
+          (<code>NSUbiquitousContainers</code>).
+        </li>
+        <li>
+          <strong>Subtle cursive Apple Pencil lag:</strong> Everything looked smooth in
+          quick line tests, until a reviewer writing cursive noticed slight stickiness
+          during autosave and pan/zoom. Tightening the page engine handoff killed it
+          (and they actually came back and updated their review).
+        </li>
+        <li>
+          <strong>Multi-page lasso coordinates and iOS <code>UIScene</code>:</strong>
+          Lasso hit-testing worked fine on page 1 and silently broke dragging on page
+          2+ because of page-offset math. And adopting <code>UIScene</code> for iOS 27
+          broke <code>expo-dev-launcher</code> startup ordering in Debug builds.
+        </li>
+      </ul>
+
+      <figure>
+        <div class="media-grid">
+          <img
+            src="../assets/handwritten-notes.png"
+            alt="Handwritten notes in OpenNotes on iPad"
+          />
+          <img
+            src="../assets/pdf-annotation.png"
+            alt="Imported PDF with handwritten annotations and highlights in OpenNotes"
+          />
+        </div>
+        <figcaption>
+          OpenNotes running on top of @mathnotes/mobile-ink on iPad.
+        </figcaption>
+      </figure>
+
+      <h2>Tradeoffs and Honest Gaps</h2>
+      <p>
+        This stack is not magic and it is not the right choice for every app:
+      </p>
+      <ul>
+        <li>
+          <strong>No Expo Go:</strong> Because it compiles C++, Metal, and Kotlin/JNI
+          code, you must use a React Native or Expo dev-client build. If you just need
+          a tiny signature pad, use a simpler library.
+        </li>
+        <li>
+          <strong>iOS is ahead of Android:</strong> iOS and iPadOS are battle-tested in
+          production across MathNotes and OpenNotes. Android has V1 GPU-backed Ganesh
+          rendering, pooled pages, eraser, selection, and PDF backgrounds, and
+          OpenNotes includes an Android project you can build from source, though
+          Android still needs more real-device polish.
+        </li>
+      </ul>
+
+      <div class="repo-box">
+        <strong>Everything is open source under Apache-2.0:</strong>
+        <ul>
+          <li>
+            Drawing engine:
+            <a href="https://github.com/mathnotes-app/mobile-ink"
+              >github.com/mathnotes-app/mobile-ink</a
+            >
+          </li>
+          <li>
+            Free iPad notes app:
+            <a href="https://github.com/mathnotes-app/OpenNotes"
+              >github.com/mathnotes-app/OpenNotes</a
+            >
+            (<a href="https://apps.apple.com/app/id6771224004">App Store</a>)
+          </li>
+        </ul>
+      </div>
+
+      <hr />
+      <p><a href="../">Back to OpenNotes</a></p>
+    </main>
+  </body>
+</html>
