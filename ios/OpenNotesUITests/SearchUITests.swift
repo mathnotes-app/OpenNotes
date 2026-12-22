@@ -123,10 +123,11 @@ final class SearchUITests: NotebookUITestCase {
     let viewport = element(app, "ink-viewport")
     XCTAssertTrue(viewport.waitForExistence(timeout: 25), file: file, line: line)
     // The result opened find with its phrase; closing clears it for a new query.
+    let field = element(app, "note-find-field")
     tap(app, "note-find-close")
+    XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Closing Find removes the previous query field")
 
     tap(app, "editor-search")
-    let field = element(app, "note-find-field")
     XCTAssertTrue(field.waitForExistence(timeout: 10), file: file, line: line)
     typeReliably(field, findWord)
     let status = element(app, "note-find-status")

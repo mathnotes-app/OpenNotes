@@ -1,10 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// Where the PDF mirror writes: a folder the user picked (any File Provider,
-/// iCloud Drive or On My iPhone, kept through a bookmark), or a "PDFs" folder
-/// inside OpenNotes' own iCloud Drive folder. All writes go through
-/// NSFileCoordinator so File Providers and iCloud see consistent files.
+/// Where the PDF mirror writes: the folder the user picked (any File Provider,
+/// iCloud Drive or On My iPhone, kept through a bookmark). All writes go
+/// through NSFileCoordinator so File Providers and iCloud see consistent files.
 enum DestinationError: Error {
   case none, missing, permission, full, unavailable, changed, exists, invalid, io
   var code: String {
@@ -53,7 +52,6 @@ struct DestinationRoot {
 
 enum PortableDestinations {
   static let bookmarkKey = "OpenNotesPdfMirrorFolderBookmark"
-  static let notebooksContainer = "iCloud.com.builderpro.opennotes.notebooks"
   private static let files = FileManager.default
 
   #if targetEnvironment(simulator)
@@ -120,35 +118,6 @@ enum PortableDestinations {
       return ["state": error == .none ? "none" : error == .permission ? "permission" : "missing"]
     } catch {
       return ["state": "missing"]
-    }
-  }
-
-  /// Hash of the signed-in iCloud account, or nil when iCloud Drive is off.
-  static func accountId() -> String? {
-    guard let token = files.ubiquityIdentityToken,
-          let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: false) else { return nil }
-    return SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
-  }
-
-  /// "PDFs", or "PDFs (<device>)" when another device already owns "PDFs".
-  static func validDriveFolderName(_ name: String) -> Bool {
-    name.range(of: #"^PDFs( \([^/\\:\x00-\x1f]{1,80}\))?$"#, options: .regularExpression) != nil
-  }
-
-  static func driveRoot(folder: String) throws -> DestinationRoot {
-    guard validDriveFolderName(folder) else { throw DestinationError.invalid }
-    guard accountId() != nil,
-          let container = files.url(forUbiquityContainerIdentifier: notebooksContainer) else { throw DestinationError.unavailable }
-    let documents = container.appendingPathComponent("Documents", isDirectory: true)
-    try files.createDirectory(at: documents, withIntermediateDirectories: true)
-    return DestinationRoot(url: documents.appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath(), release: {})
-  }
-
-  static func root(kind: String, folder: String) throws -> DestinationRoot {
-    switch kind {
-    case "folder": return try pickedFolder()
-    case "icloud": return try driveRoot(folder: folder)
-    default: throw DestinationError.invalid
     }
   }
 

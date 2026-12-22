@@ -7,13 +7,13 @@ import { t } from '../../i18n';
 
 /**
  * An optional, local-only invitation. No note content or identifier leaves
- * OpenNotes. Eligibility lives in useMathNotesInvitation.
+ * OpenNotes. Eligibility lives in useLibraryPromo.
  */
 export function MathNotesInvitation({ onOpen, onDismiss }: { onOpen: () => void; onDismiss: () => void }) {
   const theme = useTheme();
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
+    <View testID="mathnotes-card" style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${t.mathNotes.title}. ${t.mathNotes.description} ${t.mathNotes.store}`}
@@ -29,7 +29,7 @@ export function MathNotesInvitation({ onOpen, onDismiss }: { onOpen: () => void;
           </Text>
         </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t.mathNotes.dismiss}
+      <Pressable testID="mathnotes-dismiss" accessibilityRole="button" accessibilityLabel={t.mathNotes.dismiss}
         onPress={onDismiss} style={styles.dismiss}>
         <Ionicons name="close" size={20} color={theme.colors.textSecondary} />
       </Pressable>

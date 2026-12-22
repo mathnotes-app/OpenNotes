@@ -107,6 +107,18 @@ class NotebookUITestCase: XCTestCase {
     return app
   }
 
+  /// Waits for something in the library, closing the community invitation or
+  /// rating prompt whenever one covers it. The invitation can open on any return
+  /// to the library or launch, and only after a moment, so one early check is not enough.
+  func waitInLibrary(_ app: XCUIApplication, _ item: XCUIElement, timeout: TimeInterval = 20) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+      let prompt = ["Skip introduction", "Not now", "Not Now"].map { app.buttons[$0] }.first { $0.exists && $0.isHittable }
+      if let prompt { prompt.tap() } else if item.waitForExistence(timeout: 1) { return true }
+    } while Date() < deadline
+    return false
+  }
+
   func waitFor(_ predicate: NSPredicate, _ object: Any?, timeout: TimeInterval = 10) -> Bool {
     XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: object)], timeout: timeout) == .completed
   }

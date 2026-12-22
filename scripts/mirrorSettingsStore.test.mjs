@@ -10,7 +10,7 @@ function deferredStorage() {
   };
 }
 
-const enabled = { folder: { enabled: true, id: 'f1', name: 'PDFs' }, icloud: { account: null, folderName: null } };
+const enabled = { folder: { enabled: true, id: 'f1', name: 'PDFs' } };
 
 test('a change shows at once, before storage finishes writing', async () => {
   const storage = deferredStorage();
@@ -25,22 +25,21 @@ test('a change shows at once, before storage finishes writing', async () => {
   assert.equal(store.get().folder.enabled, false);
 });
 
-test('turning auto-save off while a run is in progress stays off', async () => {
+test('turning auto-save off while choosing a folder is still saving stays off', async () => {
   const storage = deferredStorage();
   const store = createSettingsStore({ write: storage.write, notify: () => {} });
   store.hydrate(enabled);
-  // A mirror run read the settings when it started, then records the iCloud
-  // folder it claimed. Meanwhile the user turns auto-save off.
-  const runStarted = store.get();
-  assert.equal(runStarted.folder.enabled, true);
-  const userTurnsOff = store.update(latest => ({ ...latest, folder: { ...latest.folder, enabled: false } }));
-  const runRecordsFolder = store.update(latest => ({ ...latest, icloud: { account: 'acct', folderName: 'OpenNotes PDFs' } }));
+  // The user picks a new folder, and before that choice finishes saving,
+  // turns auto-save off.
+  const picksFolder = store.update(latest => ({ ...latest, folder: { enabled: true, id: 'f2', name: 'Class PDFs' } }));
+  const turnsOff = store.update(latest => ({ ...latest, folder: { ...latest.folder, enabled: false } }));
   storage.writes[0].resolve();
   storage.writes[1].resolve();
-  await Promise.all([userTurnsOff, runRecordsFolder]);
-  assert.equal(store.get().folder.enabled, false, 'The run must not turn auto-save back on');
-  assert.equal(store.get().icloud.folderName, 'OpenNotes PDFs', 'The run keeps what it recorded');
-  assert.equal(storage.writes[1].value.folder.enabled, false, 'The last write persists the off state');
+  await Promise.all([picksFolder, turnsOff]);
+  assert.deepEqual(store.get().folder, { enabled: false, id: 'f2', name: 'Class PDFs' },
+    'The folder choice is kept and auto-save stays off');
+  assert.deepEqual(storage.writes[1].value.folder, { enabled: false, id: 'f2', name: 'Class PDFs' },
+    'The last write persists both');
 });
 
 test('a failed write restores the previous settings and reports the error', async () => {

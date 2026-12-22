@@ -87,6 +87,8 @@ final class PortabilityUITests: NotebookUITestCase {
     XCTAssertTrue(status.waitForExistence(timeout: 15))
     // Every seeded notebook, including the 100- and 200-page fixtures, is rendered.
     waitForLabel(status, beginningWith: "Up to date", timeout: 1200)
+    XCTAssertEqual(toggle.value as? String, "1", "Auto-save must stay on after the first save finishes")
+    XCTAssertTrue(toggle.isEnabled, "The folder picker must release the switch")
     attach(app, "Auto-save PDFs up to date")
 
     // Nothing changed, so saving again does no work and stays up to date.

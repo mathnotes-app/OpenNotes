@@ -176,7 +176,7 @@ The app treats every package as untrusted input:
 
 ## 2. The library export (`.zip`)
 
-**Settings > Files & export > Export all notes (.zip)** writes one standard ZIP
+**Settings > Files & export > Export all notes** writes one standard ZIP
 archive (PKWARE APPNOTE). File names are UTF-8 (general purpose flag bit 11).
 Entries are stored or deflated, and ZIP64 is used only when sizes require it.
 
@@ -252,7 +252,7 @@ Reference: `src/services/portable/libraryArchive.ts`.
 
 ### Importing
 
-**Settings > Files & export > Import notes** accepts a library export, any ZIP
+**Settings > Files & export > Restore from export** accepts a library export, any ZIP
 that contains `.opennotes` packages, or (on iPhone and iPad) a single
 `.opennotes` package. The importer:
 

@@ -8,8 +8,9 @@ import {
 } from './notesRepo';
 import {
   createPdfNotebookData,
-  importPdf,
   importPdfFromUri,
+  importPickedDocument,
+  type PickedDocument,
   type PickedPdfResult,
 } from './pdfStorage';
 import type { NoteMetadata } from '../types/note';
@@ -20,10 +21,12 @@ interface PdfNoteOptions {
   title?: string;
 }
 
-export async function createPdfNoteFromPicker(
+/** One picked PDF, photo or text file becomes a note. */
+export async function createPdfNoteFromDocument(
+  document: PickedDocument,
   options: PdfNoteOptions = {},
 ): Promise<NoteMetadata | null> {
-  return createPdfNote(async (noteId) => importPdf(noteId), options);
+  return createPdfNote(async (noteId) => importPickedDocument(noteId, document), options);
 }
 
 export async function createPdfNoteFromUri(

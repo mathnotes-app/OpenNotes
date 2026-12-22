@@ -7,7 +7,7 @@ import {
 } from './mirrorEngine.ts';
 
 export interface DestinationSource {
-  /** Stable key for status reporting: 'folder' or 'icloud'. */
+  /** Stable key for status reporting, for example 'folder'. */
   slot: string;
   /** Opens the destination, or throws DestinationError (for example revoked access). */
   open(): Promise<MirrorDestination>;

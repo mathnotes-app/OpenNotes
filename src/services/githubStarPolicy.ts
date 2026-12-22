@@ -1,6 +1,7 @@
 /**
- * Pure rules for the "star OpenNotes on GitHub" library card. No runtime
- * dependencies so it can load under plain `node --test`.
+ * Pure rules for the library's promotional cards (the GitHub star request and
+ * the MathNotes invitation). No runtime dependencies so it can load under
+ * plain `node --test`.
  *
  * Calendar days are the device's local days: "the same day" means what the
  * person sees on their clock, not UTC.
@@ -8,23 +9,21 @@
 export const STAR_MIN_DAYS_SINCE_FIRST_LAUNCH = 7;
 export const STAR_MIN_OPEN_DAYS = 3;
 export const STAR_MIN_NOTE_SAVES = 5;
-export const STAR_SNOOZE_DAYS = 60;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * pending: never answered. snoozed: "Not now" once; a second "Not now" is
- * permanent. starred: opened GitHub or said it was already starred.
- * dismissed: permanently declined.
+ * pending: never answered. starred: opened GitHub from the card or the heart
+ * sheet. dismissed: closed the card. Both answers are permanent: the request
+ * is made once per install.
  */
-export type GithubStarStatus = 'pending' | 'snoozed' | 'starred' | 'dismissed';
+export type GithubStarStatus = 'pending' | 'starred' | 'dismissed';
 
 export interface GithubStarState {
   firstOpenedAt: string | null;
   /** Distinct local calendar days (YYYY-MM-DD) the app was opened, oldest first. */
   openDays: string[];
   status: GithubStarStatus;
-  snoozedUntil: string | null;
   resolvedAt: string | null;
 }
 
@@ -36,8 +35,10 @@ export interface PromptActivity {
 
 export type PromptActivitySource = keyof PromptActivity;
 
-export interface GithubStarEligibilityInput {
-  state: GithubStarState;
+/** Everything a promotional card's eligibility depends on besides its own answer. */
+export interface PromoEligibilityInput {
+  /** Distinct local days the app was opened (from GithubStarState). */
+  openDays: string[];
   now: Date;
   /** Earliest known first launch across all local records. */
   firstLaunchAt: string | null;
@@ -46,22 +47,10 @@ export interface GithubStarEligibilityInput {
   promptActivity: PromptActivity;
 }
 
-export type GithubStarBlocker =
-  | 'resolved'
-  | 'snoozed'
-  | 'tooNew'
-  | 'tooFewOpenDays'
-  | 'tooFewSaves'
-  | 'otherPromptToday';
+export type PromoBlocker = 'tooNew' | 'tooFewOpenDays' | 'tooFewSaves' | 'otherPromptToday';
 
 export function createGithubStarState(): GithubStarState {
-  return {
-    firstOpenedAt: null,
-    openDays: [],
-    status: 'pending',
-    snoozedUntil: null,
-    resolvedAt: null,
-  };
+  return { firstOpenedAt: null, openDays: [], status: 'pending', resolvedAt: null };
 }
 
 export function createPromptActivity(): PromptActivity {
@@ -74,19 +63,20 @@ export function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/**
+ * Untrusted stored state to a valid one. Earlier builds could snooze the card
+ * ("Not now" once); a snooze now counts as the person's answer, so it becomes
+ * dismissed and the card is never asked again.
+ */
 export function normalizeGithubStarState(value: unknown): GithubStarState {
   const fallback = createGithubStarState();
   if (!isRecord(value)) return fallback;
-  const status = isStatus(value.status) ? value.status : 'pending';
-  const snoozedUntil = isIsoDate(value.snoozedUntil) ? value.snoozedUntil : null;
+  const status: GithubStarStatus = value.status === 'snoozed' ? 'dismissed' : isStatus(value.status) ? value.status : 'pending';
   return {
     firstOpenedAt: isIsoDate(value.firstOpenedAt) ? value.firstOpenedAt : null,
     openDays: normalizeOpenDays(value.openDays),
-    // A snooze without an end date cannot be honoured; treat it as pending so
-    // the next "Not now" still follows the snooze-then-permanent sequence.
-    status: status === 'snoozed' && !snoozedUntil ? 'pending' : status,
-    snoozedUntil: status === 'snoozed' ? snoozedUntil : null,
-    resolvedAt: isIsoDate(value.resolvedAt) ? value.resolvedAt : null,
+    status,
+    resolvedAt: status !== 'pending' && isIsoDate(value.resolvedAt) ? value.resolvedAt : null,
   };
 }
 
@@ -110,24 +100,16 @@ export function recordOpenDay(state: GithubStarState, now: Date): GithubStarStat
   };
 }
 
-/** "Not now": the first one snoozes for 60 days, any later one is permanent. */
+/** The close button: permanent. A request that was already answered stays as it was. */
 export function dismissGithubStar(state: GithubStarState, now: Date): GithubStarState {
-  if (state.status === 'starred' || state.status === 'dismissed') return state;
-  if (state.status === 'snoozed') {
-    return { ...state, status: 'dismissed', snoozedUntil: null, resolvedAt: now.toISOString() };
-  }
-  return {
-    ...state,
-    status: 'snoozed',
-    snoozedUntil: new Date(now.getTime() + STAR_SNOOZE_DAYS * DAY_MS).toISOString(),
-    resolvedAt: now.toISOString(),
-  };
+  if (state.status !== 'pending') return state;
+  return { ...state, status: 'dismissed', resolvedAt: now.toISOString() };
 }
 
-/** Opened GitHub from the card or Settings, or "Already starred". */
+/** Opened GitHub from the card or the heart sheet. */
 export function markGithubStarred(state: GithubStarState, now: Date): GithubStarState {
   if (state.status === 'starred') return state;
-  return { ...state, status: 'starred', snoozedUntil: null, resolvedAt: now.toISOString() };
+  return { ...state, status: 'starred', resolvedAt: now.toISOString() };
 }
 
 /** Earliest valid timestamp of the given candidates, or null when none is valid. */
@@ -140,33 +122,26 @@ export function earliestTimestamp(...candidates: Array<string | null>): string |
   return earliest;
 }
 
-/** The first rule that keeps the card hidden, or null when it may be shown. */
-export function githubStarBlocker(input: GithubStarEligibilityInput): GithubStarBlocker | null {
-  const { state, now } = input;
-  if (state.status === 'starred' || state.status === 'dismissed') return 'resolved';
-  if (state.status === 'snoozed' && state.snoozedUntil && now.getTime() < Date.parse(state.snoozedUntil)) {
-    return 'snoozed';
-  }
+/**
+ * The first rule that keeps a promotional card hidden, or null when it may be
+ * shown. The MathNotes card passes its own activity source, which never
+ * blocks itself; the star card has none.
+ */
+export function promoBlocker(input: PromoEligibilityInput, own?: 'mathNotesInvitation'): PromoBlocker | null {
+  const { now } = input;
   if (!isIsoDate(input.firstLaunchAt)) return 'tooNew';
-  if (now.getTime() - Date.parse(input.firstLaunchAt) < STAR_MIN_DAYS_SINCE_FIRST_LAUNCH * DAY_MS) {
-    return 'tooNew';
-  }
-  if (state.openDays.length < STAR_MIN_OPEN_DAYS) return 'tooFewOpenDays';
+  if (now.getTime() - Date.parse(input.firstLaunchAt) < STAR_MIN_DAYS_SINCE_FIRST_LAUNCH * DAY_MS) return 'tooNew';
+  if (input.openDays.length < STAR_MIN_OPEN_DAYS) return 'tooFewOpenDays';
   if (input.noteSaves < STAR_MIN_NOTE_SAVES) return 'tooFewSaves';
   const today = localDayKey(now);
+  const activity = input.promptActivity;
   const otherPrompts = [
     input.reviewRequestedAt,
-    input.promptActivity.mathNotesInvitation,
-    input.promptActivity.communityInvite,
+    own === 'mathNotesInvitation' ? null : activity.mathNotesInvitation,
+    activity.communityInvite,
   ];
-  if (otherPrompts.some(at => isIsoDate(at) && localDayKey(new Date(at)) === today)) {
-    return 'otherPromptToday';
-  }
+  if (otherPrompts.some(at => isIsoDate(at) && localDayKey(new Date(at)) === today)) return 'otherPromptToday';
   return null;
-}
-
-export function isGithubStarEligible(input: GithubStarEligibilityInput): boolean {
-  return githubStarBlocker(input) === null;
 }
 
 function normalizeOpenDays(value: unknown): string[] {
@@ -176,13 +151,13 @@ function normalizeOpenDays(value: unknown): string[] {
 }
 
 function isStatus(value: unknown): value is GithubStarStatus {
-  return value === 'pending' || value === 'snoozed' || value === 'starred' || value === 'dismissed';
+  return value === 'pending' || value === 'starred' || value === 'dismissed';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isIsoDate(value: unknown): value is string {
+export function isIsoDate(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }

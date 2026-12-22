@@ -175,10 +175,9 @@ export const nl: Strings = {
   },
   githubStar: {
     title: "Een kleine gunst?",
-    body: "OpenNotes is gratis, open source en gemaakt door één onafhankelijke ontwikkelaar. Een ster op GitHub helpt meer mensen de app te vinden en houdt het project draaiende. Je hebt een gratis GitHub-account nodig; het duurt ongeveer 10 seconden.",
+    body: "OpenNotes is gratis en wordt gemaakt door één onafhankelijke ontwikkelaar. Een ster op GitHub helpt anderen het te vinden.",
     star: "Ster geven op GitHub",
-    alreadyStarred: "Al gedaan",
-    settingsRow: "OpenNotes een ster geven op GitHub",
+    dismiss: "Sluiten en niet meer vragen",
   },
   tabs: {
     openNotes: "Geopende notities",
@@ -439,5 +438,20 @@ export const nl: Strings = {
     play: (when: string) => `Opname van ${when} afspelen`,
     stop: (when: string) => `Afspelen van opname van ${when} stoppen`,
     delete: (when: string) => `Opname van ${when} verwijderen`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "Open in de bibliotheek het menu van een notitie en kies ‘Voeg toe aan iCloud Drive’.",
+    enabled: "Open in de bibliotheek het menu van een notitie en kies ‘Voeg toe aan iCloud Drive’. Wijzigingen worden gesynchroniseerd als je terugkeert naar de bibliotheek.",
+    pending: "Synchronisatie in afwachting. Controleer je verbinding en beschikbare iCloud-opslag.",
+    unavailable: "iCloud Drive is niet beschikbaar. Controleer je Apple Account en de instellingen van iCloud Drive.",
+    add: "Voeg toe aan iCloud Drive",
+    addTitle: "Dit notitieboek toevoegen aan iCloud Drive?",
+    addDetails: "Je notitieboek en de bijlagen verschijnen in de map OpenNotes in Bestanden en worden via je Apple Account gesynchroniseerd.",
+    added: "Notitieboek toegevoegd voor synchronisatie",
+    savedDetails: "Na synchronisatie vind je het in Bestanden › iCloud Drive › OpenNotes. Ontbreekt het, controleer dan je beschikbare iCloud-opslag.",
+    failed: "Dit notitieboek kon niet worden geopend of gesynchroniseerd. Je lokale notities staan nog op dit apparaat.",
+    conflictCopy: (title: string) => `${title} (conflictkopie)`,
   },
 };

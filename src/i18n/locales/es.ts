@@ -175,10 +175,9 @@ export const es: Strings = {
   },
   githubStar: {
     title: "¿Un pequeño favor?",
-    body: "OpenNotes es gratis, de código abierto y lo crea un único desarrollador independiente. Una estrella en GitHub ayuda a que más personas lo encuentren y a que siga adelante. Necesitas una cuenta gratuita de GitHub; tarda unos 10 segundos.",
+    body: "OpenNotes es gratis y lo crea un único desarrollador independiente. Una estrella en GitHub ayuda a que otros lo encuentren.",
     star: "Dar una estrella en GitHub",
-    alreadyStarred: "Ya le di una estrella",
-    settingsRow: "Dar una estrella a OpenNotes en GitHub",
+    dismiss: "Cerrar y no volver a preguntar",
   },
   tabs: {
     openNotes: "Notas abiertas",
@@ -439,5 +438,20 @@ export const es: Strings = {
     play: (when: string) => `Reproducir la grabación del ${when}`,
     stop: (when: string) => `Detener la grabación del ${when}`,
     delete: (when: string) => `Eliminar la grabación del ${when}`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "En la biblioteca, abre el menú de una nota y elige «Añadir a iCloud Drive».",
+    enabled: "En la biblioteca, abre el menú de una nota y elige «Añadir a iCloud Drive». Los cambios se sincronizan al volver a la biblioteca.",
+    pending: "Sincronización pendiente. Revisa tu conexión y el espacio disponible en iCloud.",
+    unavailable: "iCloud Drive no está disponible. Revisa tu cuenta de Apple y los ajustes de iCloud Drive.",
+    add: "Añadir a iCloud Drive",
+    addTitle: "¿Añadir este cuaderno a iCloud Drive?",
+    addDetails: "Tu cuaderno y sus adjuntos aparecerán en la carpeta OpenNotes de Archivos y se sincronizarán con tu cuenta de Apple.",
+    added: "Cuaderno añadido para sincronizar",
+    savedDetails: "Cuando se sincronice, búscalo en Archivos › iCloud Drive › OpenNotes. Si no aparece, revisa el espacio disponible en iCloud.",
+    failed: "No se pudo abrir ni sincronizar este cuaderno. Tus notas locales siguen en este dispositivo.",
+    conflictCopy: (title: string) => `${title} (copia en conflicto)`,
   },
 };

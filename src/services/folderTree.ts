@@ -50,7 +50,7 @@ function isLive(item: { trashedAt?: string }): boolean {
   return !item.trashedAt;
 }
 
-function liveFolderExists(catalog: Catalog, id: string | null): boolean {
+export function liveFolderExists(catalog: Catalog, id: string | null): boolean {
   return id !== null && catalog.folders.some((f) => f.id === id && isLive(f));
 }
 
@@ -97,6 +97,18 @@ export function folderPath(folders: FolderMetadata[], id: string): FolderMetadat
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return path;
+}
+
+/** Folder depth at which the breadcrumb trail appears; above it the back button says it all. */
+const BREADCRUMB_MIN_DEPTH = 2;
+
+/**
+ * Ancestors for a folder screen's breadcrumb trail, given `folderPath` of the
+ * open folder. Empty for a top-level folder, whose back button already names
+ * the library. The open folder itself is left out: the header title shows it.
+ */
+export function breadcrumbAncestors(path: FolderMetadata[]): FolderMetadata[] {
+  return path.length >= BREADCRUMB_MIN_DEPTH ? path.slice(0, -1) : [];
 }
 
 /**

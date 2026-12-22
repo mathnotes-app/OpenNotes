@@ -26,11 +26,12 @@ The iPad and iPhone app is available on the App Store. This repository also incl
 - Apple Pencil and touch-friendly native ink powered by Mobile Ink.
 - Plain, lined, grid, graph, dotted, and PDF-backed notebooks.
 - Folder and note library with local thumbnails.
-- PDF import from picker, share/open-in flows, and multi-page notebooks.
+- PDF import from picker, share/open-in flows, and multi-page notebooks. Pick several PDFs, or a `.zip` of PDFs, to import them at once with their folders.
+- Bring your notes from GoodNotes or Notability as PDFs: export them there as PDF (one note, or the whole library as a `.zip`) and import them with **+**. Handwriting becomes the page background, so it stays visible and printable and you can write on top of it, but it cannot be erased or recolored. OpenNotes does not open `.goodnotes` or Notability `.note` files directly.
 - Image and text objects on top of handwritten pages.
 - PDF export for sharing notebooks outside the app.
 - Auto-save PDFs: an always up-to-date PDF of every note in a folder you choose (Files on iOS, any document provider on Android), organized like your library.
-- Export all notes as one `.zip` with every note as a PDF plus a lossless `.opennotes` copy, and import it again on any device. The formats are [documented openly](docs/opennotes-format.md).
+- Export all notes as one `.zip` with every note as a PDF plus a lossless `.opennotes` copy, and restore it on any device with **Restore from export**. The formats are [documented openly](docs/opennotes-format.md).
 - Search across every note: handwriting, PDF text and text boxes, read on-device. Find in a note, and copy a lasso selection as an image or as text.
 - Optional iCloud Drive notebooks on iOS, accessible in Files.
 - Local-first storage with no account system and no analytics.
@@ -80,11 +81,11 @@ On iOS, iCloud backup is enabled by default when available and can be turned off
 
 To sync a notebook between devices, use **Add to iCloud Drive** in its menu. Find it under **Files → iCloud Drive → OpenNotes**. Devices signed into the same Apple Account can open the file in Files or enable **iCloud Drive** in OpenNotes to see it in the library. Editing stays local while the notebook is open. Changes sync when you return to the library, and concurrent edits can appear as separate conflict copies. Library folders are local to each device. Deleting a local library copy keeps the iCloud file. Use Files to remove a file from iCloud Drive.
 
-**Auto-save PDFs** (Settings → Files & export) writes PDFs only to the folder you pick, using the permission you grant in the system folder picker. OpenNotes changes or deletes only PDFs it wrote and that nobody else has changed since; files you add or edit there are left alone. On iOS, **Also save PDFs to iCloud Drive** keeps the same PDFs in **Files → iCloud Drive → OpenNotes → PDFs**. These PDFs are copies for reading and are never imported back.
+**Auto-save PDFs** (Settings → Files & export) writes PDFs only to the folder you pick, using the permission you grant in the system folder picker. OpenNotes changes or deletes only PDFs it wrote and that nobody else has changed since; files you add or edit there are left alone. To read your PDFs on other devices, choose a folder in iCloud Drive. These PDFs are copies for reading and are never imported back.
 
 OpenNotes does not show an **On My iPhone → OpenNotes** folder. iOS can only expose the app's entire Documents directory there, which holds the internal library database and note bodies; editing those in Files could damage your notes. To keep PDFs on the device, choose any folder under **On My iPhone** (for example a new "OpenNotes PDFs" folder) in Auto-save PDFs.
 
-**Export all notes** creates a `.zip` on your device and opens the share sheet; nothing is uploaded unless you choose a destination. Imports are checked as untrusted input before anything is extracted.
+**Export all notes** creates a `.zip` on your device and opens the share sheet; nothing is uploaded unless you choose a destination. **Restore from export** and PDF imports are checked as untrusted input before anything is extracted.
 
 If you export, share, back up, or import files through another app or operating-system service, that service's behavior is outside OpenNotes.
 

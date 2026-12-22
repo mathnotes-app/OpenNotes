@@ -175,10 +175,9 @@ export const ko: Strings = {
   },
   githubStar: {
     title: "작은 부탁 하나 드려도 될까요?",
-    body: "OpenNotes는 무료 오픈 소스 앱이며, 한 명의 독립 개발자가 만들고 있습니다. GitHub에서 별표를 주시면 더 많은 사람이 앱을 발견하고 개발을 이어가는 데 도움이 됩니다. 무료 GitHub 계정이 필요하며 10초 정도면 됩니다.",
+    body: "OpenNotes는 무료이며 한 명의 독립 개발자가 만들고 있습니다. GitHub 스타는 다른 사람들이 OpenNotes를 찾는 데 도움이 됩니다.",
     star: "GitHub에서 별표 주기",
-    alreadyStarred: "이미 별표했어요",
-    settingsRow: "GitHub에서 OpenNotes에 별표 주기",
+    dismiss: "닫고 다시 묻지 않기",
   },
   tabs: {
     openNotes: "열린 노트",
@@ -439,5 +438,20 @@ export const ko: Strings = {
     play: (when: string) => `${when} 녹음 재생`,
     stop: (when: string) => `${when} 녹음 재생 중지`,
     delete: (when: string) => `${when} 녹음 삭제`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "보관함에서 노트 메뉴를 열고 ‘iCloud Drive에 추가’를 선택하세요.",
+    enabled: "보관함에서 노트 메뉴를 열고 ‘iCloud Drive에 추가’를 선택하세요. 변경 사항은 보관함으로 돌아오면 동기화됩니다.",
+    pending: "동기화 대기 중입니다. 연결 상태와 iCloud 여유 공간을 확인하세요.",
+    unavailable: "iCloud Drive를 사용할 수 없습니다. Apple 계정과 iCloud Drive 설정을 확인하세요.",
+    add: "iCloud Drive에 추가",
+    addTitle: "이 노트북을 iCloud Drive에 추가할까요?",
+    addDetails: "노트북과 첨부 파일이 파일 앱의 OpenNotes 폴더에 표시되고 Apple 계정을 통해 동기화됩니다.",
+    added: "동기화할 노트북을 추가했습니다",
+    savedDetails: "동기화되면 파일 › iCloud Drive › OpenNotes에서 찾을 수 있습니다. 보이지 않으면 iCloud 여유 공간을 확인하세요.",
+    failed: "이 노트북을 열거나 동기화할 수 없습니다. 로컬 노트는 이 기기에 그대로 있습니다.",
+    conflictCopy: (title: string) => `${title} (충돌 사본)`,
   },
 };
