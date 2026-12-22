@@ -73,3 +73,21 @@ test('normalization recovers the legacy shown state after an interrupted prompt'
   assert.equal(normalized.communityPromptState, 'pending');
   assert.equal(shouldOfferCommunity(normalized), true);
 });
+
+test('an unanswered invite needs both a week and a subsequent save before one reminder', () => {
+  const weekLater = Date.parse('2026-01-08T00:00:00.000Z');
+  const first = normalizeLifecycleState({
+    ...stateWithSaves(3),
+    communityPromptState: 'reminder',
+    communityHandledAt: startedAt,
+    lastSuccessfulSaveAt: startedAt,
+  }, startedAt);
+  assert.equal(shouldOfferCommunity(first, weekLater), false);
+  const active = recordUniqueNoteSave(first, 'another-note', '2026-01-02T00:00:00.000Z');
+  assert.equal(shouldOfferCommunity(active, weekLater - 1), false);
+  assert.equal(shouldOfferCommunity(active, weekLater), true);
+  for (const communityPromptState of ['exhausted', 'joined', 'dismissed']) {
+    const restored = normalizeLifecycleState({ ...active, communityPromptState }, startedAt);
+    assert.equal(shouldOfferCommunity(restored, weekLater * 2), false);
+  }
+});
