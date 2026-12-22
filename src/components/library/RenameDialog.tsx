@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -44,12 +44,10 @@ export function RenameDialog({
   const valid = !validate || validate(value);
   const inputRef = useRef<TextInput>(null);
 
-  useEffect(() => {
-    if (visible) {
-      setValue(initialValue);
-      const t = setTimeout(() => inputRef.current?.focus(), 80);
-      return () => clearTimeout(t);
-    }
+  // Install the new name before focusing. During the modal transition iOS
+  // can move the caret to the end and undo selectTextOnFocus.
+  useLayoutEffect(() => {
+    if (visible) setValue(initialValue);
   }, [initialValue, visible]);
 
   return (
@@ -58,6 +56,7 @@ export function RenameDialog({
       transparent
       animationType="fade"
       statusBarTranslucent
+      onShow={() => inputRef.current?.focus()}
       onRequestClose={onCancel}
       onDismiss={onDismiss}
     >
