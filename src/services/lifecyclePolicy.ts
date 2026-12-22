@@ -1,6 +1,8 @@
 export const COMMUNITY_NOTE_THRESHOLD = 3;
 
-export type CommunityPromptState = 'pending' | 'joined' | 'dismissed';
+const COMMUNITY_REMINDER_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type CommunityPromptState = 'pending' | 'reminder' | 'exhausted' | 'joined' | 'dismissed';
 
 export interface LifecycleState {
   firstSeenAt: string;
@@ -28,6 +30,8 @@ export function normalizeLifecycleState(
   if (!value) return fallback;
 
   const communityPromptState =
+    value.communityPromptState === 'reminder' ||
+    value.communityPromptState === 'exhausted' ||
     value.communityPromptState === 'joined' ||
     value.communityPromptState === 'dismissed'
       ? value.communityPromptState
@@ -62,11 +66,15 @@ export function recordUniqueNoteSave(
   };
 }
 
-export function shouldOfferCommunity(state: LifecycleState): boolean {
-  return (
-    state.communityPromptState === 'pending' &&
-    state.savedNoteIds.length >= COMMUNITY_NOTE_THRESHOLD
-  );
+export function shouldOfferCommunity(state: LifecycleState, now = Date.now()): boolean {
+  if (state.savedNoteIds.length < COMMUNITY_NOTE_THRESHOLD) return false;
+  if (state.communityPromptState === 'pending') return true;
+  if (state.communityPromptState !== 'reminder' || !state.communityHandledAt ||
+      !state.lastSuccessfulSaveAt) return false;
+
+  const firstOffer = Date.parse(state.communityHandledAt);
+  return now >= firstOffer + COMMUNITY_REMINDER_DELAY_MS &&
+    Date.parse(state.lastSuccessfulSaveAt) > firstOffer;
 }
 
 export function isIsoDate(value: unknown): value is string {
