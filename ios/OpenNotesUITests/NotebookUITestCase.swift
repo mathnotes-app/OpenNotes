@@ -113,7 +113,7 @@ class NotebookUITestCase: XCTestCase {
   func waitInLibrary(_ app: XCUIApplication, _ item: XCUIElement, timeout: TimeInterval = 20) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     repeat {
-      let prompt = ["Not now", "Not Now"].map { app.buttons[$0] }.first { $0.exists && $0.isHittable }
+      let prompt = ["Skip introduction", "Not now", "Not Now"].map { app.buttons[$0] }.first { $0.exists && $0.isHittable }
       if let prompt { prompt.tap() } else if item.waitForExistence(timeout: 1) { return true }
     } while Date() < deadline
     return false

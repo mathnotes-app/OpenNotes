@@ -137,8 +137,11 @@ final class PagePaperAndPenUITests: NotebookUITestCase {
     setFingerDrawing(app, true)
     let y = viewport.frame.minY + viewport.frame.height * 0.3
     let rect = CGRect(x: viewport.frame.midX - 60, y: y - 8, width: 120, height: 16)
+    // XCTest cannot place multiple touches on the viewport accessibility proxy.
+    // Target the app center, which must be inside the drawing surface.
+    XCTAssertTrue(viewport.frame.contains(CGPoint(x: app.frame.midX, y: app.frame.midY)))
     // Nothing to undo yet: no error, no change.
-    viewport.tap(withNumberOfTaps: 2, numberOfTouches: 2)
+    app.tap(withNumberOfTaps: 2, numberOfTouches: 2)
     Thread.sleep(forTimeInterval: 1)
     XCTAssertFalse(app.alerts.firstMatch.exists, "With nothing to undo the gesture must do nothing")
     let blank = app.screenshot().image
@@ -146,15 +149,15 @@ final class PagePaperAndPenUITests: NotebookUITestCase {
     XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: rect), 20)
 
     // One two-finger tap and a pinch are not the gesture.
-    viewport.tap(withNumberOfTaps: 1, numberOfTouches: 2)
+    app.tap(withNumberOfTaps: 1, numberOfTouches: 2)
     Thread.sleep(forTimeInterval: 1)
     XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: rect), 20, "A single two-finger tap must not undo")
 
-    viewport.tap(withNumberOfTaps: 2, numberOfTouches: 2)
+    app.tap(withNumberOfTaps: 2, numberOfTouches: 2)
     XCTAssertTrue(waitFor(NSPredicate { _, _ in
       changedInkPixels(blank, app.screenshot().image, rect: rect) < 20
     }, nil), "A two-finger double tap must undo the stroke and leave no marks")
-    viewport.tap(withNumberOfTaps: 2, numberOfTouches: 3)
+    app.tap(withNumberOfTaps: 2, numberOfTouches: 3)
     XCTAssertTrue(waitFor(NSPredicate { _, _ in
       changedInkPixels(blank, app.screenshot().image, rect: rect) > 20
     }, nil), "A three-finger double tap must redo it")

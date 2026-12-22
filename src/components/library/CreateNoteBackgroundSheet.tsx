@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -41,6 +42,24 @@ export function CreateNoteBackgroundSheet({
 }: CreateNoteBackgroundSheetProps) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
+  const [keyboard, setKeyboard] = useState<ReturnType<typeof Keyboard.metrics>>();
+  const keyboardHeight = keyboard && keyboard.width >= width
+    ? Math.max(0, Math.min(keyboard.height, height - keyboard.screenY))
+    : 0;
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'ios') return;
+    setKeyboard(Keyboard.metrics());
+    // A floating iPad keyboard does not occupy the bottom of the sheet.
+    const change = Keyboard.addListener('keyboardWillChangeFrame', ({ endCoordinates }) => {
+      setKeyboard(endCoordinates);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboard(undefined));
+    return () => {
+      change.remove();
+      hide.remove();
+      setKeyboard(undefined);
+    };
+  }, [visible]);
   const pendingPdf = React.useRef<(() => void) | null>(null);
   const [title, setTitle] = useState('');
   const [customCount, setCustomCount] = useState(24);
@@ -77,7 +96,11 @@ export function CreateNoteBackgroundSheet({
       pendingPdf.current = null;
       pick?.();
     }}>
-      <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: height * 0.72 }}>
+      <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={{
+        maxHeight: height * 0.72,
+        flexShrink: 1,
+        marginBottom: keyboardHeight,
+      }}>
       <View style={styles.content}>
         <Text style={[typography.title, styles.title, { color: theme.colors.text }]}>
           {t.library.newNoteSheetTitle}
