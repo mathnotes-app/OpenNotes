@@ -16,7 +16,7 @@
     "ios": {
       "bundleIdentifier": "com.builderpro.opennotes",
       "icon": "./assets/icon.png",
-      "buildNumber": "55",
+      "buildNumber": "56",
       "supportsTablet": true,
       "usesIcloudStorage": true,
       "entitlements": {
@@ -101,7 +101,7 @@
     },
     "android": {
       "package": "com.builderpro.opennotes",
-      "versionCode": 17,
+      "versionCode": 18,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F7F7F4"
