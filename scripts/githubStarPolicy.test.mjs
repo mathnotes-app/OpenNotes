@@ -4,17 +4,15 @@ import {
   STAR_MIN_DAYS_SINCE_FIRST_LAUNCH,
   STAR_MIN_NOTE_SAVES,
   STAR_MIN_OPEN_DAYS,
-  STAR_SNOOZE_DAYS,
   createGithubStarState,
   createPromptActivity,
   dismissGithubStar,
   earliestTimestamp,
-  githubStarBlocker,
-  isGithubStarEligible,
   localDayKey,
   markGithubStarred,
   normalizeGithubStarState,
   normalizePromptActivity,
+  promoBlocker,
   recordOpenDay,
 } from '../src/services/githubStarPolicy.ts';
 
@@ -43,17 +41,22 @@ function eligibleInput(overrides = {}) {
   };
 }
 
+/** The star card's daily rules for an unanswered request. */
+function blocker(overrides = {}) {
+  const input = eligibleInput(overrides);
+  return promoBlocker({ ...input, openDays: input.state.openDays });
+}
+
 test('a seasoned, unanswered install is eligible', () => {
-  assert.equal(githubStarBlocker(eligibleInput()), null);
-  assert.equal(isGithubStarEligible(eligibleInput()), true);
+  assert.equal(blocker(), null);
 });
 
 test('requires at least seven days since the first launch', () => {
   const justUnder = daysAgo(STAR_MIN_DAYS_SINCE_FIRST_LAUNCH).getTime() + 60 * 1000;
-  assert.equal(githubStarBlocker(eligibleInput({ firstLaunchAt: new Date(justUnder).toISOString() })), 'tooNew');
-  assert.equal(githubStarBlocker(eligibleInput({ firstLaunchAt: daysAgo(STAR_MIN_DAYS_SINCE_FIRST_LAUNCH).toISOString() })), null);
-  assert.equal(githubStarBlocker(eligibleInput({ firstLaunchAt: null })), 'tooNew');
-  assert.equal(githubStarBlocker(eligibleInput({ firstLaunchAt: 'not a date' })), 'tooNew');
+  assert.equal(blocker({ firstLaunchAt: new Date(justUnder).toISOString() }), 'tooNew');
+  assert.equal(blocker({ firstLaunchAt: daysAgo(STAR_MIN_DAYS_SINCE_FIRST_LAUNCH).toISOString() }), null);
+  assert.equal(blocker({ firstLaunchAt: null }), 'tooNew');
+  assert.equal(blocker({ firstLaunchAt: 'not a date' }), 'tooNew');
 });
 
 test('the earliest known first launch wins', () => {
@@ -65,65 +68,64 @@ test('the earliest known first launch wins', () => {
 test('requires opens on three distinct calendar days', () => {
   const sameDayTwice = openedOn(daysAgo(10), new Date(daysAgo(10).getTime() + 60 * 60 * 1000), daysAgo(1));
   assert.equal(sameDayTwice.openDays.length, STAR_MIN_OPEN_DAYS - 1);
-  assert.equal(githubStarBlocker(eligibleInput({ state: sameDayTwice, firstLaunchAt: daysAgo(10).toISOString() })), 'tooFewOpenDays');
+  assert.equal(blocker({ state: sameDayTwice, firstLaunchAt: daysAgo(10).toISOString() }), 'tooFewOpenDays');
 });
 
 test('requires five note saves', () => {
-  assert.equal(githubStarBlocker(eligibleInput({ noteSaves: STAR_MIN_NOTE_SAVES - 1 })), 'tooFewSaves');
-  assert.equal(githubStarBlocker(eligibleInput({ noteSaves: STAR_MIN_NOTE_SAVES })), null);
+  assert.equal(blocker({ noteSaves: STAR_MIN_NOTE_SAVES - 1 }), 'tooFewSaves');
+  assert.equal(blocker({ noteSaves: STAR_MIN_NOTE_SAVES }), null);
 });
 
 test('stays hidden on a day the App Store review prompt was requested', () => {
   const earlierToday = new Date(2026, 5, 20, 0, 5).toISOString();
-  assert.equal(githubStarBlocker(eligibleInput({ reviewRequestedAt: earlierToday })), 'otherPromptToday');
+  assert.equal(blocker({ reviewRequestedAt: earlierToday }), 'otherPromptToday');
   const lateYesterday = new Date(2026, 5, 19, 23, 55).toISOString();
-  assert.equal(githubStarBlocker(eligibleInput({ reviewRequestedAt: lateYesterday })), null);
+  assert.equal(blocker({ reviewRequestedAt: lateYesterday }), null);
 });
 
 test('stays hidden on a day the MathNotes invitation was shown or dismissed', () => {
   const activity = { ...createPromptActivity(), mathNotesInvitation: new Date(2026, 5, 20, 9).toISOString() };
-  assert.equal(githubStarBlocker(eligibleInput({ promptActivity: activity })), 'otherPromptToday');
+  assert.equal(blocker({ promptActivity: activity }), 'otherPromptToday');
 });
 
 test('stays hidden on a day the community invite was shown or dismissed', () => {
   const activity = { ...createPromptActivity(), communityInvite: new Date(2026, 5, 20, 8).toISOString() };
-  assert.equal(githubStarBlocker(eligibleInput({ promptActivity: activity })), 'otherPromptToday');
+  assert.equal(blocker({ promptActivity: activity }), 'otherPromptToday');
 });
 
-test('starred is permanent from the card, Settings, or "Already starred"', () => {
+test('starring is permanent', () => {
   const starred = markGithubStarred(eligibleInput().state, now);
   assert.equal(starred.status, 'starred');
-  assert.equal(githubStarBlocker(eligibleInput({ state: starred })), 'resolved');
   assert.equal(dismissGithubStar(starred, now), starred);
   assert.equal(markGithubStarred(starred, now), starred);
 });
 
-test('first "Not now" snoozes for 60 days, then the card may return', () => {
-  const snoozed = dismissGithubStar(eligibleInput().state, now);
-  assert.equal(snoozed.status, 'snoozed');
-  assert.equal(Date.parse(snoozed.snoozedUntil) - now.getTime(), STAR_SNOOZE_DAYS * DAY);
-  assert.equal(githubStarBlocker(eligibleInput({ state: snoozed })), 'snoozed');
-  const beforeEnd = new Date(Date.parse(snoozed.snoozedUntil) - 1000);
-  assert.equal(githubStarBlocker(eligibleInput({ state: snoozed, now: beforeEnd })), 'snoozed');
-  const afterEnd = new Date(Date.parse(snoozed.snoozedUntil) + 1000);
-  assert.equal(githubStarBlocker(eligibleInput({ state: snoozed, now: afterEnd })), null);
-});
-
-test('second "Not now" is permanent, including after the snooze ends', () => {
-  const snoozed = dismissGithubStar(eligibleInput().state, now);
-  const afterEnd = new Date(Date.parse(snoozed.snoozedUntil) + DAY);
-  const dismissed = dismissGithubStar(snoozed, afterEnd);
+test('closing the card is permanent: asked once per install, no snooze', () => {
+  const dismissed = dismissGithubStar(eligibleInput().state, now);
   assert.equal(dismissed.status, 'dismissed');
-  assert.equal(dismissed.snoozedUntil, null);
-  assert.equal(githubStarBlocker(eligibleInput({ state: dismissed, now: new Date(afterEnd.getTime() + 400 * DAY) })), 'resolved');
-  assert.equal(dismissGithubStar(dismissed, afterEnd), dismissed);
+  assert.equal(dismissed.resolvedAt, now.toISOString());
+  const muchLater = new Date(now.getTime() + 800 * DAY);
+  assert.equal(dismissGithubStar(dismissed, muchLater), dismissed);
 });
 
-test('"Already starred" after a snooze resolves as starred', () => {
-  const snoozed = dismissGithubStar(eligibleInput().state, now);
-  const starred = markGithubStarred(snoozed, now);
-  assert.equal(starred.status, 'starred');
-  assert.equal(starred.snoozedUntil, null);
+test('a snooze stored by an earlier build becomes a permanent dismissal', () => {
+  const stored = { firstOpenedAt: daysAgo(30).toISOString(), openDays: ['2026-06-01'], status: 'snoozed',
+    snoozedUntil: daysAgo(-30).toISOString(), resolvedAt: daysAgo(10).toISOString() };
+  const state = normalizeGithubStarState(stored);
+  assert.equal(state.status, 'dismissed');
+  assert.equal(state.resolvedAt, daysAgo(10).toISOString());
+  assert.equal('snoozedUntil' in state, false);
+  assert.equal(normalizeGithubStarState({ status: 'snoozed' }).status, 'dismissed');
+  assert.equal(normalizeGithubStarState({ status: 'starred', resolvedAt: now.toISOString() }).status, 'starred');
+});
+
+test('a card never blocks itself through its own activity source', () => {
+  const activity = { ...createPromptActivity(), mathNotesInvitation: new Date(2026, 5, 20, 9).toISOString() };
+  const input = { ...eligibleInput({ promptActivity: activity }), openDays: eligibleInput().state.openDays };
+  assert.equal(promoBlocker(input), 'otherPromptToday');
+  assert.equal(promoBlocker(input, 'mathNotesInvitation'), null);
+  const community = { ...createPromptActivity(), communityInvite: new Date(2026, 5, 20, 9).toISOString() };
+  assert.equal(promoBlocker({ ...input, promptActivity: community }, 'mathNotesInvitation'), 'otherPromptToday');
 });
 
 test('opening the app is idempotent within a calendar day and keeps the first launch', () => {
@@ -157,11 +159,8 @@ test('corrupt or partial stored state normalizes conservatively', () => {
   assert.equal(normalized.firstOpenedAt, null);
   assert.deepEqual(normalized.openDays, ['2026-01-01', '2026-01-02']);
   assert.equal(normalized.status, 'pending');
-  // A snooze without an end date falls back to pending so it can still be snoozed once.
-  assert.equal(normalizeGithubStarState({ status: 'snoozed' }).status, 'pending');
-  const snoozed = normalizeGithubStarState({ status: 'snoozed', snoozedUntil: now.toISOString() });
-  assert.equal(snoozed.status, 'snoozed');
-  assert.equal(normalizeGithubStarState({ status: 'starred', snoozedUntil: now.toISOString() }).snoozedUntil, null);
+  assert.equal(normalized.resolvedAt, null);
+  assert.equal(normalizeGithubStarState({ status: 'pending', resolvedAt: now.toISOString() }).resolvedAt, null);
   assert.deepEqual(normalizePromptActivity({ mathNotesInvitation: 3, communityInvite: now.toISOString() }), {
     mathNotesInvitation: null, communityInvite: now.toISOString(),
   });

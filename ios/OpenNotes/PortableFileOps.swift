@@ -140,24 +140,4 @@ enum PortableFileOps {
     }
     return removed
   }
-
-  static func readText(root: URL, path: String) throws -> String? {
-    let target = try PortableDestinations.resolve(root, path)
-    guard files.fileExists(atPath: target.path) else { return nil }
-    var text: String?
-    var coordinationError: NSError?
-    NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: target, options: [], error: &coordinationError) { url in
-      if let data = try? Data(contentsOf: url), data.count <= 64 * 1024 { text = String(data: data, encoding: .utf8) }
-    }
-    if let coordinationError { throw DestinationError.from(coordinationError) }
-    return text
-  }
-
-  static func writeText(root: URL, path: String, text: String) throws {
-    let target = try PortableDestinations.resolve(root, path)
-    _ = try makeParents(root, path)
-    try coordinate(writing: target, options: .forReplacing) { url in
-      try Data(text.utf8).write(to: url, options: .atomic)
-    }
-  }
 }

@@ -7,6 +7,7 @@ import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { Sheet } from '../ui/Sheet';
 import { OPEN_NOTES_LINKS, openExternalLink } from '../../services/externalLinks';
+import { openGithubToStar } from '../../services/githubStarService';
 import { t } from '../../i18n';
 import { ICloudDriveSettings } from './ICloudDriveSettings';
 
@@ -83,7 +84,8 @@ export function OpenNotesSheet({
             title={t.sheet.githubTitle}
             subtitle={t.sheet.githubSubtitle}
             onPress={() => {
-              void openExternalLink(OPEN_NOTES_LINKS.github, 'OpenNotesSheet');
+              // The permanent home of the star request: opening it answers the card too.
+              void openGithubToStar('OpenNotesSheet');
             }}
           />
           {Platform.OS === 'ios' ? (

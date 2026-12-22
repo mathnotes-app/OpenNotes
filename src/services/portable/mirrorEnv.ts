@@ -1,5 +1,5 @@
 // Real environment for the PDF mirror: the catalog, saved note bodies, the
-// PDF renderer, and the native destinations.
+// PDF renderer, and the native folder destination.
 import * as FS from 'expo-file-system/legacy';
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
 import type { NoteMetadata } from '../../types/note';
@@ -13,7 +13,8 @@ import { createPdfNotebookData } from '../pdfStorage';
 import { PDFUtilsModule } from '../pdfUtilsModule';
 import { notePaper } from '../../utils/paperSpacing';
 import { DestinationError, type DestinationErrorCode, type MirrorDestination, type MirrorEnv } from './mirrorEngine';
-import { nativeCode, requirePortableFiles, type DestinationKind, type NativeWrite } from './portableFilesModule';
+import { isLegacyDriveRecord } from './mirrorSettings';
+import { nativeCode, requirePortableFiles, type NativeWrite } from './portableFilesModule';
 
 const RECORD_DIRECTORY = 'pdf-mirror/';
 
@@ -116,20 +117,34 @@ function written(result: NativeWrite) {
   return { identity: { size: result.size, modified: result.modified }, createdDirectories: result.createdDirectories ?? [] };
 }
 
-/** A destination backed by the native module. `folder` names the iCloud PDF folder. */
-export function nativeDestination(key: string, kind: DestinationKind, folder: string): MirrorDestination {
+/** The folder the user picked, through the native module. */
+export function nativeDestination(key: string): MirrorDestination {
   const native = requirePortableFiles();
   return {
     key,
     stat: path => call(async () => {
-      const result = await native.stat(kind, folder, path);
+      const result = await native.stat(path);
       // A folder where a PDF should be is someone else's; report it as occupied.
       return result ? { size: result.directory ? -1 : result.size, modified: result.modified } : null;
     }),
-    write: (path, source) => call(async () => written(await native.writeFile(kind, folder, path, source))),
+    write: (path, source) => call(async () => written(await native.writeFile(path, source))),
     move: (from, to, expected) => call(async () =>
-      written(await native.moveFile(kind, folder, from, to, expected.size, expected.modified ?? -1))),
-    remove: (path, expected) => call(() => native.removeFile(kind, folder, path, expected.size, expected.modified ?? -1)),
-    removeEmptyDirectory: path => call(() => native.removeEmptyDirectory(kind, folder, path)),
+      written(await native.moveFile(from, to, expected.size, expected.modified ?? -1))),
+    remove: (path, expected) => call(() => native.removeFile(path, expected.size, expected.modified ?? -1)),
+    removeEmptyDirectory: path => call(() => native.removeEmptyDirectory(path)),
   };
+}
+
+/**
+ * Deletes this device's bookkeeping for the removed iCloud Drive PDF copy.
+ * Only local status records in the app's own storage; never a file in iCloud Drive.
+ */
+export async function discardLegacyDriveRecords(): Promise<void> {
+  if (!FS.documentDirectory) return;
+  const directory = FS.documentDirectory + RECORD_DIRECTORY;
+  const info = await FS.getInfoAsync(directory);
+  if (!info.exists || !info.isDirectory) return;
+  for (const name of await FS.readDirectoryAsync(directory)) {
+    if (isLegacyDriveRecord(name)) await FS.deleteAsync(directory + name, { idempotent: true });
+  }
 }

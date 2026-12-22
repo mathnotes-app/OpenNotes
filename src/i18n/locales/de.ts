@@ -175,10 +175,9 @@ export const de: Strings = {
   },
   githubStar: {
     title: "Ein kleiner Gefallen?",
-    body: "OpenNotes ist kostenlos, Open Source und wird von einem einzelnen unabhängigen Entwickler gebaut. Ein Stern auf GitHub hilft, dass mehr Menschen die App finden, und hält das Projekt am Leben. Du brauchst ein kostenloses GitHub-Konto; es dauert etwa 10 Sekunden.",
+    body: "OpenNotes ist kostenlos und wird von einem einzelnen unabhängigen Entwickler gebaut. Ein Stern auf GitHub hilft anderen, es zu finden.",
     star: "Stern auf GitHub geben",
-    alreadyStarred: "Schon erledigt",
-    settingsRow: "OpenNotes auf GitHub einen Stern geben",
+    dismiss: "Schließen und nicht mehr fragen",
   },
   tabs: {
     openNotes: "Geöffnete Notizen",
@@ -438,5 +437,20 @@ export const de: Strings = {
     play: (when: string) => `Aufnahme vom ${when} abspielen`,
     stop: (when: string) => `Wiedergabe der Aufnahme vom ${when} stoppen`,
     delete: (when: string) => `Aufnahme vom ${when} löschen`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "Öffne in der Bibliothek das Menü einer Notiz und wähle „Zu iCloud Drive hinzufügen“.",
+    enabled: "Öffne in der Bibliothek das Menü einer Notiz und wähle „Zu iCloud Drive hinzufügen“. Änderungen werden synchronisiert, wenn du zur Bibliothek zurückkehrst.",
+    pending: "Synchronisierung ausstehend. Prüfe deine Verbindung und deinen freien iCloud-Speicher.",
+    unavailable: "iCloud Drive ist nicht verfügbar. Prüfe deinen Apple Account und die iCloud Drive-Einstellungen.",
+    add: "Zu iCloud Drive hinzufügen",
+    addTitle: "Dieses Notizbuch zu iCloud Drive hinzufügen?",
+    addDetails: "Dein Notizbuch und seine Anhänge erscheinen im OpenNotes-Ordner in Dateien und werden über deinen Apple Account synchronisiert.",
+    added: "Notizbuch zur Synchronisierung hinzugefügt",
+    savedDetails: "Nach der Synchronisierung findest du es unter Dateien › iCloud Drive › OpenNotes. Falls es fehlt, prüfe deinen freien iCloud-Speicher.",
+    failed: "Dieses Notizbuch konnte nicht geöffnet oder synchronisiert werden. Deine lokalen Notizen sind weiterhin auf diesem Gerät.",
+    conflictCopy: (title: string) => `${title} (Konfliktkopie)`,
   },
 };

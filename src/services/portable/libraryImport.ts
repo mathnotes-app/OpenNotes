@@ -19,6 +19,7 @@ import {
   type LibraryFolderRecord, type PlannedPackage,
 } from './libraryArchive';
 import type { LibraryJob } from './libraryJob';
+import { ANDROID_ZIP_PICKER_TYPES } from './pdfArchive';
 import { cleanStaleTransfers } from './transferCleanup';
 import { requirePortableFiles, type PickedImport, type PortableFilesNative } from './portableFilesModule';
 
@@ -33,8 +34,6 @@ export interface LibraryImportResult {
 /** Notebooks installed per catalog write. */
 const INSTALL_BATCH = 10;
 
-const ZIP_TYPES = ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'];
-
 /** Shows the system picker. Returns null when the user cancels. */
 export async function pickLibraryImport(): Promise<PickedImport | null> {
   // The picked copy lands where launch cleanup removes leftovers; let it finish first.
@@ -44,7 +43,7 @@ export async function pickLibraryImport(): Promise<PickedImport | null> {
     if (!native.pickImport) throw new Error('This build cannot import libraries. Update OpenNotes.');
     return native.pickImport();
   }
-  const result = await DocumentPicker.getDocumentAsync({ type: ZIP_TYPES, copyToCacheDirectory: true, multiple: false });
+  const result = await DocumentPicker.getDocumentAsync({ type: ANDROID_ZIP_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
   const asset = result.canceled ? null : result.assets?.[0];
   if (!asset?.uri) return null;
   return { uri: asset.uri, directory: asset.uri, name: asset.name, kind: 'zip' };
@@ -115,14 +114,23 @@ async function stageSinglePackage(native: PortableFilesNative, picked: PickedImp
   };
 }
 
-async function createFolders(records: LibraryFolderRecord[]): Promise<Map<string, string>> {
+/**
+ * Adds an archive's folders under `parentId` (null: the library root) in one
+ * catalog write, reusing live folders with the same name and parent. Returns
+ * archive folder id -> library folder id, and the ids of folders it created.
+ */
+export async function createImportFolders(
+  records: LibraryFolderRecord[], parentId: string | null = null,
+): Promise<{ idMap: Map<string, string>; created: string[] }> {
   let idMap = new Map<string, string>();
+  let created: string[] = [];
   await catalogStore.mutate(catalog => {
-    const mapped = mapImportFolders(catalog, records, noteId);
+    const mapped = mapImportFolders(catalog, records, noteId, parentId);
     idMap = mapped.idMap;
+    created = mapped.create.map(folder => folder.id);
     return mapped.create.length ? { ...catalog, folders: [...catalog.folders, ...mapped.create] } : null;
   });
-  return idMap;
+  return { idMap, created };
 }
 
 interface InstallOutcome { imported: number; unchanged: number; failed: string[] }
@@ -205,7 +213,7 @@ export async function importLibrary(picked: PickedImport, job: LibraryJob): Prom
       ? await stageSinglePackage(native, picked, root)
       : await stageArchive(native, picked, root);
     job.check();
-    const folderIds = await createFolders(staging.folders);
+    const { idMap: folderIds } = await createImportFolders(staging.folders);
     const total = staging.packages.length;
     for (const [from, to] of extractionBatches(staging.sizes)) {
       job.report({ phase: 'notebooks', done: from, total, current: staging.packages[from].label });

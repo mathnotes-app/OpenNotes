@@ -36,8 +36,9 @@ import { LibraryColumns, type LibrarySelection } from '../src/components/library
 import { useOnboarding } from '../src/hooks/useOnboarding';
 import { useBackup } from '../src/hooks/useBackup';
 import { useLibrarySupport } from '../src/hooks/useLibrarySupport';
-import { useMathNotesInvitation } from '../src/hooks/useMathNotesInvitation';
-import { useGithubStarPrompt } from '../src/hooks/useGithubStarPrompt';
+import { useLibraryPromo } from '../src/hooks/useLibraryPromo';
+import { useDocumentImport } from '../src/hooks/useDocumentImport';
+import { LibraryJobPanel } from '../src/components/settings/LibraryJobPanel';
 import { useNoteCover } from '../src/hooks/useNoteCover';
 import { useTheme } from '../src/hooks/useTheme';
 import { usePreferences } from '../src/hooks/Preferences';
@@ -49,7 +50,6 @@ import {
   listAllMetadata,
   renameNote,
 } from '../src/services/notesRepo';
-import { createPdfNoteFromPicker } from '../src/services/pdfImportService';
 import { listFolders } from '../src/services/foldersRepo';
 import { byUpdatedDesc } from '../src/utils/timestamps';
 import { directContentCounts } from '../src/services/folderTree';
@@ -136,14 +136,13 @@ export default function LibraryScreen() {
   } = useBackup(refresh, onboarding.ready && !onboarding.visible);
   const onboardingSettled = onboarding.ready && !onboarding.visible;
   const libraryReady = !loading && onboardingSettled;
-  const mathNotes = useMathNotesInvitation(notes.length, libraryReady);
-  // One promotional card at a time; an eligible MathNotes invitation wins.
-  const githubStar = useGithubStarPrompt({ suppressed: mathNotes.eligible });
+  // At most one promotional card, ever: the star request or the MathNotes invitation.
+  const promo = useLibraryPromo();
   const { dismissCommunity, joinCommunity, rateOpenNotes } = useLibrarySupport({
     canShowAutomaticPrompt: onboardingSettled && action === null,
     onClose: closeSupport,
     onShowCommunity: showCommunity,
-    onAutomaticPromptsSettled: githubStar.evaluate,
+    onAutomaticPromptsSettled: promo.evaluate,
   });
 
   const rootNotes = useMemo(
@@ -202,6 +201,10 @@ export default function LibraryScreen() {
     [router],
   );
 
+  // "+" > Import: notes land in the folder selected in the Columns sidebar, else at the root.
+  const documentImport = useDocumentImport(selectedFolderId, openNote);
+  const startImport = documentImport.start;
+
   const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing, pageSize?: PaperSizeKind) => {
     if (creatingNoteRef.current) return;
     creatingNoteRef.current = true;
@@ -220,17 +223,14 @@ export default function LibraryScreen() {
         return;
       }
 
-      const meta = await createPdfNoteFromPicker({ folderId: selectedFolderId, title });
-      if (meta) {
-        openNote(meta.id);
-      }
+      await startImport(title);
     } catch (error) {
       if (__DEV__) console.warn('[LibraryScreen] create note failed', error);
       Alert.alert(t.library.couldNotCreateNote, t.common.pleaseTryAgain);
     } finally {
       creatingNoteRef.current = false;
     }
-  }, [openNote, selectedFolderId]);
+  }, [startImport, openNote, selectedFolderId]);
 
   const confirmDeleteNote = useTrashNote(refresh, 'LibraryScreen');
 
@@ -262,11 +262,10 @@ export default function LibraryScreen() {
         ]}
       />
       {libraryShown ? <LibrarySearchField value={searchQuery} onChange={setSearchQuery} /> : null}
-      {trimmedQuery ? null : mathNotes.eligible ? (
-        <MathNotesInvitation onOpen={() => void mathNotes.open()} onDismiss={() => void mathNotes.dismiss()} />
-      ) : libraryReady && mathNotes.ready && githubStar.visible ? (
-        <GithubStarCard onStar={() => void githubStar.starOnGithub()}
-          onAlreadyStarred={() => void githubStar.alreadyStarred()} onNotNow={() => void githubStar.notNow()} />
+      {trimmedQuery || !libraryReady ? null : promo.card === 'mathNotes' ? (
+        <MathNotesInvitation onOpen={() => void promo.openMathNotes()} onDismiss={() => void promo.dismissMathNotes()} />
+      ) : promo.card === 'githubStar' ? (
+        <GithubStarCard onStar={() => void promo.starOnGithub()} onDismiss={() => void promo.dismissStar()} />
       ) : null}
       {trimmedQuery && libraryShown ? (
         <LibrarySearchResults results={search.results} searching={search.searching} indexing={search.indexing}
@@ -449,6 +448,7 @@ export default function LibraryScreen() {
 
       {folderActions.element}
 
+      <LibraryJobPanel transfer={documentImport.active} onCancel={documentImport.cancel} />
     </SafeAreaView>
   );
 }

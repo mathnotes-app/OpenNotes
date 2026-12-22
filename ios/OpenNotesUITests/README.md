@@ -55,8 +55,9 @@ refit to fill it.
 ## GitHub star prompt
 
 `GithubStarPromptUITests` checks that the library star card appears for an
-eligible install, that "Not now" hides it, and that it stays hidden after a
-relaunch. Seed eligible local state (AsyncStorage only; other keys are kept)
+eligible install, that its close button ends the request (it stays hidden
+after a relaunch, and the MathNotes card does not take its place), and that
+Settings has no GitHub star row. Seed eligible local state (AsyncStorage only; other keys are kept)
 after installing and launching the app once, then run only that test:
 
 ```sh

@@ -5,6 +5,8 @@ import { titleList } from '../components/settings/mirrorStatusText';
 import { ArchiveError } from '../services/portable/libraryArchive';
 import { exportLibrary, LibraryEmptyError } from '../services/portable/libraryExport';
 import { importLibrary, pickLibraryImport } from '../services/portable/libraryImport';
+import { importDocuments as importPickedDocuments, type DocumentImportResult } from '../services/portable/documentImport';
+import type { PickedDocument } from '../services/pdfStorage';
 import { LibraryCancelled, LibraryJob } from '../services/portable/libraryJob';
 import { nativeCode } from '../services/portable/portableFilesModule';
 
@@ -34,29 +36,49 @@ export function transferFailure(error: unknown): string | null {
   }
 }
 
-function exportSummary(result: Awaited<ReturnType<typeof exportLibrary>>): string {
+interface TransferSummary { title: string; message: string }
+
+function exportSummary(result: Awaited<ReturnType<typeof exportLibrary>>): TransferSummary {
   const p = t.portable;
   const lines = [p.exportDone(result.notebooks)];
   if (result.skipped.length) lines.push(p.exportSkipped(titleList(p, result.skipped)));
   if (result.withoutPdf.length) lines.push(p.exportWithoutPdf(titleList(p, result.withoutPdf)));
   if (!result.shared) lines.push(p.exportNoShare);
-  return lines.join('\n\n');
+  return { title: p.exportDoneTitle, message: lines.join('\n\n') };
 }
 
-/** "Export all notes" and "Import notes": one job at a time, with progress and cancel. */
+/** Summary of any import; the failure title when nothing came in. */
+function importSummary(result: DocumentImportResult): TransferSummary {
+  const p = t.portable;
+  const lines: string[] = [];
+  if (result.imported || result.unchanged || (!result.failed.length && !result.unreadable.length)) {
+    lines.push(p.importDone(result.imported, result.unchanged));
+  }
+  if (result.failed.length) lines.push(p.importFailedList(titleList(p, result.failed)));
+  if (result.skipped) lines.push(p.pdfImport.skipped(result.skipped));
+  for (const archive of result.unreadable) {
+    const empty = archive.error instanceof ArchiveError && archive.error.reason === 'empty' && archive.kind === 'pdfs';
+    lines.push(p.pdfImport.fileProblem(archive.name, empty ? p.pdfImport.noPdfs : transferFailure(archive.error) ?? t.common.pleaseTryAgain));
+  }
+  const nothing = !result.imported && !result.unchanged;
+  return { title: nothing && (result.failed.length || result.unreadable.length) ? p.importFailedTitle : p.importDoneTitle, message: lines.join('\n\n') };
+}
+
+/** "Export all notes", "Restore from export" and multi-file imports: one job at a time, with progress and cancel. */
 export function useLibraryTransfer() {
   const [active, setActive] = useState<ActiveTransfer | null>(null);
   const running = useRef(false);
 
-  const run = useCallback(async (kind: TransferKind, work: (job: LibraryJob) => Promise<string>) => {
+  /** Runs one transfer with progress; a second request while one runs is ignored. */
+  const run = useCallback(async (kind: TransferKind, work: (job: LibraryJob) => Promise<TransferSummary | null>) => {
+    if (running.current) return;
+    running.current = true;
     const job = new LibraryJob();
-    setActive({ kind, job });
     const failedTitle = kind === 'export' ? t.portable.exportFailedTitle : t.portable.importFailedTitle;
-    const doneTitle = kind === 'export' ? t.portable.exportDoneTitle : t.portable.importDoneTitle;
     try {
       const summary = await work(job);
       setActive(null);
-      Alert.alert(doneTitle, summary);
+      if (summary) Alert.alert(summary.title, summary.message);
     } catch (error) {
       setActive(null);
       const message = transferFailure(error);
@@ -64,45 +86,41 @@ export function useLibraryTransfer() {
         console.warn(`[useLibraryTransfer] ${kind} failed`, error);
         Alert.alert(failedTitle, message);
       }
+    } finally {
+      running.current = false;
     }
   }, []);
 
-  const exportAll = useCallback(async () => {
-    if (running.current) return;
-    running.current = true;
-    try {
-      await run('export', async job => exportSummary(await exportLibrary(job)));
-    } finally {
-      running.current = false;
-    }
-  }, [run]);
+  /** Shows the progress panel for `job` once its work begins (not while a picker is open). */
+  const show = useCallback((kind: TransferKind, job: LibraryJob) => setActive({ kind, job }), []);
 
-  const importNotes = useCallback(async () => {
-    if (running.current) return;
-    running.current = true;
+  const exportAll = useCallback(() => run('export', async job => {
+    show('export', job);
+    return exportSummary(await exportLibrary(job));
+  }), [run, show]);
+
+  const importNotes = useCallback(() => run('import', async job => {
+    let picked;
     try {
-      let picked;
-      try {
-        picked = await pickLibraryImport();
-      } catch (error) {
-        console.warn('[useLibraryTransfer] picker failed', error);
-        Alert.alert(t.portable.importFailedTitle, transferFailure(error) ?? t.common.pleaseTryAgain);
-        return;
-      }
-      if (!picked) return;
-      const file = picked;
-      await run('import', async job => {
-        const result = await importLibrary(file, job);
-        const lines = [t.portable.importDone(result.imported, result.unchanged)];
-        if (result.failed.length) lines.push(t.portable.importFailedList(titleList(t.portable, result.failed)));
-        return lines.join('\n\n');
-      });
-    } finally {
-      running.current = false;
+      picked = await pickLibraryImport();
+    } catch (error) {
+      console.warn('[useLibraryTransfer] picker failed', error);
+      Alert.alert(t.portable.importFailedTitle, transferFailure(error) ?? t.common.pleaseTryAgain);
+      return null;
     }
-  }, [run]);
+    if (!picked) return null;
+    show('import', job);
+    const result = await importLibrary(picked, job);
+    return importSummary({ ...result, skipped: 0, unreadable: [] });
+  }), [run, show]);
+
+  /** Files picked in the library's "+" menu, imported into `folderId` (null: the library root). */
+  const importDocuments = useCallback((documents: PickedDocument[], folderId: string | null) => run('import', async job => {
+    show('import', job);
+    return importSummary(await importPickedDocuments(documents, folderId, job));
+  }), [run, show]);
 
   const cancel = useCallback(() => active?.job.cancel(), [active]);
 
-  return { active, exportAll, importNotes, cancel };
+  return { active, exportAll, importNotes, importDocuments, cancel };
 }

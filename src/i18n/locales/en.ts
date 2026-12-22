@@ -176,10 +176,9 @@ export const en = {
   },
   githubStar: {
     title: "A small favor?",
-    body: "OpenNotes is free, open source, and built by one independent developer. A star on GitHub helps more people find it and keeps it going. You need a free GitHub account; it takes about 10 seconds.",
+    body: "OpenNotes is free and built by one independent developer. A GitHub star helps others find it.",
     star: "Star on GitHub",
-    alreadyStarred: "Already starred",
-    settingsRow: "Star OpenNotes on GitHub",
+    dismiss: "Close and don’t ask again",
   },
   tabs: {
     openNotes: "Open notes",
@@ -439,6 +438,21 @@ export const en = {
     play: (when: string) => `Play recording from ${when}`,
     stop: (when: string) => `Stop playing recording from ${when}`,
     delete: (when: string) => `Delete recording from ${when}`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "In the library, open a note’s menu and choose Add to iCloud Drive.",
+    enabled: "In the library, open a note’s menu and choose Add to iCloud Drive. Changes sync when you return to the library.",
+    pending: "Sync pending. Check your connection and available iCloud storage.",
+    unavailable: "iCloud Drive is unavailable. Check your Apple Account and iCloud Drive settings.",
+    add: "Add to iCloud Drive",
+    addTitle: "Add this notebook to iCloud Drive?",
+    addDetails: "Your notebook and its attachments will appear in the OpenNotes folder in Files and sync through your Apple Account.",
+    added: "Notebook added for syncing",
+    savedDetails: "Once synced, find it in Files › iCloud Drive › OpenNotes. If it’s missing, check your available iCloud storage.",
+    failed: "Could not open or sync this notebook. Your local notes are still on this device.",
+    conflictCopy: (title: string) => `${title} (Conflict copy)`,
   },
 };
 

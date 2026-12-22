@@ -3,7 +3,7 @@
 // open). Runs once at launch, before any transfer can start.
 import * as FS from 'expo-file-system/legacy';
 
-const STALE = /^(?:library-export-[0-9]+|library-import-[0-9]+|portable-import)$/;
+const STALE = /^(?:library-export-[0-9]+|library-import-[0-9]+|pdf-import-[0-9]+|portable-import)$/;
 
 let cleaning: Promise<void> | null = null;
 

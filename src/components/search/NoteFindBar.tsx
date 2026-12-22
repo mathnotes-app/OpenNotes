@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../hooks/useTheme';
 import type { NoteFind } from '../../hooks/useNoteFind';
@@ -15,6 +15,10 @@ export interface NoteFindBarProps {
 /** The find bar under the editor header: query, hit count, previous and next. */
 export function NoteFindBar({ find, annotationsHidden }: NoteFindBarProps) {
   const theme = useTheme();
+  const input = React.useRef<TextInput>(null);
+  // On iOS, wait for the new field to be laid out before requesting focus.
+  // A library result opens with a query and should leave the keyboard hidden.
+  const focusOnLayout = React.useRef(Platform.OS === 'ios' && !find.query);
   const hasHits = find.hits.length > 0;
   const status = !find.query.trim() ? '' : hasHits ? t.search.findCount(find.current + 1, find.hits.length) : t.search.findNone;
   return (
@@ -30,7 +34,13 @@ export function NoteFindBar({ find, annotationsHidden }: NoteFindBarProps) {
             placeholder={t.search.findPlaceholder}
             placeholderTextColor={theme.colors.textTertiary}
             accessibilityLabel={t.search.findA11y}
-            autoFocus={!find.query}
+            ref={input}
+            autoFocus={Platform.OS !== 'ios' && !find.query}
+            onLayout={() => {
+              if (!focusOnLayout.current) return;
+              focusOnLayout.current = false;
+              input.current?.focus();
+            }}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"

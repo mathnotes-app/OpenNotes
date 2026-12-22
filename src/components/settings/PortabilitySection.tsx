@@ -7,7 +7,7 @@ import { AutoSavePdfRows } from './AutoSavePdfRows';
 import { LibraryJobPanel } from './LibraryJobPanel';
 import { LinkRow, SettingsSection } from './SettingsRows';
 
-/** Auto-save PDFs, "Export all notes" and "Import notes". Hidden on builds without the native module. */
+/** Auto-save PDFs, "Export all notes" and "Restore from export". Hidden on builds without the native module. */
 export function PortabilitySection() {
   const { active, exportAll, importNotes, cancel } = useLibraryTransfer();
   if (!mirrorSupported) return null;
@@ -15,9 +15,9 @@ export function PortabilitySection() {
     <AutoSavePdfRows />
     <LinkRow testID="export-library" icon="archive-outline" label={t.portable.exportAll}
       detail={t.portable.exportAllDetail} onPress={() => { void exportAll(); }} />
-    <LinkRow testID="import-library" icon="download-outline"
-      label={Platform.OS === 'ios' ? t.portable.importNotes : t.portable.importNotesZip}
-      detail={t.portable.importDetail} onPress={() => { void importNotes(); }} />
+    <LinkRow testID="import-library" icon="download-outline" label={t.portable.importNotes}
+      detail={Platform.OS === 'ios' ? t.portable.importDetail : t.portable.importDetailZip}
+      onPress={() => { void importNotes(); }} />
     <LibraryJobPanel transfer={active} onCancel={cancel} />
   </SettingsSection>;
 }

@@ -175,10 +175,9 @@ export const it: Strings = {
   },
   githubStar: {
     title: "Un piccolo favore?",
-    body: "OpenNotes è gratuito, open source e realizzato da un solo sviluppatore indipendente. Una stella su GitHub aiuta più persone a scoprirlo e lo fa andare avanti. Serve un account GitHub gratuito; ci vogliono circa 10 secondi.",
+    body: "OpenNotes è gratuito ed è creato da un solo sviluppatore indipendente. Una stella su GitHub aiuta altre persone a trovarlo.",
     star: "Metti una stella su GitHub",
-    alreadyStarred: "L’ho già fatto",
-    settingsRow: "Metti una stella a OpenNotes su GitHub",
+    dismiss: "Chiudi e non chiedere più",
   },
   tabs: {
     openNotes: "Note aperte",
@@ -438,5 +437,20 @@ export const it: Strings = {
     play: (when: string) => `Riproduci la registrazione del ${when}`,
     stop: (when: string) => `Interrompi la registrazione del ${when}`,
     delete: (when: string) => `Elimina la registrazione del ${when}`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "Nella libreria, apri il menu di una nota e scegli «Aggiungi a iCloud Drive».",
+    enabled: "Nella libreria, apri il menu di una nota e scegli «Aggiungi a iCloud Drive». Le modifiche si sincronizzano quando torni alla libreria.",
+    pending: "Sincronizzazione in attesa. Controlla la connessione e lo spazio iCloud disponibile.",
+    unavailable: "iCloud Drive non è disponibile. Controlla l’account Apple e le impostazioni di iCloud Drive.",
+    add: "Aggiungi a iCloud Drive",
+    addTitle: "Aggiungere questo quaderno a iCloud Drive?",
+    addDetails: "Il quaderno e i suoi allegati compariranno nella cartella OpenNotes in File e si sincronizzeranno tramite il tuo account Apple.",
+    added: "Quaderno aggiunto alla sincronizzazione",
+    savedDetails: "Dopo la sincronizzazione lo trovi in File › iCloud Drive › OpenNotes. Se manca, controlla lo spazio iCloud disponibile.",
+    failed: "Impossibile aprire o sincronizzare questo quaderno. Le note locali sono ancora su questo dispositivo.",
+    conflictCopy: (title: string) => `${title} (copia in conflitto)`,
   },
 };

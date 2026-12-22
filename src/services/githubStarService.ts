@@ -1,17 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   dismissGithubStar,
-  earliestTimestamp,
-  isGithubStarEligible,
   markGithubStarred,
   normalizeGithubStarState,
   recordOpenDay,
   type GithubStarState,
 } from './githubStarPolicy';
 import { OPEN_NOTES_LINKS, openExternalLink } from './externalLinks';
-import { readRecordedFirstSeenAt } from './lifecycleService';
-import { readPromptActivity } from './promptActivityService';
-import { readReviewPromptSnapshot } from './reviewPromptService';
 import { createPromiseQueue } from '../utils/promiseQueue';
 
 const KEY = '@opennotes:githubStarPrompt:v1';
@@ -38,31 +33,13 @@ async function update(transition: (state: GithubStarState, now: Date) => GithubS
   });
 }
 
-/** Counts today as an app-open day. Idempotent within a calendar day. */
-export async function recordGithubStarAppOpen(): Promise<void> {
-  await update(recordOpenDay);
-}
-
-/** Records today's open and applies every eligibility rule. */
-export async function recordOpenAndCheckGithubStarPrompt(): Promise<boolean> {
-  const [state, review, lifecycleFirstSeenAt, promptActivity] = await Promise.all([
-    update(recordOpenDay),
-    readReviewPromptSnapshot(),
-    readRecordedFirstSeenAt(),
-    readPromptActivity(),
-  ]);
-  return isGithubStarEligible({
-    state,
-    now: new Date(),
-    firstLaunchAt: earliestTimestamp(state.firstOpenedAt, lifecycleFirstSeenAt),
-    noteSaves: review.notesSaved,
-    reviewRequestedAt: review.lastPromptedAt,
-    promptActivity,
-  });
+/** Counts today as an app-open day (idempotent within a calendar day) and returns the state. */
+export async function recordGithubStarAppOpen(): Promise<GithubStarState> {
+  return update(recordOpenDay);
 }
 
 /**
- * Opens the repository from the card or Settings. Only a successful open
+ * Opens the repository from the card or the heart sheet. Only a successful open
  * counts as starred; openExternalLink already alerts when it fails. Resolves
  * false when the link did not open or another open is in flight.
  */
@@ -82,10 +59,11 @@ export async function openGithubToStar(source: string): Promise<boolean> {
   }
 }
 
-export async function markGithubStarDone(): Promise<void> {
+async function markGithubStarDone(): Promise<void> {
   await update(markGithubStarred);
 }
 
+/** The card's close button: the request is never made again. */
 export async function dismissGithubStarPrompt(): Promise<void> {
   await update(dismissGithubStar);
 }

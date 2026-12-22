@@ -289,11 +289,20 @@ final class PaperAndTrashUITests: NotebookUITestCase {
     XCTAssertLessThan(changedInkPixels(blank, moved, rect: above), 20, "The ink must leave the first page")
     XCTAssertGreaterThan(changedInkPixels(blank, moved, rect: below), 20, "The ink must land on the second page")
 
-    tap(app, "Undo")
-    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: above), 20, "One undo must move it back")
-    XCTAssertLessThan(changedInkPixels(blank, app.screenshot().image, rect: below), 20)
-    tap(app, "Redo")
-    XCTAssertGreaterThan(changedInkPixels(blank, app.screenshot().image, rect: below), 20)
+    // History runs on a queue and the native canvas draws asynchronously.
+    // Check both pages in one frame after a single tap, without retrying it.
+    func assertMove(_ action: String, ink: CGRect, empty: CGRect) {
+      tap(app, action)
+      let rendered = waitFor(NSPredicate { _, _ in
+        let frame = app.screenshot().image
+        return changedInkPixels(blank, frame, rect: ink) > 20 &&
+          changedInkPixels(blank, frame, rect: empty) < 20
+      }, nil, timeout: 5)
+      if !rendered { attach(app, "Cross-page lasso after \(action)") }
+      XCTAssertTrue(rendered, "One \(action) must move the stroke without leaving a copy")
+    }
+    assertMove("Undo", ink: above, empty: below)
+    assertMove("Redo", ink: below, empty: above)
 
     tap(app, "editor-back")
     app.terminate()

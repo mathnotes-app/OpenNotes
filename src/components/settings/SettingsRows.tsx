@@ -38,13 +38,13 @@ export function RowCopy({ label, detail }: { label: string; detail?: string }) {
   </View>;
 }
 
-export function SwitchRow({ label, detail, value, onChange, testID }: {
-  label: string; detail?: string; value: boolean; onChange: (value: boolean) => void; testID: string;
+export function SwitchRow({ label, detail, value, onChange, testID, disabled }: {
+  label: string; detail?: string; value: boolean; onChange: (value: boolean) => void; testID: string; disabled?: boolean;
 }) {
   const theme = useTheme();
   return <View style={styles.row}>
     <RowCopy label={label} detail={detail} />
-    <Switch testID={testID} accessibilityLabel={label} value={value} onValueChange={onChange} />
+    <Switch disabled={disabled} testID={testID} accessibilityLabel={label} value={value} onValueChange={onChange} />
   </View>;
 }
 

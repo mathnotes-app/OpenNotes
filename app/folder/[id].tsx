@@ -24,9 +24,10 @@ import { useFolderActions } from '../../src/components/library/useFolderActions'
 import { useTheme } from '../../src/hooks/useTheme';
 import { useTrashNote } from '../../src/hooks/useTrashNote';
 import { useNoteCover } from '../../src/hooks/useNoteCover';
+import { useDocumentImport } from '../../src/hooks/useDocumentImport';
+import { LibraryJobPanel } from '../../src/components/settings/LibraryJobPanel';
 import { spacing } from '../../src/theme/spacing';
 import { createNote, listAllMetadata, renameNote } from '../../src/services/notesRepo';
-import { createPdfNoteFromPicker } from '../../src/services/pdfImportService';
 import { listFolders } from '../../src/services/foldersRepo';
 import { byUpdatedDesc } from '../../src/utils/timestamps';
 import { directContentCounts, folderPath } from '../../src/services/folderTree';
@@ -107,6 +108,11 @@ export default function FolderScreen() {
     router.push(`/folder/${folderId}`);
   }, [router]);
 
+  const openNote = useCallback((noteId: string) => router.push(`/note/${noteId}`), [router]);
+  // "+" > Import: notes (and the folders of a .zip) land in this folder.
+  const documentImport = useDocumentImport(id ?? null, openNote);
+  const startImport = documentImport.start;
+
   const handleCreateNote = useCallback(async (backgroundType: BackgroundType, title: string, lineSpacing: LineSpacing, pageSize?: PaperSizeKind) => {
     if (!folder || creatingNoteRef.current) return;
     creatingNoteRef.current = true;
@@ -126,17 +132,14 @@ export default function FolderScreen() {
         return;
       }
 
-      const meta = await createPdfNoteFromPicker({ folderId: folder.id, title });
-      if (meta) {
-        router.push(`/note/${meta.id}`);
-      }
+      await startImport(title);
     } catch (error) {
       if (__DEV__) console.warn('[FolderScreen] create note failed', error);
       Alert.alert(t.library.couldNotCreateNote, t.common.pleaseTryAgain);
     } finally {
       creatingNoteRef.current = false;
     }
-  }, [folder, router]);
+  }, [startImport, folder, router]);
 
   const confirmDeleteNote = useTrashNote(refresh, 'FolderScreen');
 
@@ -314,6 +317,7 @@ export default function FolderScreen() {
 
       {folderActions.element}
 
+      <LibraryJobPanel transfer={documentImport.active} onCancel={documentImport.cancel} />
     </SafeAreaView>
   );
 }

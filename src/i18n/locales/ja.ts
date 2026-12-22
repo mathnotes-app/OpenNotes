@@ -175,10 +175,9 @@ export const ja: Strings = {
   },
   githubStar: {
     title: "ちょっとしたお願い",
-    body: "OpenNotes は無料のオープンソースで、ひとりの独立開発者が作っています。GitHub でスターを付けていただくと、より多くの人に見つけてもらえ、開発を続ける力になります。無料の GitHub アカウントが必要で、10 秒ほどで済みます。",
+    body: "OpenNotes は無料で、ひとりの独立開発者が作っています。GitHub でスターを付けると、ほかの人が見つけやすくなります。",
     star: "GitHub でスターを付ける",
-    alreadyStarred: "スター済み",
-    settingsRow: "GitHub で OpenNotes にスターを付ける",
+    dismiss: "閉じて今後は表示しない",
   },
   tabs: {
     openNotes: "開いているノート",
@@ -438,5 +437,20 @@ export const ja: Strings = {
     play: (when: string) => `${when}の録音を再生`,
     stop: (when: string) => `${when}の録音の再生を停止`,
     delete: (when: string) => `${when}の録音を削除`,
+  },
+  /** iCloud Drive notebook sync (iOS). */
+  drive: {
+    title: "iCloud Drive",
+    details: "ライブラリでノートのメニューを開き、「iCloud Drive に追加」を選んでください。",
+    enabled: "ライブラリでノートのメニューを開き、「iCloud Drive に追加」を選んでください。変更はライブラリに戻ったときに同期されます。",
+    pending: "同期待ちです。接続と iCloud の空き容量を確認してください。",
+    unavailable: "iCloud Drive を利用できません。Apple アカウントと iCloud Drive の設定を確認してください。",
+    add: "iCloud Drive に追加",
+    addTitle: "このノートブックを iCloud Drive に追加しますか？",
+    addDetails: "ノートブックと添付ファイルが「ファイル」の OpenNotes フォルダに表示され、Apple アカウント経由で同期されます。",
+    added: "同期の対象に追加しました",
+    savedDetails: "同期後は「ファイル › iCloud Drive › OpenNotes」にあります。見つからない場合は iCloud の空き容量を確認してください。",
+    failed: "このノートブックを開くことも同期することもできませんでした。ローカルのノートはこのデバイスに残っています。",
+    conflictCopy: (title: string) => `${title}（競合コピー）`,
   },
 };
