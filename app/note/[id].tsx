@@ -105,6 +105,7 @@ import { PAGE_LAYOUT_WIDTH, canChangePageSize, pageLayout, resolvePageSize } fro
 import { useNotePageSize } from '../../src/components/editor/useNotePageSize';
 import { useNotePaper } from '../../src/components/editor/useNotePaper';
 import { useZoomLock } from '../../src/components/editor/useZoomLock';
+import { useCanvasKeyboardAvoidance } from '../../src/components/editor/useCanvasKeyboardAvoidance';
 
 const CONTENT_PADDING = 16;
 const PAGE_WIDTH = PAGE_LAYOUT_WIDTH;
@@ -717,6 +718,7 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
     layout: searchLayout });
   // The open find bar sits under the header, so the floating toolbar docks below it.
   const [findBarHeight, setFindBarHeight] = useState(0);
+  const avoidKeyboard = useCanvasKeyboardAvoidance(Boolean(selection?.editing) || search.find.open);
   const markPencilPane = usePencilActions({
     history: toolHistory,
     // Pencil double-tap and squeeze would edit hidden content.
@@ -1297,12 +1299,14 @@ function NotePane({ id, initialFind = null, paneWidth, isSplit = false, screenOf
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        enabled={avoidKeyboard}
         style={styles.canvasArea}
       >
         <InfiniteInkCanvas
           onPullPage={pull ? pullSheet : undefined}
           onMultiFingerDoubleTap={selection?.editing ? undefined : handleMultiFingerDoubleTap}
           fitPageToWidth
+          windowPageBreaks
           pageDirection={pageDirection}
           doubleTapZoomEnabled={!zoomLock.locked}
           smoothingLevel={smoothing}
