@@ -308,21 +308,30 @@ final class ToolbarUITests: NotebookUITestCase {
     XCTAssertEqual(record.label, "Record voice note")
   }
 
-  private func assertDocked(_ app: XCUIApplication, edge: String, file: StaticString = #filePath, line: UInt = #line) {
+  private func assertDocked(_ app: XCUIApplication, edge: String, expectedTop: CGFloat? = nil,
+    file: StaticString = #filePath, line: UInt = #line) {
     let toolbar = element(app, "floating-toolbar")
-    let settled = NSPredicate { _, _ in
-      // Re-read both frames on every poll: they move during the rotation animation.
-      let bounds = app.frame
-      let frame = toolbar.frame
+    // A cold keyboard can make one accessibility snapshot take most of the
+    // wait. Evaluate each returned frame before deciding whether to poll again.
+    let deadline = ProcessInfo.processInfo.systemUptime + 8
+    var bounds: CGRect
+    var frame: CGRect
+    var docked: Bool
+    repeat {
+      bounds = app.frame
+      frame = toolbar.frame
       switch edge {
-      case "right": return frame.height > frame.width && abs(bounds.maxX - frame.maxX - 12) < 4
-      case "left": return frame.height > frame.width && abs(frame.minX - bounds.minX - 12) < 4
-      default: return frame.width > frame.height && frame.minY < bounds.midY
+      case "right": docked = frame.height > frame.width && abs(bounds.maxX - frame.maxX - 12) < 4
+      case "left": docked = frame.height > frame.width && abs(frame.minX - bounds.minX - 12) < 4
+      default:
+        docked = frame.width > frame.height && frame.minY < bounds.midY
+        if let expectedTop { docked = docked && abs(frame.minY - expectedTop) < 4 }
       }
-    }
-    let ok = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 8) == .completed
-    attach(app, "Toolbar \(edge) in \(Int(app.frame.width))x\(Int(app.frame.height))")
-    XCTAssertTrue(ok, "Toolbar \(toolbar.frame) is not docked \(edge) in \(app.frame)", file: file, line: line)
+      if docked { break }
+      Thread.sleep(forTimeInterval: 0.1)
+    } while ProcessInfo.processInfo.systemUptime < deadline
+    attach(app, "Toolbar \(edge) in \(Int(bounds.width))x\(Int(bounds.height))")
+    XCTAssertTrue(docked, "Toolbar \(frame) is not docked \(edge) in \(bounds)", file: file, line: line)
   }
 
   /// Runs on an iPhone simulator only (its own CI step). The 1.4.0 toolbar
@@ -380,7 +389,7 @@ final class ToolbarUITests: NotebookUITestCase {
       add(tree)
     }
     XCTAssertTrue(closed, "Close must dismiss the find bar on iPhone")
-    attach(app, "Phone toolbar docked at the top")
+    assertDocked(app, edge: "top", expectedTop: bar.minY)
 
     // Presets are saved from the pen's popover on phones.
     openPopover(app, tool: "tool-pen")
