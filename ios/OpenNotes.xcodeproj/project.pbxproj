@@ -44,6 +44,7 @@
 		7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */; };
 		7D3A80482E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */; };
 		7D3A804A2E1A4CC89B1B09C1 /* PagePaperAndPenUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3A80492E1A4CC89B1B09C1 /* PagePaperAndPenUITests.swift */; };
+		785DD45B2E1A4CC89B1B09C1 /* CanvasTouches.m in Sources */ = {isa = PBXBuildFile; fileRef = 785DD45C2E1A4CC89B1B09C1 /* CanvasTouches.m */; };
 		9C2FD7C620026BB779139CCD /* libPods-OpenNotes.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A7A85B485F4321855B927960 /* libPods-OpenNotes.a */; };
 		AA1519DCA43664DFE64E36E9 /* InkVisibilityAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
@@ -99,6 +100,7 @@
 		7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarUITests.swift; sourceTree = "<group>"; };
 		7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperAndTrashUITests.swift; sourceTree = "<group>"; };
 		7D3A80492E1A4CC89B1B09C1 /* PagePaperAndPenUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePaperAndPenUITests.swift; sourceTree = "<group>"; };
+		785DD45C2E1A4CC89B1B09C1 /* CanvasTouches.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CanvasTouches.m; sourceTree = "<group>"; };
 		7E4709944072AD746778B1F8 /* InkVisibilityAssertions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InkVisibilityAssertions.swift; sourceTree = "<group>"; };
 		9B82DFB67047998EABD93C92 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-OpenNotes/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		A0A6A459021B45B788C0AD70 /* NotebookStallUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookStallUITests.swift; sourceTree = "<group>"; };
@@ -245,6 +247,7 @@
 				7D3A80452E1A4CC89B1B09C1 /* ToolbarUITests.swift */,
 				7D3A80472E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift */,
 				7D3A80492E1A4CC89B1B09C1 /* PagePaperAndPenUITests.swift */,
+				785DD45C2E1A4CC89B1B09C1 /* CanvasTouches.m */,
 			);
 			name = OpenNotesUITests;
 			path = OpenNotesUITests;
@@ -546,6 +549,7 @@
 				7D3A80462E1A4CC89B1B09C1 /* ToolbarUITests.swift in Sources */,
 				7D3A80482E1A4CC89B1B09C1 /* PaperAndTrashUITests.swift in Sources */,
 				7D3A804A2E1A4CC89B1B09C1 /* PagePaperAndPenUITests.swift in Sources */,
+				785DD45B2E1A4CC89B1B09C1 /* CanvasTouches.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -764,6 +768,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_OBJC_BRIDGING_HEADER = "OpenNotesUITests/CanvasTouches.h";
 				TEST_TARGET_NAME = OpenNotes;
 			};
 			name = Debug;
@@ -781,6 +786,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_OBJC_BRIDGING_HEADER = "OpenNotesUITests/CanvasTouches.h";
 				TEST_TARGET_NAME = OpenNotes;
 				VALIDATE_PRODUCT = YES;
 			};
