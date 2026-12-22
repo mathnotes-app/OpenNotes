@@ -12,6 +12,7 @@ import type { NotebookPage } from '@mathnotes/mobile-ink';
 import { useTheme } from '../../hooks/useTheme';
 import { radius, spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
+import type { NotePaper } from '../../utils/paperSpacing';
 import { t } from '../../i18n';
 import { PageThumbnailImage } from './PageThumbnailImage';
 
@@ -30,11 +31,15 @@ export interface PageSidebarProps {
   topInset: number;
   bottomInset: number;
   onClose: () => void;
+  /** Adds a page like the last one. */
   onAdd: () => void;
+  /** Opens the choice of paper for the page to add. */
+  onChooseAdd: () => void;
   /** Deletes the current page (moves it to Trash). */
   onDelete: () => void;
   onJumpToPage: (pageIndex: number) => void;
-  backgroundType: string;
+  /** The note's paper; keep it referentially stable. */
+  paper: NotePaper;
   pdfUri?: string | null;
   pageWidth: number;
   pageHeight: number;
@@ -48,8 +53,8 @@ export function PageSidebar({
   bottomInset,
   onClose,
   onJumpToPage,
-  onAdd, onDelete,
-  backgroundType,
+  onAdd, onChooseAdd, onDelete,
+  paper,
   pdfUri,
   pageWidth,
   pageHeight,
@@ -106,9 +111,16 @@ export function PageSidebar({
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 10 }}>
-          <Pressable testID="page-sidebar-add" hitSlop={8} accessibilityRole="button" accessibilityLabel={t.editor.addPage} onPress={onAdd}>
-            <Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} />
-          </Pressable>
+          <View style={styles.addGroup}>
+            <Pressable testID="page-sidebar-add" hitSlop={8} accessibilityRole="button" accessibilityLabel={t.editor.addPage}
+              onPress={onAdd} onLongPress={onChooseAdd} delayLongPress={350}>
+              <Ionicons name="add-circle-outline" size={24} color={theme.colors.accent} />
+            </Pressable>
+            <Pressable testID="page-sidebar-add-options" hitSlop={{ top: 12, bottom: 12, right: 12 }} accessibilityRole="button"
+              accessibilityLabel={t.paper.choosePageType} onPress={onChooseAdd} style={styles.addOptions}>
+              <Ionicons name="chevron-down" size={16} color={theme.colors.accent} />
+            </Pressable>
+          </View>
           <Pressable testID="page-sidebar-delete" hitSlop={8} accessibilityRole="button" accessibilityLabel={t.pageTrash.deletePageA11y(currentPage + 1)}
             accessibilityState={{ disabled: pages.length < 2 }} disabled={pages.length < 2} onPress={onDelete}>
             <Ionicons name="trash-outline" size={22} color={pages.length > 1 ? theme.colors.destructive : theme.colors.textTertiary} />
@@ -162,7 +174,7 @@ export function PageSidebar({
                     </>
                   ) : null}
                   <PageThumbnailImage page={page} pageIndex={index}
-                    backgroundType={backgroundType} pdfUri={pdfUri} pageHeight={pageHeight} style={styles.previewImage} />
+                    paper={paper} pdfUri={pdfUri} style={styles.previewImage} />
                   <Text
                     style={[
                       typography.caption,
@@ -224,6 +236,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 28,
   },
+  addGroup: { flexDirection: 'row', alignItems: 'center' },
+  addOptions: { height: 24, justifyContent: 'center', paddingLeft: spacing.sm, paddingRight: spacing.xs },
   thumbList: {
     alignItems: 'center',
     paddingBottom: spacing.xl,

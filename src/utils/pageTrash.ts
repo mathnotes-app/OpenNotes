@@ -1,12 +1,13 @@
 import type { NotebookPage, SerializedNotebookData } from '@mathnotes/mobile-ink';
-import { BACKGROUND_TYPES, type BackgroundType, type LineSpacing } from '../types/note.ts';
-import { isLineSpacing } from './paperSpacing.ts';
+import { BACKGROUND_TYPES, type BackgroundType, type GridSpacing, type LineSpacing } from '../types/note.ts';
+import { isGridSpacing, isLineSpacing, isPagePaperType } from './paperSpacing.ts';
 import { parseNotePageSize, type NotePageSize } from './pageSize.ts';
 
 /** The note's paper when the page was deleted, to rebuild a note if the original is gone. */
 export interface TrashedPagePaper {
   backgroundType: BackgroundType;
   lineSpacing?: LineSpacing;
+  gridSpacing?: GridSpacing;
   pageSize?: NotePageSize;
 }
 
@@ -53,6 +54,7 @@ export function trashablePage(page: NotebookPage, inkPayload: string): NotebookP
     ...(page.textBoxes?.length ? { textBoxes: page.textBoxes } : {}),
     ...(page.insertedElements?.length ? { insertedElements: page.insertedElements } : {}),
     ...(page.pageType ? { pageType: page.pageType } : {}),
+    ...(isPagePaperType(page.paperType) ? { paperType: page.paperType } : {}),
     ...(typeof page.pdfPageNumber === 'number' ? { pdfPageNumber: page.pdfPageNumber } : {}),
   };
 }
@@ -104,6 +106,7 @@ export function parseTrashedPage(raw: string): TrashedPage | null {
     backgroundType: isString(paperValue.backgroundType) && (BACKGROUND_TYPES as readonly string[]).includes(paperValue.backgroundType)
       ? paperValue.backgroundType as BackgroundType : 'plain',
     ...(isLineSpacing(paperValue.lineSpacing) ? { lineSpacing: paperValue.lineSpacing } : {}),
+    ...(isGridSpacing(paperValue.gridSpacing) ? { gridSpacing: paperValue.gridSpacing } : {}),
     ...(pageSize ? { pageSize } : {}),
   };
   return {
@@ -156,8 +159,7 @@ export function sortTrashedPages(entries: readonly TrashedPage[]): TrashedPage[]
 export function standaloneRestore(entry: TrashedPage): { paper: TrashedPagePaper; data: SerializedNotebookData } {
   const { pageType: _pageType, pdfPageNumber: _pdfPage, ...page } = entry.page;
   const fromPdf = entry.paper.backgroundType === 'pdf' || entry.page.pageType === 'pdf';
-  const paper: TrashedPagePaper = fromPdf
-    ? { backgroundType: 'plain', ...(entry.paper.pageSize ? { pageSize: entry.paper.pageSize } : {}) }
-    : entry.paper;
+  // A page added on paper of its own keeps it, with the spacing the note gave it.
+  const paper: TrashedPagePaper = fromPdf ? { ...entry.paper, backgroundType: 'plain' } : entry.paper;
   return { paper, data: { version: '1.0', pages: [fromPdf ? page : entry.page] } };
 }

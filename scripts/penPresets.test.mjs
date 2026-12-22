@@ -215,3 +215,25 @@ test('presets saved before tips existed read as round, and unknown tips are drop
   assert.equal(effectiveTip(parsed[3]), undefined);
   assert.equal(JSON.parse(serializePresets(parsed)).presets[1].tip, 'chisel');
 });
+
+test('an even-width pen preset is kept, matched and cycled apart from the pressure pen; other tools never carry it', () => {
+  const pressure = addPreset([], pen, 'p1', 'Pressure');
+  const both = addPreset(pressure.presets, { ...pen, evenWidth: true }, 'p2', 'Even');
+  const marked = addPreset([], { ...marker, evenWidth: true }, 'm1', 'Marker');
+
+  assert.equal(both.ok, true, 'the same pen with even width is a different preset');
+  assert.equal('evenWidth' in both.presets[0], false);
+  assert.equal(activePresetId(both.presets, { ...pen, evenWidth: true }), 'p2');
+  assert.equal(activePresetId(both.presets, { ...pen, evenWidth: false }), 'p1');
+  assert.equal(nextPreset(both.presets, pen).id, 'p2');
+  assert.equal('evenWidth' in marked.presets[0], false);
+  assert.deepEqual(parsePresets(serializePresets(both.presets)), both.presets);
+});
+
+test('presets saved before even width, or with a malformed value, stay pressure sensitive', () => {
+  const stored = JSON.stringify({ version: 1, presets: [
+    { id: 'a', name: 'Old', ...pen }, { id: 'b', name: 'Odd', ...pen, width: 9, evenWidth: 'yes' },
+  ] });
+
+  assert.deepEqual(parsePresets(stored).map(preset => 'evenWidth' in preset), [false, false]);
+});

@@ -11,9 +11,11 @@ import { PaperColorRow } from '../components/settings/PagesPaperSection';
 import { setAnnotationsHidden, useAnnotationsHidden } from './annotationVisibility';
 import { RecordingsList, useVoiceNotes } from './VoiceNotes';
 import {
+  NoteGridSpacingRow,
   NoteLineSpacingRows,
   NotePageSizeRow,
   NoteZoomLockRow,
+  type NoteGridSpacingControl,
   type NoteLineSpacingControl,
   type NotePageSizeControl,
   type NoteZoomLockControl,
@@ -25,8 +27,10 @@ export interface NotebookToolsProps {
   isPdf: boolean;
   /** Absent for PDF notes, whose pages keep the document's size. */
   pageSize?: NotePageSizeControl;
-  /** Present for lined paper. */
+  /** Present when a page is on lined paper. */
   lineSpacing?: NoteLineSpacingControl;
+  /** Present when a page is on grid, dotted or graph paper. */
+  gridSpacing?: NoteGridSpacingControl;
   /** Present once the note is open and can be zoomed. */
   zoomLock?: NoteZoomLockControl;
 }
@@ -36,7 +40,7 @@ export interface NotebookToolsProps {
  * note's recordings, and the way into Settings. Settings opens once this
  * sheet has closed, since iOS presents one sheet at a time.
  */
-export function NotebookTools({ scope, isPdf, pageSize, lineSpacing, zoomLock }: NotebookToolsProps) {
+export function NotebookTools({ scope, isPdf, pageSize, lineSpacing, gridSpacing, zoomLock }: NotebookToolsProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -63,6 +67,7 @@ export function NotebookTools({ scope, isPdf, pageSize, lineSpacing, zoomLock }:
             value={!annotationsHidden} onChange={value => setAnnotationsHidden(scope, !value)} /> : null}
           {pageSize ? <NotePageSizeRow control={pageSize} /> : null}
           {lineSpacing ? <NoteLineSpacingRows control={lineSpacing} /> : null}
+          {gridSpacing ? <NoteGridSpacingRow control={gridSpacing} /> : null}
           {zoomLock ? <NoteZoomLockRow control={zoomLock} /> : null}
         </SettingsSection>
         <SettingsSection title={t.notebookMenu.allNotes} testID="notebook-section-all">

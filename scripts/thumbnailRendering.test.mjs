@@ -7,7 +7,7 @@ import ts from 'typescript';
 import * as pageSize from '../src/utils/pageSize.ts';
 import { createPromiseQueue } from '../src/utils/promiseQueue.ts';
 import { imageLayerOrder, overlayLayerBoundaries, textLayerOrder } from '../src/utils/visualLayerOrder.ts';
-import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
+import * as paperSpacing from '../src/utils/paperSpacing.ts';
 
 const require = createRequire(import.meta.url);
 const initCanvasKit = require('canvaskit-wasm/bin/full/canvaskit.js');
@@ -55,7 +55,7 @@ function harness({ nativeFails = false, nativeParagraphBuilder = false, nativeIm
   vm.runInNewContext(source, { exports, require(name) {
     if (name === '../utils/promiseQueue') return { createPromiseQueue };
     if (name === '../utils/visualLayerOrder') return { imageLayerOrder, overlayLayerBoundaries, textLayerOrder };
-    if (name === '../utils/paperSpacing') return { pageBackgroundType };
+    if (name === '../utils/paperSpacing') return paperSpacing;
     if (name === '../utils/pageSize') return pageSize;
     if (name === 'react-native') return { Platform: { OS: 'ios' }, PixelRatio: { get: () => 2 } };
     if (name === './pdfUtilsModule') return {
@@ -109,7 +109,7 @@ function pixel(uri, x, y) {
 
 test('ink-only thumbnails are rendered from the saved page even without a preview', async () => {
   const h = harness();
-  assert.equal(await h.createPageThumbnail(page([], {previewUri: undefined, data: '{"pages":{"0":"ink"}}'}), 'lined'), white);
+  assert.equal(await h.createPageThumbnail(page([], {previewUri: undefined, data: '{"pages":{"0":"ink"}}'}), { backgroundType: 'lined' }), white);
   assert.equal(h.nativeCalls.length, 1);
   assert.equal(h.nativeCalls[0][0][0], '{"pages":{"0":"ink"}}');
   assert.equal(h.nativeCalls[0][1][0], 'lined');
@@ -118,16 +118,26 @@ test('ink-only thumbnails are rendered from the saved page even without a previe
 
 test('thumbnail paper follows the note spacing even when the page is marked plain', async () => {
   const h = harness();
-  await h.createPageThumbnail(page([], {pageType: 'plain'}), 'lined-narrow');
+  await h.createPageThumbnail(page([], {pageType: 'plain'}), { backgroundType: 'lined', lineSpacing: 'narrow' });
   assert.equal(h.nativeCalls[0][1][0], 'lined-narrow');
-  await h.createPageThumbnail(page([photo()], {pageType: 'plain'}), 'lined-compact');
+  await h.createPageThumbnail(page([photo()], {pageType: 'plain'}), { backgroundType: 'lined', lineSpacing: 'compact' });
   assert.equal(h.nativeCalls[1][1][0], 'lined-compact');
+});
+
+test('a thumbnail shows the paper of its page at the note spacing', async () => {
+  const h = harness();
+  const paper = { backgroundType: 'lined', gridSpacing: '5mm', pageSize: pageSize.PAPER_SIZES.a4 };
+
+  await h.createPageThumbnail(page([], { pageType: undefined, paperType: 'graph' }), paper);
+
+  assert.equal(h.nativeCalls[0][1][0], 'graph-42');
+  assert.equal(h.nativeCalls[0][3], 1160, 'the thumbnail takes the note page shape');
 });
 
 test('PDF-only thumbnails render the specified page and source', async () => {
   const h = harness();
   assert.equal(await h.createPageThumbnail(page([], {previewUri: undefined, pageType: 'pdf', pdfPageNumber: 3}),
-    'pdf', 'file:///document.pdf'), white);
+    { backgroundType: 'pdf' }, 'file:///document.pdf'), white);
   assert.equal(h.nativeCalls[0][5], 'file:///document.pdf');
   assert.equal(h.nativeCalls[0][6][0], 2);
 });
@@ -140,7 +150,7 @@ test('a photo is visible at its page coordinates over the background', async () 
 
 test('image-only notes acquire a background even without an ink preview', async () => {
   const h = harness();
-  const result = await h.createPageThumbnail(page([photo()], { previewUri: undefined }), 'grid');
+  const result = await h.createPageThumbnail(page([photo()], { previewUri: undefined }), { backgroundType: 'grid' });
   assert.deepEqual(pixel(result, 100, 100), [255, 0, 0, 255]);
   assert.equal(h.nativeCalls[0][1][0], 'grid');
 });
@@ -228,7 +238,7 @@ test('a failed native image fallback does not cache an incomplete thumbnail', as
 
 test('PDF thumbnails without a preview request the correct background page', async () => {
   const h = harness({preparePdfForRendering: async () => 'file:///prepared.pdf'});
-  await h.createPageThumbnail(page([photo()], { previewUri: undefined, pdfPageNumber: 3 }), 'pdf', 'file:///lecture.pdf', 1);
+  await h.createPageThumbnail(page([photo()], { previewUri: undefined, pdfPageNumber: 3 }), { backgroundType: 'pdf' }, 'file:///lecture.pdf', 1);
   assert.equal(h.nativeCalls[0][5], 'file:///prepared.pdf');
   assert.equal(h.nativeCalls[0][6][0], 2);
   assert.equal(h.nativeCalls[0][2], 1640);
@@ -307,7 +317,7 @@ test('text is visible above images explicitly sent behind it', async () => {
 
 test('cancelled queued sidebar previews skip native capture instead of delaying later saves', async () => {
   const h = harness();
-  assert.equal(await h.createPageThumbnail(page([photo()], { previewUri: undefined }), 'plain', null, 0, () => true), null);
+  assert.equal(await h.createPageThumbnail(page([photo()], { previewUri: undefined }), { backgroundType: 'plain' }, null, 0, () => true), null);
   assert.equal(h.nativeCalls.length, 0);
   const saved = await h.createPageThumbnail(page([photo()]));
   assert.deepEqual(pixel(saved, 100, 100), [255, 0, 0, 255]);

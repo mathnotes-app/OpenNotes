@@ -5,21 +5,21 @@ import {
 } from '@mathnotes/mobile-ink';
 import { indexAssetsByPage } from '../utils/continuousAssets';
 import { imageLayerOrder, textLayerOrder } from '../utils/visualLayerOrder';
-import { pageBackgroundType } from '../utils/paperSpacing';
-import { LEGACY_PAGE_SIZE, exportSheet, pageLayout, type NotePageSize } from '../utils/pageSize';
+import { pageBackgroundType, type NotePaper } from '../utils/paperSpacing';
+import { exportSheet, pageLayout, resolvePageSize } from '../utils/pageSize';
 
 export async function exportVectorNotebook(
   data: SerializedNotebookData,
   pdfUri: string | undefined,
-  backgroundType: string | undefined,
+  paper: NotePaper,
   density: number,
   selected: number[],
   bookDrawings?: string[],
   progress?: ExportProgress,
-  pageSize: NotePageSize = LEGACY_PAGE_SIZE,
 ): Promise<string> {
   const stage = bookDrawings ? 'addingNotes' : 'renderingPdf';
   progress?.update({ stage, done: 0, total: selected.length });
+  const pageSize = resolvePageSize(paper.pageSize);
   const layout = pageLayout(pageSize);
   const width = Math.round(layout.width * density);
   const height = Math.round(layout.height * density);
@@ -35,7 +35,7 @@ export async function exportVectorNotebook(
     progress?.update({ stage, done: outputIndex, total: selected.length });
     const index = selected[outputIndex];
     const page = data.pages[index];
-    const paper = pageBackgroundType(backgroundType, page.pageType, page.pdfPageNumber);
+    const background = pageBackgroundType(paper, page);
     const overlays: { order: number; zIndex: number; layer: VectorPdfLayer }[] = [];
     for (const element of assets[index].insertedElements ?? []) {
       const uri = element.sourceUri ?? element.renderedImageUri;
@@ -86,8 +86,8 @@ export async function exportVectorNotebook(
     });
     return {
       width, height, density: 2, pageIndex: index, layers,
-      sheet: exportSheet(pageSize, paper === 'pdf'),
-      ...(paper === 'pdf' ? { pdfPage: bookDrawings ? outputIndex + 1 : page.pdfPageNumber ?? index + 1 } : { paper }),
+      sheet: exportSheet(pageSize, background === 'pdf'),
+      ...(background === 'pdf' ? { pdfPage: bookDrawings ? outputIndex + 1 : page.pdfPageNumber ?? index + 1 } : { paper: background }),
     };
   });
 }

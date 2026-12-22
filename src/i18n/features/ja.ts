@@ -14,6 +14,9 @@ export const featuresJa: FeatureStrings = {
       `${pages}ページの下端付近の内容が新しいページの端からはみ出します。次のページへ送られ、それを収めるために最後に空白のページが追加されます。`,
     shrinkConfirm: "ページサイズを変更",
     changeFailed: "ページサイズを変更できませんでした。ノートは変更されていません。",
+    choosePageType: "ページの種類を選択",
+    gridSpacingTitle: "マス目の大きさ",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "大" },
   },
   pageTrash: {
     title: "ゴミ箱",
@@ -45,6 +48,11 @@ export const featuresJa: FeatureStrings = {
     label: "ペン先",
     round: "丸芯",
     chisel: "角芯",
+  },
+  penPressure: {
+    label: "筆圧",
+    detail: "オフにすると、筆圧や傾きに関係なく同じ太さで描きます",
+    even: "均一な太さ",
   },
   zoomLock: {
     lockHint: "現在のズームを維持します。スクロールとページのスワイプは引き続き使えます。",

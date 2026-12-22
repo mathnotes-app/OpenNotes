@@ -288,7 +288,6 @@ export const ja: Strings = {
     insertImageTitle: '画像を挿入',
     chooseFromPhotos: '写真から選択',
     takePhoto: '写真を撮る',
-    backgroundTitle: '背景',
     pagesTitle: 'ページ',
     addPage: "ページを追加",
     closePagesA11y: 'ページを閉じる',

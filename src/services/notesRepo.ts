@@ -2,9 +2,8 @@ import { removeVoiceNotes } from '../notebookTools/voiceStorage';
 import { forgetAnnotationVisibility } from '../notebookTools/annotationVisibility';
 import { forgetZoomLock } from './zoomLockStore';
 import type { SerializedNotebookData } from '@mathnotes/mobile-ink';
-import type { BackgroundType, LineSpacing, NoteMetadata } from '../types/note';
-import { paperBackgroundType } from '../utils/paperSpacing';
-import { LEGACY_PAGE_SIZE, pageLayoutHeight, type NotePageSize } from '../utils/pageSize';
+import type { BackgroundType, GridSpacing, LineSpacing, NoteMetadata } from '../types/note';
+import { LEGACY_PAGE_SIZE, type NotePageSize } from '../utils/pageSize';
 import { noteId as makeNoteId } from '../utils/id';
 import { t } from '../i18n';
 import { createPromiseQueue } from '../utils/promiseQueue';
@@ -56,6 +55,8 @@ export async function createNote(opts: {
   title?: string;
   backgroundType?: BackgroundType;
   lineSpacing?: LineSpacing;
+  /** Left out for a page restored from a note made before square sizes, which keeps its spacing. */
+  gridSpacing?: GridSpacing;
   pageSize?: NotePageSize;
 } = {}): Promise<NoteMetadata> {
   const now = new Date().toISOString();
@@ -67,6 +68,7 @@ export async function createNote(opts: {
     updatedAt: now,
     backgroundType: opts.backgroundType ?? 'plain',
     lineSpacing: opts.lineSpacing ?? 'standard',
+    ...(opts.gridSpacing ? { gridSpacing: opts.gridSpacing } : {}),
     pageSize: opts.pageSize ?? LEGACY_PAGE_SIZE,
     pdfUri: null,
     thumbnailUri: null,
@@ -132,8 +134,7 @@ export function getNoteThumbnail(note: NoteMetadata, force = false): Promise<str
         id: 'thumbnail-blank', title: 'Page 1', data: '{"pages":{}}', rotation: 0,
         pageType: note.pdfUri ? 'pdf' as const : undefined, pdfPageNumber: note.pdfUri ? 1 : undefined,
       };
-      const uri = await createPageThumbnail(page, paperBackgroundType(note.backgroundType, note.lineSpacing), note.pdfUri, 0,
-        () => epoch !== thumbnailEpoch, pageLayoutHeight(note.pageSize));
+      const uri = await createPageThumbnail(page, note, note.pdfUri, 0, () => epoch !== thumbnailEpoch);
       if (!uri) return note.thumbnailUri;
       let currentUri = note.thumbnailUri;
       await catalogStore.mutate(catalog => {
@@ -213,9 +214,15 @@ export async function setNoteLineSpacing(id: string, lineSpacing: LineSpacing): 
   return updateMetadata(id, { lineSpacing, thumbnailVersion: undefined });
 }
 
-export async function setNotePageSize(id: string, pageSize: NotePageSize): Promise<NoteMetadata | null> {
+export async function setNoteGridSpacing(id: string, gridSpacing: GridSpacing): Promise<NoteMetadata | null> {
   thumbnailRevisions.set(id, (thumbnailRevisions.get(id) ?? 0) + 1);
-  return updateMetadata(id, { pageSize, thumbnailVersion: undefined });
+  return updateMetadata(id, { gridSpacing, thumbnailVersion: undefined });
+}
+
+/** Changes the paper size. `gridSpacing` is the square size in use, kept so squares stay the same physical size. */
+export async function setNotePageSize(id: string, pageSize: NotePageSize, gridSpacing?: GridSpacing): Promise<NoteMetadata | null> {
+  thumbnailRevisions.set(id, (thumbnailRevisions.get(id) ?? 0) + 1);
+  return updateMetadata(id, { pageSize, ...(gridSpacing ? { gridSpacing } : {}), thumbnailVersion: undefined });
 }
 
 /** Removes every file stored for a note, its deleted pages in Trash included. Callers serialize through noteIO. */

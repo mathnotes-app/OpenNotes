@@ -14,6 +14,9 @@ export const featuresNl: FeatureStrings = {
       `Inhoud onderaan pagina ${pages} valt buiten de nieuwe paginarand. Die loopt door op de volgende pagina, en aan het eind wordt een lege pagina toegevoegd om die op te vangen.`,
     shrinkConfirm: "Wijzig paginaformaat",
     changeFailed: "Het paginaformaat kon niet worden gewijzigd. Je notitie is niet aangepast.",
+    choosePageType: "Kies paginatype",
+    gridSpacingTitle: "Hokjesgrootte",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Groot" },
   },
   pageTrash: {
     title: "Prullenmand",
@@ -46,6 +49,11 @@ export const featuresNl: FeatureStrings = {
     label: "Punt",
     round: "Rond",
     chisel: "Beitel",
+  },
+  penPressure: {
+    label: "Druk",
+    detail: "Uit: altijd dezelfde lijndikte, bij elke druk en hoek",
+    even: "Gelijkmatige dikte",
   },
   zoomLock: {
     lockHint: "Houdt het huidige zoomniveau vast. Scrollen en tussen pagina’s vegen werken nog steeds.",

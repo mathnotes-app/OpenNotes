@@ -14,6 +14,9 @@ export const featuresPt: FeatureStrings = {
       `O conteúdo perto do fim da página ${pages} fica abaixo da nova borda da página. Ele continuará na página seguinte, e uma página em branco será adicionada no final para acomodá-lo.`,
     shrinkConfirm: "Alterar tamanho da página",
     changeFailed: "Não foi possível alterar o tamanho da página. Sua nota não foi modificada.",
+    choosePageType: "Escolher tipo de página",
+    gridSpacingTitle: "Tamanho dos quadrados",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Grande" },
   },
   pageTrash: {
     title: "Lixo",
@@ -46,6 +49,11 @@ export const featuresPt: FeatureStrings = {
     label: "Ponta",
     round: "Redonda",
     chisel: "Chanfrada",
+  },
+  penPressure: {
+    label: "Pressão",
+    detail: "Desativada, a espessura do traço é sempre a mesma com qualquer pressão ou inclinação",
+    even: "Espessura uniforme",
   },
   zoomLock: {
     lockHint: "Mantém o zoom atual. Rolar e deslizar entre páginas continuam funcionando.",

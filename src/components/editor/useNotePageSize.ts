@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import type { NoteMetadata } from '../../types/note';
 import { pageId } from '../../utils/id';
 import { PAPER_SIZES, canChangePageSize, pageLayout, resolvePageSize, samePageSize, type PaperSizeKind } from '../../utils/pageSize';
+import { resolveGridSpacing } from '../../utils/paperSpacing';
 import { pageNumberList, planPageResize, type PageResizePlan } from '../../utils/pageResize';
 
 interface Options {
@@ -58,11 +59,14 @@ export function useNotePageSize({ id, metadata, flush, readDocument, apply, isMo
       const data = await readDocument();
       const plan = planPageResize(data.pages, pageLayout(next).height, PixelRatio.get());
       if (plan.overflowPages.length && !await confirmOverflow(plan)) return;
+      const lastPage = data.pages[data.pages.length - 1];
       const pages = plan.appendPage
-        ? [...data.pages, { id: pageId(), title: `Page ${data.pages.length + 1}`, data: '{"pages":{}}', rotation: 0 }]
+        ? [...data.pages, { id: pageId(), title: `Page ${data.pages.length + 1}`, data: '{"pages":{}}', rotation: 0,
+          // The added page continues the last one, so it stays on the same paper.
+          ...(lastPage?.paperType ? { paperType: lastPage.paperType } : {}) }]
         : data.pages;
       const nextData: SerializedNotebookData = { ...data, pages };
-      const updated = await setNotePageSize(id, next);
+      const updated = await setNotePageSize(id, next, resolveGridSpacing(metadata));
       if (!updated) throw new Error('Note not found');
       metadataChanged = true;
       if (plan.appendPage && !(await saveNoteBody(id, nextData)).ok) throw new Error('Note body could not be saved');

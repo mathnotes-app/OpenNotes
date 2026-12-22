@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createTrashedPage, parseTrashedPage, restoreIndex, sortTrashedPages, standaloneRestore, trashablePage, withPageRestored,
 } from '../src/utils/pageTrash.ts';
+import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
 
 const page = (id, extra = {}) => ({ id, title: id, rotation: 0, data: '{"pages":{}}', ...extra });
 const paper = { backgroundType: 'lined', lineSpacing: 'narrow', pageSize: { kind: 'a4', widthPt: 595.28, heightPt: 841.89 } };
@@ -76,4 +77,43 @@ test('Trash lists the newest deletion first', () => {
   const older = { ...entry(), id: 'old', trashedAt: '2026-12-01T00:00:00.000Z' };
   const newer = { ...entry(), id: 'new', trashedAt: '2026-12-19T00:00:00.000Z' };
   assert.deepEqual(sortTrashedPages([older, newer]).map(e => e.id), ['new', 'old']);
+});
+
+test('a deleted page keeps its own paper and the note square size through Trash and into a note of its own', () => {
+  const trashed = entry({
+    paper: { ...paper, gridSpacing: '5mm' },
+    pages: [page('a'), page('b', { paperType: 'grid' }), page('c')],
+  });
+
+  const parsed = parseTrashedPage(JSON.stringify(trashed));
+  const back = withPageRestored({ version: '1.0', pages: [page('a'), page('c')] }, parsed, () => 'fresh');
+  const alone = standaloneRestore(parsed);
+
+  assert.equal(back.data.pages[1].paperType, 'grid');
+  assert.equal(alone.data.pages[0].paperType, 'grid');
+  assert.equal(pageBackgroundType(alone.paper, alone.data.pages[0]), 'grid-42');
+});
+
+test('a grid page added to a PDF note keeps its paper when the note is gone', () => {
+  const trashed = entry({
+    paper: { backgroundType: 'pdf', gridSpacing: '5mm', pageSize: paper.pageSize },
+    pages: [page('a'), page('b', { paperType: 'grid' })],
+  });
+
+  const alone = standaloneRestore(trashed);
+
+  assert.equal(alone.paper.backgroundType, 'plain');
+  assert.equal(pageBackgroundType(alone.paper, alone.data.pages[0]), 'grid-42');
+});
+
+test('an old grid page restores as its own note with the original squares', () => {
+  const trashed = entry({ paper: { backgroundType: 'grid' }, pages: [page('a'), page('b')] });
+
+  const alone = standaloneRestore(parseTrashedPage(JSON.stringify(trashed)));
+
+  assert.equal(pageBackgroundType(alone.paper, alone.data.pages[0]), 'grid');
+});
+
+test('an unknown paper on a stored page is not carried into Trash', () => {
+  assert.equal('paperType' in trashablePage(page('x', { paperType: 'music' }), ''), false);
 });

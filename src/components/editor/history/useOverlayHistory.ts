@@ -90,12 +90,16 @@ export function useOverlayHistory(options: Inputs) {
       } else report(error);
     }
   }, [report, write]);
-  const runHistory = useCallback((action: Action) => {
-    if (!queue.current) {report(new Error('Notebook history is unavailable')); return;}
-    void queue.current.run(async () => {
+  const step = useCallback(async (action: Action, onlyIfPossible: boolean): Promise<boolean> => {
+    if (!queue.current) throw new Error('Notebook history is unavailable');
+    return queue.current.run(async () => {
       if (fault.current) throw fault.current;
       const canvas = latest.current.canvasRef.current;
       if (!canvas) throw new Error('Ink canvas is unavailable');
+      if (onlyIfPossible) {
+        const {canUndo, canRedo} = await canvas.getHistoryState();
+        if (!(action === 'undo' ? canUndo : canRedo)) return false;
+      }
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => {
           fault.current = new Error('Native history acknowledgement timed out');
@@ -109,9 +113,16 @@ export function useOverlayHistory(options: Inputs) {
           reject(error);
         }
       });
-    }).catch(report);
-  }, [report]);
+      return true;
+    });
+  }, []);
+  const runHistory = useCallback((action: Action) => {void step(action, false).catch(report);}, [report, step]);
+  /** For gestures: takes the step only when there is one, and reports whether it did. */
+  const stepIfPossible = useCallback((action: Action): Promise<boolean> => step(action, true).catch(error => {
+    report(error);
+    return false;
+  }), [report, step]);
   return {setOverlayPages, flushOverlayHistory, hasPendingOverlayHistory, runAfterOverlayHistory,
-    handleHistoryDrawingChange, undoHistory: useCallback(() => runHistory('undo'), [runHistory]),
+    handleHistoryDrawingChange, stepIfPossible, undoHistory: useCallback(() => runHistory('undo'), [runHistory]),
     redoHistory: useCallback(() => runHistory('redo'), [runHistory])};
 }

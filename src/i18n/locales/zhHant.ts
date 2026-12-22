@@ -285,7 +285,6 @@ export const zhHant: Strings = {
     insertImageTitle: '插入影像',
     chooseFromPhotos: '從照片中選擇',
     takePhoto: '拍照',
-    backgroundTitle: '背景',
     pagesTitle: '頁面',
     addPage: "新增頁面",
     closePagesA11y: '關閉頁面',

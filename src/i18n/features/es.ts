@@ -15,6 +15,9 @@ export const featuresEs: FeatureStrings = {
       `El contenido cerca del final de la página ${pages} queda por debajo del nuevo borde de página. Continuará en la página siguiente y se añadirá una página en blanco al final para alojarlo.`,
     shrinkConfirm: "Cambiar tamaño de página",
     changeFailed: "No se pudo cambiar el tamaño de página. Tu nota no se ha modificado.",
+    choosePageType: "Elegir tipo de página",
+    gridSpacingTitle: "Tamaño de cuadrícula",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Grande" },
   },
   pageTrash: {
     title: "Papelera",
@@ -45,6 +48,11 @@ export const featuresEs: FeatureStrings = {
     label: "Punta",
     round: "Redonda",
     chisel: "Biselada",
+  },
+  penPressure: {
+    label: "Presión",
+    detail: "Si se desactiva, el trazo mantiene el mismo grosor con cualquier presión o inclinación",
+    even: "Grosor uniforme",
   },
   zoomLock: {
     lockHint: "Mantiene el zoom actual. Puedes seguir desplazándote y deslizando entre páginas.",

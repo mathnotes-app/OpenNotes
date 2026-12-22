@@ -1,0 +1,63 @@
+# From the library: creates an A4 grid note, checks its square size in the
+# note menu, adds a blank page and shows it with the pen's
+# Pressure switch off, ready for the driver script to draw.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: library-create
+- tapOn: New Note
+- tapOn:
+    id: new-note-page-size-a4
+- tapOn:
+    id: new-note-title
+- inputText: Paper smoke
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: paper-grid-standard
+    direction: DOWN
+- tapOn:
+    id: paper-grid-standard
+- extendedWaitUntil:
+    visible:
+      id: tool-pen
+    timeout: 60000
+- takeScreenshot: ${OUT}/paper-a4-grid
+- tapOn:
+    id: editor-notebook-menu
+- extendedWaitUntil:
+    visible:
+      id: note-grid-spacing-5mm
+      checked: true
+    timeout: 10000
+- tapOn:
+    id: notebook-menu-done
+- tapOn:
+    id: editor-pages
+- tapOn:
+    id: page-sidebar-add-options
+- extendedWaitUntil:
+    visible:
+      id: add-page-plain
+    timeout: 10000
+- takeScreenshot: ${OUT}/paper-add-page
+- tapOn:
+    id: add-page-plain
+- extendedWaitUntil:
+    visible: .*Page 2 of .*
+    timeout: 20000
+- takeScreenshot: ${OUT}/paper-blank-page
+- tapOn:
+    id: tool-pen
+- extendedWaitUntil:
+    visible:
+      id: pen-pressure
+      checked: true
+    timeout: 10000
+- tapOn:
+    id: pen-pressure
+- assertVisible:
+    id: pen-pressure
+    checked: false
+- takeScreenshot: ${OUT}/paper-pen-popover
+- back

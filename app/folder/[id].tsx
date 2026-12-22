@@ -32,6 +32,7 @@ import { listFolders } from '../../src/services/foldersRepo';
 import { byUpdatedDesc } from '../../src/utils/timestamps';
 import { directContentCounts, folderPath } from '../../src/services/folderTree';
 import type { BackgroundType, FolderMetadata, LineSpacing, NoteMetadata } from '../../src/types/note';
+import { defaultGridSpacing } from '../../src/utils/paperSpacing';
 import { PAPER_SIZES, type PaperSizeKind } from '../../src/utils/pageSize';
 
 type Action =
@@ -124,6 +125,7 @@ export default function FolderScreen() {
           backgroundType,
           lineSpacing,
           ...(pageSize ? { pageSize: PAPER_SIZES[pageSize] } : {}),
+          gridSpacing: defaultGridSpacing(pageSize ? PAPER_SIZES[pageSize] : undefined),
           title: title.trim() || undefined,
         });
         router.push(`/note/${meta.id}`);

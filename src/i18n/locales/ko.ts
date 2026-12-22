@@ -288,7 +288,6 @@ export const ko: Strings = {
     insertImageTitle: '이미지 삽입',
     chooseFromPhotos: '사진에서 선택',
     takePhoto: '사진 찍기',
-    backgroundTitle: '배경',
     pagesTitle: '페이지',
     addPage: "페이지 추가",
     closePagesA11y: '페이지 닫기',

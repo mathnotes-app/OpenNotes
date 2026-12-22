@@ -171,7 +171,7 @@ jobs:
             -collect-test-diagnostics never
       # Creates its own notes. Switching back after erasing is turned on and
       # restored, and the highlighter is left round for the suites above.
-      - name: Test page sizes, page trash, eraser return, zoom lock, lasso moves and highlighter tips
+      - name: Test page sizes, page paper, page trash, finger undo, pen tools, zoom lock and lasso moves
         id: paper_tools
         if: ${{ !cancelled() && (steps.interaction_workloads.outcome == 'success' || steps.interaction_workloads.outcome == 'failure') }}
         run: |
@@ -182,6 +182,7 @@ jobs:
             -derivedDataPath /tmp/opennotes-ui-deriveddata \
             -destination "$IOS_SIMULATOR_DESTINATION" -parallel-testing-enabled NO \
             -only-testing:OpenNotesUITests/PaperAndTrashUITests \
+            -only-testing:OpenNotesUITests/PagePaperAndPenUITests \
             -only-testing:OpenNotesUITests/ToolbarUITests/testChiselHighlighterPresetRestoresItsTip \
             -resultBundlePath "$RUNNER_TEMP/paper-tools.xcresult" \
             -collect-test-diagnostics never

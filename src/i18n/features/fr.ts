@@ -15,6 +15,9 @@ export const featuresFr: FeatureStrings = {
       `Le contenu en bas de la page ${pages} dépasse le nouveau bord de page. Il continuera sur la page suivante, et une page vierge sera ajoutée à la fin pour l’accueillir.`,
     shrinkConfirm: "Changer le format",
     changeFailed: "Impossible de changer le format de page. Votre note n’a pas été modifiée.",
+    choosePageType: "Choisir le type de page",
+    gridSpacingTitle: "Taille des carreaux",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 po", '10mm': "1 cm", large: "Grand" },
   },
   pageTrash: {
     title: "Corbeille",
@@ -45,6 +48,11 @@ export const featuresFr: FeatureStrings = {
     label: "Pointe",
     round: "Ronde",
     chisel: "Biseautée",
+  },
+  penPressure: {
+    label: "Pression",
+    detail: "Désactivée, l’épaisseur du trait reste la même quelles que soient la pression et l’inclinaison",
+    even: "Épaisseur constante",
   },
   zoomLock: {
     lockHint: "Conserve le zoom actuel. Le défilement et le balayage des pages restent possibles.",

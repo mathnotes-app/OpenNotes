@@ -288,7 +288,6 @@ export const nl: Strings = {
     insertImageTitle: 'Afbeelding invoegen',
     chooseFromPhotos: 'Kies uit Foto’s',
     takePhoto: 'Maak foto',
-    backgroundTitle: 'Achtergrond',
     pagesTitle: 'Pagina’s',
     addPage: "Pagina toevoegen",
     closePagesA11y: 'Sluit pagina’s',

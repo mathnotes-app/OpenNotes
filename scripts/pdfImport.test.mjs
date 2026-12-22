@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as pageSize from '../src/utils/pageSize.ts';
 
 const source = ts.transpileModule(
   readFileSync(new URL('../src/services/pdfStorage.ts', import.meta.url), 'utf8'),
@@ -14,6 +15,7 @@ function setup() {
   const counted = [];
   const picker = { getDocumentAsync: async options => {
     assert.equal(options.copyToCacheDirectory, false);
+    assert.equal(options.multiple, true);
     return { assets: [{ name: 'Marked plan.pdf', uri: 'file:///tmp/Files/plan.pdf' }] };
   } };
   const native = {
@@ -29,6 +31,7 @@ function setup() {
       copyAsync: async ({ from, to }) => files.push([from, to]),
       deleteAsync: async uri => files.push(['remove', uri]),
     },
+    '../utils/pageSize': pageSize,
     './pdfUtilsModule': { PDFUtilsModule: native },
     '../notebookTools/importDocument': { asPdf: async asset => asset.uri, importTypes: ['application/pdf'] },
   };
@@ -39,7 +42,9 @@ function setup() {
 
 test('iOS picker copies once, counts only the saved PDF and creates valid empty ink for every page', async () => {
   const h = setup();
-  const result = await h.importPdf('plan');
+  const [document] = await h.pickImportDocuments();
+  const result = await h.importPickedDocument('plan', document);
+  assert.deepEqual(result.pageSize, pageSize.LEGACY_PAGE_SIZE);
   assert.equal(result.name, 'Marked plan.pdf');
   assert.deepEqual(h.files, [['file:///tmp/Files/plan.pdf', 'file:///Documents/pdfs/plan.pdf']]);
   assert.deepEqual(h.counted, [result.uri]);
@@ -54,16 +59,17 @@ test('iOS picker copies once, counts only the saved PDF and creates valid empty 
 test('canceling selection performs no file work', async () => {
   const h = setup();
   h.picker.getDocumentAsync = async () => ({ canceled: true });
-  assert.equal(await h.importPdf('cancelled'), null);
+  assert.equal(await h.pickImportDocuments(), null);
   assert.equal(h.files.length, 0);
 });
 
 test('an unreadable or locked document cannot silently become a one-page note', async () => {
   const h = setup();
+  const [document] = await h.pickImportDocuments();
   h.native.getPageCount = async () => { throw Error('locked'); };
-  await assert.rejects(h.importPdf('locked'), /locked/);
+  await assert.rejects(h.importPickedDocument('locked', document), /locked/);
   h.native.getPageCount = async () => 0;
-  await assert.rejects(h.importPdf('invalid'), /Invalid PDF/);
+  await assert.rejects(h.importPickedDocument('invalid', document), /Invalid PDF/);
 });
 
 test('Open In cleans only the temporary scoped copy when inspection fails', async () => {

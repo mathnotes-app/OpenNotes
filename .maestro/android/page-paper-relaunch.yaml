@@ -1,0 +1,29 @@
+# Leaves the paper note, restarts the app, reopens the note and goes back to
+# the page the driver script drew on.
+appId: com.builderpro.opennotes
+---
+- tapOn:
+    id: editor-back
+- runFlow: dismiss-community.yaml
+- extendedWaitUntil:
+    visible: Paper smoke
+    timeout: 30000
+- stopApp
+- launchApp:
+    clearState: false
+- runFlow: dismiss-intro.yaml
+- runFlow: dismiss-community.yaml
+- extendedWaitUntil:
+    visible: Paper smoke
+    timeout: 30000
+- tapOn: Paper smoke
+- extendedWaitUntil:
+    visible:
+      id: tool-pen
+    timeout: 60000
+- tapOn:
+    id: editor-pages
+- tapOn: Go to page 2
+- extendedWaitUntil:
+    visible: .*Page 2 of .*
+    timeout: 20000

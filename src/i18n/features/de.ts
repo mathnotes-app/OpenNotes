@@ -15,6 +15,9 @@ export const featuresDe: FeatureStrings = {
       `Inhalte unten auf Seite ${pages} liegen unterhalb des neuen Seitenrands. Sie werden auf der nächsten Seite fortgesetzt, und am Ende wird eine leere Seite für sie hinzugefügt.`,
     shrinkConfirm: "Seitengröße ändern",
     changeFailed: "Die Seitengröße konnte nicht geändert werden. Deine Notiz wurde nicht verändert.",
+    choosePageType: "Seitentyp wählen",
+    gridSpacingTitle: "Kästchengröße",
+    gridSpacing: { '5mm': "5 mm", 'quarter-inch': "1/4 in", '10mm': "1 cm", large: "Groß" },
   },
   pageTrash: {
     title: "Papierkorb",
@@ -45,6 +48,11 @@ export const featuresDe: FeatureStrings = {
     label: "Spitze",
     round: "Rund",
     chisel: "Keil",
+  },
+  penPressure: {
+    label: "Druck",
+    detail: "Aus: gleiche Strichstärke bei jedem Druck und jeder Neigung",
+    even: "Gleichmäßige Stärke",
   },
   zoomLock: {
     lockHint: "Behält den aktuellen Zoom bei. Scrollen und Blättern funktionieren weiterhin.",

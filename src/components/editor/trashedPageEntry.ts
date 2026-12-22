@@ -3,6 +3,7 @@ import { composeDocument, type NotebookPage } from '@mathnotes/mobile-ink';
 import { t } from '../../i18n';
 import type { NoteMetadata } from '../../types/note';
 import { trashedPageId } from '../../utils/id';
+import { notePaper } from '../../utils/paperSpacing';
 import { createTrashedPage, type TrashedPage } from '../../utils/pageTrash';
 
 /**
@@ -23,10 +24,6 @@ export async function trashedPageEntry(
     index,
     inkPayload: await composeDocument([page.data ?? '{"pages":{}}'], pageHeight * PixelRatio.get()),
     trashedAt: new Date().toISOString(),
-    paper: {
-      backgroundType: note.backgroundType ?? 'plain',
-      ...(note.lineSpacing ? { lineSpacing: note.lineSpacing } : {}),
-      ...(note.pageSize ? { pageSize: note.pageSize } : {}),
-    },
+    paper: notePaper(note),
   });
 }

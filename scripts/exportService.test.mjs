@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { indexAssetsByPage } from '../src/utils/continuousAssets.ts';
 import { buildPdfHtml } from '../src/services/pdfExportHtml.ts';
 import { overlayLayerBoundaries } from '../src/utils/visualLayerOrder.ts';
-import { pageBackgroundType } from '../src/utils/paperSpacing.ts';
+import * as paperSpacing from '../src/utils/paperSpacing.ts';
 import * as pageSizeModule from '../src/utils/pageSize.ts';
 import * as nativeRasterPdf from '../src/services/nativeRasterPdf.ts';
 
@@ -145,7 +145,7 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
       if (name === '@mathnotes/mobile-ink') return mobileInk;
       if (name === '../utils/continuousAssets') return { indexAssetsByPage };
       if (name === '../utils/visualLayerOrder') return { overlayLayerBoundaries };
-      if (name === '../utils/paperSpacing') return { pageBackgroundType };
+      if (name === '../utils/paperSpacing') return paperSpacing;
       if (name === './vectorNotebookExport') return { exportVectorNotebook: vectorExport };
       if (name === '../utils/pageSize') return pageSizeModule;
       if (name === './nativeRasterPdf') return nativeRasterPdf;
@@ -174,9 +174,32 @@ function harness(files = {}, { mergePdfFiles, preparePdfForRendering, vectorExpo
 test('exports the note paper spacing while keeping PDF backgrounds intact', async () => {
   const h = harness();
   const data = notebook([{pageType: undefined}, {pageType: 'pdf'}]);
-  const result = await h.exportNotebookAsPdf({ data, filename: 'paper', backgroundType: 'lined-narrow' });
+  const result = await h.exportNotebookAsPdf({ data, filename: 'paper', backgroundType: 'lined', lineSpacing: 'narrow' });
   assert.equal(result.ok, true);
   assert.deepEqual(Array.from(h.batchCalls[0][1]), ['lined-narrow', 'pdf']);
+});
+
+test('exports each page on its own paper with the note spacing, in order', async () => {
+  const h = harness();
+  const a4 = pageSizeModule.PAPER_SIZES.a4;
+  const data = notebook([{ pageType: undefined }, { pageType: undefined, paperType: 'plain' }, { pageType: undefined, paperType: 'lined' }]);
+
+  const result = await h.exportNotebookAsPdf({
+    data, filename: 'mixed', backgroundType: 'grid', gridSpacing: '5mm', lineSpacing: 'compact', pageSize: a4,
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(Array.from(h.batchCalls[0][1]), ['grid-42', 'plain', 'lined-compact']);
+});
+
+test('vector export draws each page on its own paper, and a grid note without a square size as before', async () => {
+  const { exports, output } = vectorHarness();
+  const data = notebook([{ pageType: undefined }, { pageType: undefined, paperType: 'dotted' }, { pageType: 'pdf', pdfPageNumber: 1 }]);
+
+  await exports.exportVectorNotebook(data, 'file:///a.pdf', { backgroundType: 'pdf', gridSpacing: '5mm', pageSize: pageSizeModule.PAPER_SIZES.a4 }, 2, [0, 1, 2]);
+  await exports.exportVectorNotebook(notebook([{ pageType: undefined }]), undefined, { backgroundType: 'grid' }, 2, [0]);
+
+  assert.deepEqual(output.map(page => page.paper), ['plain', 'dotted-42', undefined, 'grid']);
 });
 
 test('does not apply an imported PDF background to a subsequently added blank page', async () => {
@@ -438,8 +461,7 @@ test('exports through the vector writer with the prepared original PDF', async (
   });
   assert.equal(result.uri, 'file:///vector.pdf');
   assert.deepEqual(shares, [['file:///vector.pdf', 'Plans']]);
-  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', undefined, 2, [0], undefined, undefined,
-    { kind: 'letter', widthPt: 612, heightPt: 792 }]]);
+  assert.deepEqual(writes, [[data, 'file:///render-copy.pdf', { backgroundType: 'plain' }, 2, [0], undefined, undefined]]);
   assert.equal(h.printCalls.length, 0);
   assert.equal(h.batchCalls.length, 0);
 });
@@ -484,7 +506,7 @@ function vectorHarness() {
       };
       if (name === '../utils/continuousAssets') return { indexAssetsByPage };
       if (name === '../utils/visualLayerOrder') return { textLayerOrder: () => 3 };
-      if (name === '../utils/paperSpacing') return { pageBackgroundType };
+      if (name === '../utils/paperSpacing') return paperSpacing;
       if (name === '../utils/pageSize') return pageSizeModule;
       throw new Error(name);
     },
@@ -497,7 +519,7 @@ test('vector extraction keeps the original PDF page, ink and text together', asy
   const data = notebook([{}, { pageType: 'pdf', pdfPageNumber: 12, data: 'second',
     textBoxes: [{ id: 'box', x: 20, y: 30, width: 100, height: 60, content: 'Measurements' }] },
     {}, { pageType: 'pdf', pdfPageNumber: 2, data: 'fourth' }]);
-  await exports.exportVectorNotebook(data, 'file:///plans.pdf', 'pdf', 2, [1, 3]);
+  await exports.exportVectorNotebook(data, 'file:///plans.pdf', { backgroundType: 'pdf' }, 2, [1, 3]);
   assert.deepEqual(output.map(p => [p.pdfPage, p.layers[0].drawing]), [[12, 'second'], [2, 'fourth']]);
   assert.deepEqual(projections, [{ count: 4, indices: [1, 3] }]);
   assert.equal(output[0].layers[1].text, 'Measurements');
@@ -510,7 +532,7 @@ test('long marked PDFs batch selected ink without reordering pages or dropping s
     pageType: 'pdf', pdfPageNumber: i + 1, data: 'stroke-' + i,
   }));
   const indices = pages.map((_, i) => i);
-  await exports.exportVectorNotebook(notebook(pages), 'file:///plans.pdf', 'pdf', 2, indices);
+  await exports.exportVectorNotebook(notebook(pages), 'file:///plans.pdf', { backgroundType: 'pdf' }, 2, indices);
   assert.deepEqual(projections.map(p => [p.count, p.indices.length]), [[150, 128], [150, 22]]);
   assert.deepEqual(output.map(p => p.layers[0].drawing), pages.map(p => p.data));
 });
@@ -519,7 +541,7 @@ test('large ink payloads stay in small batches', async () => {
   const { exports, projections } = vectorHarness();
   const pages = Array.from({ length: 17 }, () => ({}));
   pages[0].data = 'x'.repeat(2 * 1024 * 1024);
-  await exports.exportVectorNotebook(notebook(pages), undefined, 'plain', 2, pages.map((_, i) => i));
+  await exports.exportVectorNotebook(notebook(pages), undefined, { backgroundType: 'plain' }, 2, pages.map((_, i) => i));
   assert.deepEqual(projections.map(p => p.indices.length), [8, 8, 1]);
 });
 
@@ -588,7 +610,7 @@ test('sparse replacement uses excerpt page numbers and original ink indices', as
   const { exports, output, projections } = vectorHarness();
   const data = textbook();
   const drawings = data.pages.map((_, i) => 'ink-' + i);
-  await exports.exportVectorNotebook(data, 'file:///excerpt.pdf', 'pdf', 2, [0, 201, 399], drawings);
+  await exports.exportVectorNotebook(data, 'file:///excerpt.pdf', { backgroundType: 'pdf' }, 2, [0, 201, 399], drawings);
   assert.deepEqual(output.map(p => [p.pdfPage, p.layers[0].drawing]), [[1, 'ink-0'], [2, 'ink-201'], [3, 'ink-399']]);
   assert.equal(projections.length, 0);
 });
@@ -645,11 +667,11 @@ test('vector page progress counts completed appends and stops on cancellation', 
   const { exports, output } = vectorHarness();
   const progress = new ExportProgress(3);
   const data = notebook([{}, {}, {}]);
-  await exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress);
+  await exports.exportVectorNotebook(data, undefined, { backgroundType: 'plain' }, 2, [0, 1, 2], undefined, progress);
   assert.equal(progress.step.done, 2);
   assert.equal(progress.step.total, 3);
   progress.cancelled = true;
-  await assert.rejects(exports.exportVectorNotebook(data, undefined, 'plain', 2, [0, 1, 2], undefined, progress), /cancelled/);
+  await assert.rejects(exports.exportVectorNotebook(data, undefined, { backgroundType: 'plain' }, 2, [0, 1, 2], undefined, progress), /cancelled/);
   assert.equal(output.length, 3);
 });
 
@@ -718,7 +740,7 @@ test('vector pages print on the note paper, or the source sheet for PDF pages', 
   const { exports, output, projections } = vectorHarness();
   const data = notebook([{}, { pageType: 'pdf', pdfPageNumber: 3 }]);
   const a4 = { kind: 'a4', widthPt: 595.28, heightPt: 841.89 };
-  await exports.exportVectorNotebook(data, 'file:///a.pdf', 'pdf', 2, [0, 1], undefined, undefined, a4);
+  await exports.exportVectorNotebook(data, 'file:///a.pdf', { backgroundType: 'pdf', pageSize: a4 }, 2, [0, 1]);
   assert.deepEqual(output.map(page => page.sheet), [{ width: 595.28, height: 841.89 }, 'source']);
   assert.deepEqual(output.map(page => [page.width, page.height]), [[1640, 2320], [1640, 2320]]);
   assert.equal(projections.length, 1);

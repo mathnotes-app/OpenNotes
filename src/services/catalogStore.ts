@@ -4,7 +4,7 @@
 // resolve the import when running the test suite.
 import type { BackgroundType, FolderMetadata, NoteMetadata } from '../types/note';
 import { createPromiseQueue } from '../utils/promiseQueue.ts';
-import { isLineSpacing } from '../utils/paperSpacing.ts';
+import { isGridSpacing, isLineSpacing } from '../utils/paperSpacing.ts';
 import { parseNotePageSize } from '../utils/pageSize.ts';
 import { repairFolderHierarchy } from './folderTree.ts';
 
@@ -138,6 +138,7 @@ function normalizeNote(value: unknown): NoteMetadata | null {
     backgroundType,
     ...(isLineSpacing(v.lineSpacing)
       ? { lineSpacing: v.lineSpacing } : {}),
+    ...(isGridSpacing(v.gridSpacing) ? { gridSpacing: v.gridSpacing } : {}),
     ...pageSizeField(v.pageSize),
     pdfUri: isNonEmptyString(v.pdfUri) ? v.pdfUri : null,
     thumbnailUri: isNonEmptyString(v.thumbnailUri) ? v.thumbnailUri : null,

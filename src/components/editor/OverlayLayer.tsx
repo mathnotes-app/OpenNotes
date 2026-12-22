@@ -141,8 +141,16 @@ export function OverlayLayer({
     ],
   );
 
+  // Two and three finger taps are undo and redo; the overlay must not also
+  // add a text box or drop the selection for them.
+  const severalFingers = useRef(false);
+  const trackFingers = useCallback((event: GestureResponderEvent) => {
+    severalFingers.current = event.nativeEvent.touches.length > 1;
+  }, []);
+
   const handleBlankTap = useCallback(
     (event: GestureResponderEvent) => {
+      if (severalFingers.current) return;
       if (selection) {
         Keyboard.dismiss();
         onSelectionChange(null);
@@ -168,6 +176,7 @@ export function OverlayLayer({
     >
       {captureTaps ? (
         <Pressable
+          onTouchStart={trackFingers}
           onPress={handleBlankTap}
           style={[StyleSheet.absoluteFill, { zIndex: imageLayerBounds.min - 1 }]}
         />
